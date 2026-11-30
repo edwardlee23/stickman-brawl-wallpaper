@@ -68,14 +68,19 @@ test('on a ledge a standoff does not circle in depth, which would step off it', 
   for (let i = 0; i < 30; i++) { run(a, 1); assert.equal(a.z, 50); assert.ok(Math.abs(a.alt - alt) < 1e-9, 'alt ' + a.alt); }
 });
 
+// Over eight one-minute fights of six. Over 480 such fights a fight averaged 3.0 standoffs (sd 1.8),
+// and one in sixteen had none, so any change that shifts the random sequence moves the total a lot
+// (#539): three fights asking two each failed on about one shift in eight. Eight fights asking one
+// each fail on about one shift in ten thousand, and still fail when standoffs stop happening
+const FIGHTS = 8;
 test('standoffs happen in a fight', () => {
   let n = 0;
-  for (let seed = 1; seed <= 3; seed++) {
+  for (let seed = 1; seed <= FIGHTS; seed++) {
     const { game } = loadMain({ search: '?count=6&mode=ffa', ctx: stubContext(), random: lcg(seed) });
     for (let i = 0; i < 60 * 60; i++) game.update(DT);
     n += game.stats.standoffs;
   }
-  assert.ok(n >= 6, n + ' standoffs in 3 minutes');
+  assert.ok(n >= FIGHTS, n + ' standoffs in ' + FIGHTS + ' fights');
 });
 
 // The gates of a standoff, one at a time (#506): a fighter set in the middle of one, holding

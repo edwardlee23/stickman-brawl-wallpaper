@@ -1013,10 +1013,22 @@ function boltOverhead(t) {
   const x = clamp(t.x + t.vx * 0.25, 14, worldW - 14), feet = groundY(t.z) - t.alt;
   return platforms.some(p => x >= p.x0 && x <= p.x1 && p.y < feet - 0.5);
 }
+// Whether t is out of reach of me's slam: its shockwave skips anyone more than 40 above the
+// surface (see u_slam), so a target that high now, or when the slam lands, is not slammed (#539).
+// From the floor the slam jumps at 720 and comes down at 1300 from the top of the jump; in the
+// air it comes straight down after 0.12 s. A target in the air falls under G meanwhile.
+function slamMisses(me, t) {
+  const h = t.alt - t.surfaceAlt();
+  if (h > 40) return true;
+  const T = me.aloft() ? 0.12 + (me.alt - me.surfaceAlt()) / 1300 : 720 / G + 720 * 720 / (2 * G) / 1300;
+  return !t.hover && h > 0.5 && h + t.va * T - G * T * T / 2 > 40;
+}
 // Whether a special started now can reach t: its height (#338), from a ledge a beam, shot or
-// bolt that would come down on that ledge instead (#387, #420, #421), and a dive with no room to jump (#498)
+// bolt that would come down on that ledge instead (#387, #420, #421), a dive with no room to
+// jump (#498), and a slam whose shockwave would pass under t (#539)
 function specialFits(me, m, t) {
   if (!altFits(me, m, t)) return false;
+  if (m.type === 'slam' && slamMisses(me, t)) return false;
   if (m.type === 'beam' && beamOnOwnLedge(me, t)) return false;
   if (shotsOnOwnLedge(me, t, m.type)) return false;
   // A dive from a ledge at the jump ceiling (large figure sizes) has no room to jump: it lands at
