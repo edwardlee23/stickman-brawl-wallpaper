@@ -188,8 +188,8 @@ through Wallpaper Engine: bass beats and loud passages make fighters attack
 sooner and pick specials, magic and ninjutsu more often, and with "Reduce
 flashing and screen shake" off a beat also makes the lines glow. "Music
 reaction strength (%)" sets how much; game speed never changes, and a few
-seconds of silence bring the fight back to normal. A plain browser has no such audio, so nothing changes
-there. Below, a beat twice a second at full strength.
+seconds of silence bring the fight back to normal. A plain browser has no such
+audio, so nothing changes there. Below, a beat twice a second at full strength.
 
 ![Lines glowing on each bass beat](docs/images/music.gif)
 
