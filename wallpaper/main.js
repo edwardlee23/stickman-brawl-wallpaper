@@ -2724,6 +2724,7 @@ class Fighter {
   // pointing away from the near wall: on a narrow screen the gap between a side ledge and the
   // wall is shorter than a lying body, which would otherwise fall to the floor lying (issue #384)
   inWalls() {
+    this.alongLedge();
     const shift = () => {
       const J = this.joints();
       let lo = 0, hi = 0;
@@ -2742,6 +2743,61 @@ class Fighter {
       if (off(d2)) this.facing = -this.facing; else d = d2;
     }
     this.x += d;
+  }
+
+  // Keeps a body falling, lying or getting up on a ledge lying along it: a lying body reaches
+  // about 90 from x, so near a ledge's end its hip and head would hang past the end in mid-air
+  // (issue #529). Taken from the lying pose it is falling into, so it turns before it tips: it
+  // falls the other way round when that keeps the hip and head over the ledge, or else lies the
+  // way that needs the shorter slide along the ledge and slides that far
+  alongLedge() {
+    const ledge = this.alt > 0 ? platformAt(this.x, groundY(this.z) - this.alt) : null;
+    if (!ledge) return;
+    const rot = this.rot, fs = this.fallSign;
+    // The joints lying the way s says, in the lying pose and in the pose now (getting up, the
+    // head leans past x as it stands)
+    const poses = s => {
+      this.rot = s * Math.PI / 2;
+      const J = this.joints(DOWN);
+      this.rot = s === fs ? rot : -rot;
+      const N = this.joints();
+      this.rot = rot;
+      return [J, N];
+    };
+    // The slide that brings the hip and head over the ledge lying the way s says, or null when
+    // the ledge is too short for that or x would leave it
+    const need = s => {
+      let lo = 0, hi = 0;
+      for (const J of poses(s)) for (const j of [J.hip, J.head]) { lo = Math.max(lo, ledge.x0 - j.x); hi = Math.max(hi, j.x - ledge.x1); }
+      const d = lo - hi, x = this.x + d;
+      return lo > 0 && hi > 0 || x < ledge.x0 || x > ledge.x1 ? null : d;
+    };
+    // On a portrait screen a side ledge is shorter than a lying body: it lies from the ledge's
+    // end along the whole ledge, with the hip over it and the head past the other end as
+    // little as can be, or null when that end would put the body in a side wall
+    const fromEnd = s => {
+      const [J] = poses(s), d = (J.head.x > this.x ? ledge.x0 : ledge.x1) - this.x;
+      for (const P of poses(s)) {
+        if (P.hip.x + d < ledge.x0 || P.hip.x + d > ledge.x1) return null;
+        for (const k in P) {
+          const m = k === 'head' ? L.head : 4;
+          if (P[k].x + d < m || P[k].x + d > worldW - m) return null;
+        }
+      }
+      return d;
+    };
+    // Getting up, it is already turning upright the way it lay, so it only slides
+    const turn = this.state !== 'getup';
+    for (const f of [need, fromEnd]) {
+      const d = f(fs);
+      if (d === 0) return;
+      const d2 = turn ? f(-fs) : null;
+      if (d2 !== null && (d === null || Math.abs(d2) < Math.abs(d))) {
+        this.fallSign = -fs; this.rot = -rot; this.x += d2;
+        return;
+      }
+      if (d !== null) { this.x += d; return; }
+    }
   }
 
   updLaunched(dt) {
