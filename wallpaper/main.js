@@ -1089,8 +1089,9 @@ const TMP = clonePose(GUARD);
 const WARN_BEAM_PARTS = ['head', 'sh', 'hip'], WARN_SHOT_PARTS = ['head', 'sh', 'hip', 'kF', 'kB', 'fF', 'fB'];
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
-// Attacks made right after appearing next to a target (teleport, substitution)
-const TELEPORT_FOLLOW = ['hook', 'roundhouse', 'backkick', 'uppercut', 'elbow', 'rising', 'barrage', 'clones'];
+// Attacks made right after appearing next to a target (teleport, substitution). Each lands from
+// where appearBehind puts the fighter, 28 px away; the back kick, which reaches from 34, does not (#531).
+const TELEPORT_FOLLOW = ['hook', 'roundhouse', 'uppercut', 'elbow', 'rising', 'barrage', 'clones'];
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
 // strike of a chain, cancelling the rest of its recovery. Each strike lists what it can lead on
 // to; the uppercut, back kick and axe kick end a chain, as they launch or knock down.
