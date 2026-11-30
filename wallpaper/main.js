@@ -299,15 +299,23 @@ const maxAlt = z => groundY(z) - FIG_TOP;
 // or the screen's shape (5:4, portrait) makes it narrow.
 let platforms = [];
 function layoutPlatforms() {
+  const old = platforms;
   platforms = [];
   // A body at rest simulates again, so it falls if its platform moved or went away
   for (const f of fighters) if (f.rag) f.rag.age = Math.min(f.rag.age, 3.5);
   for (const it of items) if (it.alt > 0) it.rest = false;   // An item on a platform falls again too
-  if (!cfg.platforms) return;
-  const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y }); };
-  const low = Math.max(FIG_TOP, floorTop - 60);
-  add(0.1, 0.32, low); add(0.68, 0.9, low);
-  if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
+  if (cfg.platforms) {
+    const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y }); };
+    const low = Math.max(FIG_TOP, floorTop - 60);
+    add(0.1, 0.32, low); add(0.68, 0.9, low);
+    if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
+  }
+  // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge (issue #541)
+  const gone = old.filter(p => !platforms.some(q => q.x0 === p.x0 && q.x1 === p.x1 && q.y === p.y));
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const o = fx[i];
+    if (o.type === 'crack' && o.kind === 'ground' && gone.some(p => o.x >= p.x0 && o.x <= p.x1 && Math.abs(o.y - p.y) <= 0.5)) fx.splice(i, 1);
+  }
 }
 // The platform whose top is at the screen height feet (within half a unit) under x, or null
 function platformAt(x, feet) {
