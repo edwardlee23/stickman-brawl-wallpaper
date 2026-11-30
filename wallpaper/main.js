@@ -1894,7 +1894,7 @@ class Fighter {
         const sp = this.move.speed;
         // The shots of one blast share a fan token, so a shield takes the whole volley as one hit
         if (!md.fan) md.fan = {};
-        shots.push({ x: H.x, y: H.y, vx: this.facing * Math.cos(a) * sp, vy: Math.sin(a) * sp, z: this.z, owner: this, m: this.move, dmg: this.move.dmg, life: 3, col: colorOf(this), fan: md.fan }); sfx('fire', H.x, 0.5);
+        shots.push({ x: H.x, y: H.y, vx: this.facing * Math.cos(a) * sp, vy: Math.sin(a) * sp, z: this.z, owner: this, m: this.move, dmg: this.move.dmg, life: shotLife(Math.cos(a) * sp), col: colorOf(this), fan: md.fan }); sfx('fire', H.x, 0.5);
         spawnSparks(H.x, H.y, '#ffffff', 3);
         // The first shot warns: a guard raised then lasts until it can arrive. The rest aim
         // at the target again, each turned up to 0.12 either way, so the warning covers
@@ -2361,7 +2361,7 @@ class Fighter {
     if (t && t.W) { const c = mid(t.W.sh, t.W.hip); a = Math.atan2(c.y - H.y, Math.abs(c.x - H.x) + 1); }
     a = clamp(a + offset + rand(-spread, spread), -1, 1.1);
     const s = { x: H.x, y: H.y, vx: this.facing * Math.cos(a) * speed, vy: Math.sin(a) * speed, z: this.z,
-      owner: this, m: this.move, life: 3, col: ELEMENT[kind], kind, dmg: this.move.dmg };
+      owner: this, m: this.move, life: shotLife(Math.cos(a) * speed), col: ELEMENT[kind], kind, dmg: this.move.dmg };
     shots.push(s);
     return s;
   }
@@ -3054,6 +3054,11 @@ function drawCrown(J, alpha) {
   ctx.globalAlpha = 1;
 }
 Object.assign(window.__stickmanBrawl, { newRound, pickTarget });
+
+// A shot's life: 3 s, or as long as it takes to cross the world when that is longer, as at a
+// small Figure size, where the world is wider and a far target would be out of its reach (#537).
+// It bursts on leaving the world anyway
+const shotLife = vx => Math.max(3, (worldW + 40) / Math.max(1, Math.abs(vx)));
 
 function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
