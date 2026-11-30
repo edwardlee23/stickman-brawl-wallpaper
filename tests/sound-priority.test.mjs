@@ -61,12 +61,15 @@ test('knockout and win sounds are exempt from the 40 ms same-kind gap', () => {
   assert.equal(game.sfx('win', 100), true);
 });
 
+// Each fight runs until more than 20 knockouts, into its second round, for at most 4 minutes.
+// A round of 16 takes about a minute (43 to 83 s over 40 seeds), so a fixed 2 minutes fell
+// short of 20 whenever a change to the fight shifted the random sequence (#542)
 test('with 16 fighters, every knockout and every round end plays its sound', () => {
   const DT = 1 / 60;
   for (const seed of [1, 2]) {
     const { game, ac } = load('?count=16&mode=ffa', seed);
     game.sfx('step', 0);                 // Makes the context before the fight starts
-    for (let t = 0; t < 120; t += DT) { game.update(DT); ac().currentTime += DT; }
+    for (let t = 0; t < 240 && game.stats.ko <= 20; t += DT) { game.update(DT); ac().currentTime += DT; }
     assert.ok(game.stats.ko > 20, `seed ${seed}: only ${game.stats.ko} knockouts`);
     assert.equal(game.stats.sfx.ko || 0, game.stats.ko, `seed ${seed}: knockouts without a sound`);
     assert.equal(game.stats.sfx.win || 0, game.stats.rounds, `seed ${seed}: round ends without a sound`);
