@@ -1083,6 +1083,10 @@ const musicDelay = () => 1 / (1 + 2 * musicDrive());          // Scales the wait
 const musicTempo = () => 1 + 2 * musicDrive();                // How fast that wait runs out
 const musicSpecial = () => 1 + 2 * musicDrive();              // Extra weight for specials
 function musicGlow() { return cfg.reduceMotion ? 0 : musicDrive(true); }
+// A shadowBlur of px device pixels as at 1280 x 720, dpr 1 and figure size 100% (a world scale
+// of 4/3), scaled with the world: canvas blur is in device pixels and does not follow the
+// transform, so a fixed one shrank against the figure on a high-DPI, larger or zoomed screen (issue #545)
+const glowBlur = px => px * 0.75 * dpr * S * view.z;
 window.__stickmanBrawl.music = music;
 if (typeof window.wallpaperRegisterAudioListener === 'function') window.wallpaperRegisterAudioListener(musicListener);
 
@@ -3517,7 +3521,7 @@ function path(...pts) {
 const LIMB_UPPER = 0.9, LIMB_LOWER = 0.72;
 function drawSkeleton(J, col, alpha, width, headFill) {
   ctx.strokeStyle = col; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const glow = musicGlow(); if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 10 * glow; }
+  const glow = musicGlow(); if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glowBlur(10 * glow); }
   // Line weight thins from the torso out, as a brush stroke does toward the hands and feet:
   // upper arms and thighs at LIMB_UPPER of the width, forearms and shins at LIMB_LOWER
   const limb = (a, b, c) => {
@@ -3550,7 +3554,7 @@ function drawAura(f, col) {
   const J = f.V || f.W;
   ctx.save();
   ctx.globalCompositeOperation = glowOp;
-  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12;
+  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = glowBlur(12);
   // Places come from drawRand and the fighter's clock, so a paused redraw draws the same wisps
   const k = Math.floor(f.time * 30);
   for (let i = 0; i < 12; i++) {
@@ -3632,7 +3636,7 @@ function drawFighter(f) {
     // A curved barrier in front of the open palm
     const c = mid(J.sh, J.hip), fac = f.facing, flick = 0.85 + Math.sin(f.time * 30) * 0.1;
     ctx.save(); ctx.globalCompositeOperation = glowOp;
-    ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.5;
+    ctx.shadowColor = col; ctx.shadowBlur = glowBlur(12); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.5;
     ctx.beginPath();
     if (fac > 0) ctx.arc(c.x - 6, c.y, 34, -1, 1); else ctx.arc(c.x + 6, c.y, 34, Math.PI - 1, Math.PI + 1);
     ctx.globalAlpha = 0.18 * flick; ctx.fill();
@@ -3662,7 +3666,7 @@ function drawFighter(f) {
       g.addColorStop(0, glowCore(col)); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.8, 0, Math.PI * 2); ctx.fill();
     } else if (md.ph === 'fire' && md.w > 0 && md.O) {
-      ctx.shadowColor = col; ctx.shadowBlur = 25;
+      ctx.shadowColor = col; ctx.shadowBlur = glowBlur(25);
       ctx.strokeStyle = col; ctx.globalAlpha = 0.35; ctx.lineWidth = md.w * 2.8; path(md.O, md.E);
       ctx.globalAlpha = 0.85; ctx.lineWidth = md.w * 1.7; path(md.O, md.E);
       ctx.strokeStyle = glowCore(col); ctx.globalAlpha = 1; ctx.lineWidth = md.w * 0.8; path(md.O, md.E);
@@ -3734,7 +3738,7 @@ function drawFx(o, layer) {
     ctx.globalAlpha = 0.15 * p; ctx.fillStyle = o.col; ctx.fill();
   } else if (o.type === 'bolt' && layer === 1) {
     ctx.save(); ctx.globalCompositeOperation = glowOp; ctx.lineJoin = 'round';
-    ctx.shadowColor = o.col; ctx.shadowBlur = 18;
+    ctx.shadowColor = o.col; ctx.shadowBlur = glowBlur(18);
     for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
       ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
       ctx.beginPath(); ctx.moveTo(o.pts[0][0], o.pts[0][1]);
@@ -3993,7 +3997,7 @@ function render() {
   ctx.save();
   ctx.globalCompositeOperation = glowOp;
   for (const s of shots) {
-    ctx.shadowColor = s.col; ctx.shadowBlur = 14;
+    ctx.shadowColor = s.col; ctx.shadowBlur = glowBlur(14);
     if (s.kind === 'ice') {
       // A thin diamond pointing where it flies
       const a = Math.atan2(s.vy, s.vx), c = Math.cos(a), sn = Math.sin(a);
@@ -4008,7 +4012,7 @@ function render() {
     if (s.kind === 'star') {
       // A spinning four-pointed star
       const a0 = s.life * 25;
-      ctx.fillStyle = s.col; ctx.globalAlpha = 0.95; ctx.shadowBlur = 6;
+      ctx.fillStyle = s.col; ctx.globalAlpha = 0.95; ctx.shadowBlur = glowBlur(6);
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = a0 + i * Math.PI / 4, r = i % 2 ? 2 : 6.5;
