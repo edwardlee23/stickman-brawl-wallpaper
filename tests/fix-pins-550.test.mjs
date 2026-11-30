@@ -76,7 +76,8 @@ test('lightning does not fit a target on the floor walking in under a ledge (#42
   assert.equal(window.__fits(a, lightning, t), false, 'lightning fits a target walking in under the ledge');
 });
 
-// a fires an energy blast at e 300 to its right; returns the five paths its first shot warns of
+// a fires an energy blast at e 300 to its right, with enemies c and d moved by place(game, c, d)
+// first; returns the five paths its first shot warns of, and c and d
 function blastPaths(place) {
   const { game, state } = load({ search: '?count=4&mode=ffa' }), [a, e, c, d] = game.fighters;
   state.fixed = 0.1;   // The same aim every time, and the roll that blocks
@@ -224,7 +225,7 @@ const EFFECTS = {
   'focus lines': {
     set: (w) => { w.fx = { type: 'focus', x: 640, y: 360, t: 0.02, dur: 0.6 }; w.game.fx.push(w.fx); },
     tick: (w, n) => { w.fx.t = 0.02 + n * 0.1; },
-    places: (log, w) => log.filter(e => e[0] === 'moveTo').map(e => e[1].toFixed(3) + ',' + e[2].toFixed(3)),
+    places: log => log.filter(e => e[0] === 'moveTo').map(e => e[1].toFixed(3) + ',' + e[2].toFixed(3)),
   },
 };
 for (const [name, eff] of Object.entries(EFFECTS)) {
