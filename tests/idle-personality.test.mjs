@@ -19,8 +19,8 @@ test('breathing and taunts draw nothing from Math.random: a seed gives the same 
   const run = patch => {
     let n = 0;
     // A seed whose 60 s holds a round; drawing no longer takes from Math.random (#501), which
-    // shifted the fight seed 11 gave
-    const rnd = lcg(12);
+    // shifted the fight seed 11 gave, and the aimed wall-run leap (#530) the one seed 12 gave
+    const rnd = lcg(13);
     const game = load({ search: '?count=4&mode=ffa', patch, random: () => { n++; return rnd(); } });
     let rounds = 0;
     for (let i = 0; i < 3600; i++) { game.update(1 / 60); if (i % 2) game.render(); rounds = game.stats.rounds; }
