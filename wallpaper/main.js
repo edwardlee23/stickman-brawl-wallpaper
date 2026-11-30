@@ -2683,7 +2683,7 @@ class Fighter {
     if (wasFrozen) shatterIce(H);
     // A hit that launches or freezes a tumbling fighter keeps its spin; only a special's own
     // rotation is dropped (#347, #389)
-    const spin = this.move ? 0 : this.rot;
+    const spin = this.move ? 0 : this.rot, tumbling = this.state === 'launched', trail = this.trailOn;
     this.clearMove();
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
     let Lv = o.launch;
@@ -2707,6 +2707,13 @@ class Fighter {
       return;
     }
     if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; return; }
+    // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
+    // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
+    // does not snap upright in one frame (#535)
+    if (o.hold && tumbling) {
+      this.rot = spin; this.trailOn = trail; this.vx = dir * 20; this.va = Math.max(this.va, 90);
+      return;
+    }
     this.state = 'hit'; this.st = 0; this.dash = 0; this.trailOn = false;
     if (o.hold) {
       this.dur = 0.22; this.vx = dir * 20;
