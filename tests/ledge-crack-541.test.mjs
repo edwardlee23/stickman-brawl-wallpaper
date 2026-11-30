@@ -45,7 +45,7 @@ test('a resize that moves a ledge leaves no crack where the ledge was (#541)', (
   setup(l);
   l.resize(900, 720);
   for (const o of cracks(l.game)) assert.ok(onSurface(l.game, o), 'a crack at x ' + o.x.toFixed(1) + ', y ' + o.y.toFixed(1) + ' is on no surface');
-  assert.ok(cracks(l.game).length >= 1, 'the crack on the floor went too');
+  assert.deepEqual(cracks(l.game).map(o => o.x), [400], 'not only the crack on the floor is left');
 });
 
 test('a resize to the same size keeps the crack on its ledge (#541)', () => {
