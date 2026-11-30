@@ -59,15 +59,15 @@ function recorder(draws, sets) {
   return ctx;
 }
 
-// The wallpaper on the background color given (a Wallpaper Engine color), the fighters
-// one color, with a way to draw a frame and log what its glows draw
+// The wallpaper on the background color given (a Wallpaper Engine color; null keeps the
+// default '#111318'), the fighters one color, with a way to draw a frame and log what its glows draw
 function load(bg) {
   const draws = [], sets = [];
   const { game } = loadMain({
     search: '?count=2', random: mulberry32(1), stiff: true,
     canvas: { getContext: () => recorder(draws, sets), style: {}, width: 0, height: 0 },
     globals: { performance: { now: () => 0 } },
-    properties: { backgroundcolor: { value: bg }, linecolor: { value: '0.1 0.1 0.12' }, colorful: { value: false } },
+    properties: { ...(bg && { backgroundcolor: { value: bg } }), linecolor: { value: '0.1 0.1 0.12' }, colorful: { value: false } },
   });
   for (let i = 0; i < 4; i++) game.update(DT);
   game.fx.length = 0; game.shots.length = 0;
@@ -120,7 +120,7 @@ test('on a light background every strong layer of a shot, a bolt and a beam stan
 test('on a dark background the glows still add light, with their white cores (#532)', () => {
   for (const bg of [null, '0.07 0.07 0.1']) {
     for (const [name, setUp] of Object.entries(EFFECTS)) {
-      const w = bg ? load(bg) : load('0.067 0.075 0.094');
+      const w = load(bg);
       setUp(w);
       const { sets } = w.draw();
       assert.ok(sets.length > 0 && sets.every(op => op === 'lighter'), name + ' on ' + bg + ' draws under ' + sets);
