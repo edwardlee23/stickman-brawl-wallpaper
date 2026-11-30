@@ -243,7 +243,8 @@ test('a raised shield takes the hit and is pushed back 60', () => {
 });
 
 test('a launch faster than 650 is a big impact, a slower one is not', () => {
-  for (const [vx, big] of [[600, true], [300, false]]) {
+  // With va 300: vx 585 is a launch at about 657, vx 570 one at about 644 (#597)
+  for (const [vx, big] of [[585, true], [570, false]]) {
     const { game, a, e, rig } = load();
     hold(a, { x: 300, z: 60, facing: 1 });
     hold(e, { x: 330, z: 60, facing: -1 });

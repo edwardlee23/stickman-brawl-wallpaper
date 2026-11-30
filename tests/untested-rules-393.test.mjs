@@ -170,6 +170,9 @@ test('a beam launches its target at 780 along it (#393)', () => {
   until(a, () => got.length > 0);
   assert.ok(got.length, 'the beam missed');
   assert.ok(got[0].launch.vx > 700, 'launched at vx ' + got[0].launch.vx.toFixed(0));
+  // 780 along the beam, plus 220 up (#597)
+  const L = got[0].launch;
+  assert.ok(Math.abs(Math.hypot(L.vx, L.va - 220) - 780) < 1e-6, 'launched at ' + Math.hypot(L.vx, L.va - 220).toFixed(1) + ' along the beam');
 });
 
 test('the barrage finisher launches at 720 forward and 260 up (#393)', () => {
