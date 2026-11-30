@@ -1262,7 +1262,7 @@ class Fighter {
     const fac = this.drawFacing();
     let px = 0, py = 0, ax = this.x, ay = groundY(this.z) - this.alt;
     if (this.state === 'thrown') { px = J.hip.x; py = J.hip.y; ax = this.th.hx; ay = this.th.hy; }
-    else if (this.state === 'launched' || this.state === 'splat') { px = J.hip.x; py = J.hip.y; ay -= 14; }
+    else if (this.state === 'launched' || this.state === 'splat' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }
     else if (!this.aloft()) ay -= Math.abs(Math.sin(this.rot)) * 5;
     const c = Math.cos(this.rot), s = Math.sin(this.rot), W = {};
     for (const k in J) {
@@ -1271,8 +1271,10 @@ class Fighter {
     }
     // Splatted, tumbling or getting up, the body is held by its hip or turned on its side, so a
     // limb can reach below the floor line; it is lifted onto it, as the ragdoll a knockout makes
-    // of it would be, so the limbs do not sink into the floor and a knockout does not jump (#496)
-    if (this.state === 'launched' || this.state === 'splat' || this.state === 'getup') {
+    // of it would be, so the limbs do not sink into the floor and a knockout does not jump (#496).
+    // So is a body frozen in the ice so held, and a wall runner turned sideways as its climb starts (#534)
+    if (this.state === 'launched' || this.state === 'splat' || this.state === 'getup' || (this.state === 'frozen' && this.iceHip) ||
+        (this.state === 'attack' && this.md && this.md.ph === 'climb' && this.move && this.move.type === 'wallrun')) {
       const fy = groundY(this.z) - this.surfaceAlt();
       let lift = 0;
       for (const k in W) lift = Math.max(lift, W[k].y - (fy - (k === 'head' ? L.head : 1.5)));
@@ -2676,6 +2678,8 @@ class Fighter {
       return;
     }
     if (o.freeze && !wasFrozen) {
+      // A body tumbling or splatted, held by its hip, is held by it in the ice too, so it does not jump (#534)
+      this.iceHip = this.state === 'launched' || this.state === 'splat';
       this.state = 'frozen'; this.st = 0; this.dur = o.freeze;
       this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin;
       return;
