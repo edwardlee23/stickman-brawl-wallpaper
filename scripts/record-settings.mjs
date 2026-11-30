@@ -13,6 +13,7 @@
 //
 // --check records nothing: it replays each GIF shot as a recording would and fails when an
 // event its shows field names (from the caption in README.md) does not happen in the clip.
+// A clip with no shows prints skip, and a still's name is an error, since a still has no clip.
 //
 // After a change to main.js, record them again and look at each: a seed that showed a
 // knockout or an item drop may not any more, and the list's seed or skip then needs changing.
@@ -52,8 +53,8 @@ export function musicFrame(frame) {
   return Array.from({ length: 128 }, (_, i) => (i % 64 < 6 ? (beat ? 0.9 : 0.05) : 0.2));
 }
 
-// --check, then picture names as for a recording
-// --check replays clips only, so it takes no still's name, and with no names checks every GIF
+// --check, then picture names as for a recording; --check replays clips only, so it takes no
+// still's name, and with no names checks every GIF
 export function parseArgs(argv) {
   const check = argv[0] === '--check';
   const shots = parseNames(check ? argv.slice(1) : argv);
