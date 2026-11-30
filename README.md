@@ -41,8 +41,8 @@ Simplified Chinese. The pictures below come from the wallpaper itself; see
 
 ### Fighters, mode, speed and size
 
-The panel sets the number of fighters (2 to 16), free-for-all or red vs blue
-teams, the game speed, and the figure size (50% to 200%).
+The panel sets the number of fighters (2 to 16), "Free-for-all" or "Red vs
+Blue" teams, the game speed, and the figure size (50% to 200%).
 
 ![Sixteen fighters in free-for-all](docs/images/fighters-16.png)
 ![Eight fighters in red vs blue teams](docs/images/teams.png)
@@ -88,11 +88,12 @@ over when the number of fighters or the mode changes.
 
 ### Fighter names and head gear
 
-"Fighter names" takes comma-separated names, given to fighters in order
-(`Ann, Bo, Cy`): a named fighter shows its name above its health bar and in
-the win text (`ANN WINS!`). Names are cut to 12 characters, and an empty entry
-keeps `#n`. "Head gear" gives each fighter a headband, ninja mask, cap or
-topknot, the same one every round. Both are off by default.
+"Fighter names (comma-separated)" gives the names to fighters in order
+(`Ann, Bo, Cy`): a named fighter shows its name above its health bar and, in
+free-for-all, in the win text (`ANN WINS!`). Names are cut to 12 characters,
+and an empty entry keeps `#n`. "Head gear (headbands, masks, caps, topknots)"
+gives each fighter a headband, ninja mask, cap or topknot, the same one every
+round. Both are off by default.
 
 ![Fighters named Ann, Bo, Cy and Dee, wearing head gear](docs/images/names-headgear.png)
 
@@ -101,7 +102,7 @@ topknot, the same one every round. Both are off by default.
 "Background" draws a dark scene behind the fight in place of the flat
 background color: a dojo, a rooftop at night, comic halftone dots, or a sky
 that follows the local clock from dawn to night. All of them are drawn in
-code. The default, Plain, keeps the flat color.
+code. The default, "Plain (background color)", keeps the flat color.
 
 ![Dojo, rooftop, comic and day and night backgrounds](docs/images/backgrounds.png)
 
@@ -111,9 +112,10 @@ The day and night sky at 6:00, 12:00, 18:00 and 23:00:
 
 ### Background and line colors
 
-With the Plain background, "Background color" sets the flat background.
+With "Plain (background color)", "Background color" sets the flat background.
 "Line color" sets the color of the lines with every background; with "Unique
-color per fighter" off, the fighters are drawn in the line color too.
+color per fighter in free-for-all" off, the fighters are drawn in the line
+color too.
 
 ![A light background with dark lines, and a navy background with yellow lines](docs/images/colors.png)
 
@@ -128,29 +130,30 @@ still slows but the view does not move.
 
 ### Round rules
 
-"Round rules" varies the rounds; Normal, the default, plays them as before.
-King gives one fighter a round double health and a crown, and everyone else
-goes after it first. Ladder turns a free-for-all into one-on-one fights: the
+"Round rules" varies the rounds; "Normal", the default, plays them as before.
+"King" gives one fighter a round double health and a crown, and everyone else
+goes after it first. "Ladder" turns a free-for-all into one-on-one fights: the
 rest wait at the sides cheering, the winner stays and the next steps in. After
 a double knockout the next two step in; if only one is left waiting, it has
 nobody to fight and the round is a draw.
-Survival lets a round's winners keep their health into the next round, unless
+"Survival" lets a round's winners keep their health into the next round, unless
 it is below 15%; a round that times out, or that a settings change starts over,
-restores everyone. King and Ladder apply to free-for-all only.
+restores everyone. "King" and "Ladder" apply to free-for-all only.
 
 ![King: the crowned fighter with double health](docs/images/king.png)
 ![Ladder: two fight while the rest cheer at the sides](docs/images/ladder.gif)
 
 ### Items
 
-"Items" (off by default) drops a staff, a boomerang or a heart from the top of
-the screen every 8 to 15 seconds, at most two at a time, and fighters with no
-enemy close walk over to pick them up. A staff makes its holder's next three
-strikes reach farther and hit harder, a boomerang is thrown once and flies out
-and back (a block or shield stops it), and a heart restores 30% health. Items
-vanish when a round ends. A staff follows the style switches: with boxing, Muay
-Thai and taekwondo all off, fighters leave it on the floor and drop one they
-hold, and a staff strike keeps the style of the kick or punch it replaces.
+"Items (staff, boomerang, heart)" (off by default) drops a staff, a boomerang
+or a heart from the top of the screen every 8 to 15 seconds, at most two at a
+time, and fighters with no enemy close walk over to pick them up. A staff
+makes its holder's next three strikes reach farther and hit harder, a
+boomerang is thrown once and flies out and back (a block or shield stops it),
+and a heart restores 30% health. Items vanish when a round ends. A staff
+follows the style switches: with boxing, Muay Thai and taekwondo all off,
+fighters leave it on the floor and drop one they hold, and a staff strike
+keeps the style of the kick or punch it replaces.
 
 ![A boomerang drops and a fighter picks it up](docs/images/items.gif)
 
@@ -182,11 +185,11 @@ files and works offline.
 
 "React to music", off by default, listens to the audio playing on the desktop
 through Wallpaper Engine: bass beats and loud passages make fighters attack
-sooner and pick specials more often, and with "Reduce flashing and screen
-shake" off a beat also makes the lines glow. "Music reaction strength" sets
-how much; game speed never changes, and a few seconds of silence bring the
-fight back to normal. A plain browser has no such audio, so nothing changes
-there. Below, a beat twice a second at full strength.
+sooner and pick specials, magic and ninjutsu more often, and with "Reduce
+flashing and screen shake" off a beat also makes the lines glow. "Music
+reaction strength (%)" sets how much; game speed never changes, and a few
+seconds of silence bring the fight back to normal. A plain browser has no such
+audio, so nothing changes there. Below, a beat twice a second at full strength.
 
 ![Lines glowing on each bass beat](docs/images/music.gif)
 
