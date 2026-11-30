@@ -2580,6 +2580,13 @@ class Fighter {
         // The arc over the thrower's head, lower on a short screen: the health bar can be
         // about 70 above the spinning hip, and stays on screen
         arc = clamp(Math.min(hy0, hy1) - 72, 0, 150);
+        // A ledge above the thrower's feet is one it stands under: the arc is kept low enough that
+        // the hip passes under its top, or it would rise up through the ledge and come back down
+        // through it from above (issue #528)
+        for (let k = 1; k < 40; k++) {
+          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u);
+          for (const p of platforms) if (p.y < feet - 0.5 && x >= p.x0 && x <= p.x1) arc = Math.min(arc, Math.max(0, (y - p.y - 10) / Math.sin(Math.PI * u)));
+        }
         let hits = false;
         for (let k = 1; k <= 40 && !hits; k++) {
           const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u) - Math.sin(Math.PI * u) * arc;
