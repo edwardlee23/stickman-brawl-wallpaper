@@ -21,11 +21,12 @@ function recorder(blurs) {
 
 // The wallpaper at a screen size, dpr and figure size, with every glow on screen: aura,
 // shield, a firing beam, a bolt, a fireball, a shuriken and the music glow; returns the
-// blurs of one frame in world units
-function blurs({ width = 1280, height = 720, dpr = 1, size = 100 } = {}) {
+// blurs of one frame in world units; zoom draws it under the slow-motion finish's zoom
+function blurs({ width = 1280, height = 720, dpr = 1, size = 100, zoom = false } = {}) {
   const out = [];
-  const { game } = loadMain({
+  const { game, window } = loadMain({
     width, height, dpr, search: '?count=2', random: mulberry32(1), stiff: true,
+    expose: 'window.__peek = code => eval(code);',
     canvas: { getContext: () => recorder(out), style: {}, width: 0, height: 0 },
     globals: { performance: { now: () => 0 } },
     properties: { figurescale: { value: size }, reducemotion: { value: false } },
@@ -39,6 +40,7 @@ function blurs({ width = 1280, height = 720, dpr = 1, size = 100 } = {}) {
   for (const kind of ['fire', 'star']) game.shots.push({ kind, x: 400, y: 300, vx: 300, vy: 0, z: 0, col: '#ff8a3d', life: 1, age: 0, owner: f });
   Object.assign(game.cfg, { audio: true, audioStrength: 1 });
   Object.assign(game.music, { beat: 1, t: 0 });
+  if (zoom) assert.ok(window.__peek('slowmoT = 0.4; slowmoZoom().z') > 1.05, 'no zoom');
   out.length = 0;
   game.render();
   return out;
@@ -61,4 +63,8 @@ test('a glow keeps its blur relative to the figure at 4K and at figure size 200%
   const base = round(blurs());
   assert.deepEqual(round(blurs({ width: 3840, height: 2160 })), base, '3840 x 2160');
   assert.deepEqual(round(blurs({ size: 200 })), base, 'size 200%');
+});
+
+test('a glow keeps its blur relative to the figure under the slow-motion zoom (#545)', () => {
+  assert.deepEqual(round(blurs({ zoom: true })), round(blurs()));
 });
