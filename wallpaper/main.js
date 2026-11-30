@@ -1761,9 +1761,9 @@ class Fighter {
     return null;
   }
   // Steer the flight toward the target (comic homing); turn is the max turn rate in radians per second
-  homeTo(t, speed, turn, dt) {
+  homeTo(t, speed, turn, dt, from) {
     if (!t || !t.alive || !t.W) return;
-    const me = this.W ? mid(this.W.hip, this.W.fF) : { x: this.x, y: groundY(this.z) - this.alt };
+    const me = from || (this.W ? mid(this.W.hip, this.W.fF) : { x: this.x, y: groundY(this.z) - this.alt });
     const c = mid(t.W.sh, t.W.hip);
     const want = Math.atan2(c.y - me.y, c.x - me.x);
     let cur = Math.atan2(-this.va, this.vx);
@@ -2296,6 +2296,10 @@ class Fighter {
         this.facing = -md.dir;
         this.hover = true; md.t0 = this.st;
         this.va = 0; this.vx = this.facing * 700;
+        // Kick off the wall aimed at the target, not level: turning at 3 rad/s, a level leap
+        // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
+        // level, so it still leaves the wall
+        this.homeTo(t, 700, 1.5, 1);
         this.pose = clonePose(FLYKICK);
       }
     } else {
@@ -2303,7 +2307,9 @@ class Fighter {
       this.aura = 0.5;
       // With its target gone there is nothing to steer at: fall like any airborne fighter
       if (!t || !t.alive) { this.endMove(); return; }
-      this.homeTo(t, 700, 3, dt);
+      // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
+      // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
+      this.homeTo(t, 700, 3, dt, this.W && this.W.fF);
       // Steering upward at a target that cannot be hit means the leap has missed (#261, as #215
       // for the dive): stop climbing and fall like any airborne fighter.
       if (this.va > 0 && !t.hittable) {
@@ -3355,14 +3361,17 @@ function update(dt, real = dt) {
     const p = f.alt > 0 && !f.aloft() ? platformAt(f.x, groundY(f.z) - f.alt) : null;
     return p ? [Math.max(14, p.x0), Math.min(worldW - 14, p.x1)] : [14, worldW - 14];
   };
+  // A wall runner on its way to the wall runs past whoever stands in the way: pushed back by a
+  // target between it and the wall, it ran in place until the move timed out (#530)
+  const passing = f => f.state === 'attack' && f.move && f.move.type === 'wallrun' && f.md.ph === 'run';
   for (let i = 0; i < fighters.length; i++) {
     const a = fighters[i];
     // Height above the floor or ledge it stands on, so fighters on one ledge are pushed apart too
-    if (!SOLID.has(a.state) || a.alt - a.surfaceAlt() > 20) continue;
+    if (!SOLID.has(a.state) || a.alt - a.surfaceAlt() > 20 || passing(a)) continue;
     for (let j = i + 1; j < fighters.length; j++) {
       const b = fighters[j];
       const dz = b.z - a.z, adz = Math.abs(dz);
-      if (!SOLID.has(b.state) || b.alt - b.surfaceAlt() > 20 || Math.abs(b.alt - a.alt) > 20 || adz > 10) continue;
+      if (!SOLID.has(b.state) || b.alt - b.surfaceAlt() > 20 || Math.abs(b.alt - a.alt) > 20 || adz > 10 || passing(b)) continue;
       const dx = b.x - a.x, ad = Math.abs(dx);
       if (ad < 16) {
         const s = dx !== 0 ? sgn(dx) : (a.id < b.id ? 1 : -1), push = (16 - ad) * 0.5;

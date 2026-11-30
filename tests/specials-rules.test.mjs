@@ -244,12 +244,13 @@ test('a wall run turns the body on the wall, leaps at 700, hits for 12 and rebou
   let rot = null, leap = null, after = null;
   run(game, 3, [], () => {
     if (a.md && a.md.ph === 'climb' && rot === null) rot = a.rot;
-    if (a.md && a.md.ph === 'leap' && leap === null) leap = a.vx;
+    if (a.md && a.md.ph === 'leap' && leap === null) leap = Math.hypot(a.vx, a.va);
     if (log.length && after === null) after = { va: a.va, vx: a.vx, facing: log[0].facing };
     return log.length > 0;
   });
   assert.ok(Math.abs(rot + Math.PI / 2) < 1e-9, 'rot on the wall ' + rot);
-  assert.equal(leap, 700);
+  // Aimed at the target as it leaves the wall (#530), so 700 along that line, not level
+  assert.ok(Math.abs(leap - 700) < 1e-6, 'leap speed ' + leap);
   assert.equal(log.length, 1);
   assert.ok(log[0].lost > 5, 'the leap took ' + log[0].lost.toFixed(1));
   assert.ok(after.va > 250, 'rebound va ' + after.va);
