@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
-import { fileOf, parseNames, musicFrame, fixedDate, SHOWS } from '../scripts/record-settings.mjs';
+import { fileOf, parseNames, musicFrame, fixedDate, SHOWS, tilePictures } from '../scripts/record-settings.mjs';
 
 const properties = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8')).general.properties;
 const READMES = ['README.md', 'README.zh-TW.md', 'README.zh-CN.md'];
@@ -82,7 +82,7 @@ function shotProblems(shot) {
     for (const k of Object.keys(t)) if (!TILE_FIELDS.includes(k)) out.push(name + ': tile ' + i + ': unknown field ' + k);
   }
   // Each picture the recorder makes: the shot itself, or each tile over the shared fields
-  const pictures = (shot.tiles || [{}]).map(t => ({ ...shot, ...t, props: { ...(shot.props || {}), ...(t.props || {}) } }));
+  const pictures = tilePictures(shot);
   for (const [i, p] of pictures.entries()) {
     const where = name + (shot.tiles ? ': tile ' + i : '');
     // Without hour the recorder leaves the clock running, and the picture shows the recording machine's time

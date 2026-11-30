@@ -79,11 +79,22 @@ export function countMoveStyles(advance, fighters, frames, fps) {
   return counts;
 }
 
+// The scan's page-side call: the move styles over the recording's length, frame by frame
+export const scanScript = () => `(${countMoveStyles})(window.__advance, window.__fighters, ${FPS * SECS}, ${FPS})`;
+
 async function scan(browser, seed) {
   const page = await openPage(browser, seed);
-  const counts = await page.evaluate(`(${countMoveStyles})(window.__advance, window.__fighters, ${FPS * SECS}, ${FPS})`);
+  const counts = await page.evaluate(scanScript());
   await page.close();
   return counts;
+}
+
+// ffmpeg's arguments for a looping GIF of size (as 640:360) from the numbered PNGs in dir,
+// with a 64-colour palette; settings GIFs use it too
+export function gifArgs(dir, size, out) {
+  return ['-framerate', String(FPS), '-i', path.join(dir, '%04d.png'),
+    '-vf', 'scale=' + size + ':flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle',
+    '-loop', '0', out];
 }
 
 async function record(browser, seed, out) {
@@ -97,11 +108,7 @@ async function record(browser, seed, out) {
       }, FPS);
       fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.png'), Buffer.from(png.split(',')[1], 'base64'));
     }
-    execFileSync(process.env.FFMPEG || 'ffmpeg', [
-      '-v', 'error', '-y', '-framerate', String(FPS), '-i', path.join(dir, '%04d.png'),
-      '-vf', 'scale=640:360:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle',
-      '-loop', '0', out,
-    ], { stdio: 'inherit' });
+    execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', ...gifArgs(dir, '640:360', out)], { stdio: 'inherit' });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

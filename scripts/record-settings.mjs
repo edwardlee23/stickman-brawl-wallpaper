@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FPS, openPage, launchOptions } from './record-demo.mjs';
+import { FPS, openPage, launchOptions, gifArgs } from './record-demo.mjs';
 import { SHOTS } from './settings-shots.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,9 +53,13 @@ export function musicFrame(frame) {
 }
 
 // --check, then picture names as for a recording
+// --check replays clips only, so it takes no still's name, and with no names checks every GIF
 export function parseArgs(argv) {
   const check = argv[0] === '--check';
-  return { check, shots: parseNames(check ? argv.slice(1) : argv) };
+  const shots = parseNames(check ? argv.slice(1) : argv);
+  if (!check) return { check, shots };
+  for (const s of shots) if (!s.secs && argv.includes(s.name)) throw new Error(s.name + ' is a still: --check replays GIFs only');
+  return { check, shots: shots.filter(s => s.secs) };
 }
 
 export function parseNames(argv) {
@@ -64,20 +68,26 @@ export function parseNames(argv) {
   return argv.length ? SHOTS.filter(s => argv.includes(s.name)) : SHOTS;
 }
 
+// The code run before main.js for a shot: the clock stopped at its hour, the music hook
+export const initScript = shot => (shot.hour !== undefined ? fixedDate(shot.hour) : '') + (shot.music ? musicHook : '');
+
+// Runs inside the page, passed to page.evaluate with [props, music, fps]: applies the shot's
+// settings and defines __step, one step of the fight; with music, the frame of levels Wallpaper
+// Engine would hand over first. It uses only its argument and win.
+export function setUpPage([props, music, fps], win = window) {
+  win.wallpaperPropertyListener.applyUserProperties(props);
+  win.__frame = 0;
+  win.__step = () => {
+    if (music && win.__music) win.__music(win.__musicFrame(win.__frame));
+    win.__advance(1000 / fps); win.__frame++;
+  };
+}
+
 // A page for one picture, with its settings applied and its fight run up to the picture
 async function prepare(browser, shot, startFrame) {
-  const init = (shot.hour !== undefined ? fixedDate(shot.hour) : '') + (shot.music ? musicHook : '');
-  const page = await openPage(browser, shot.seed, { query: shot.query + '&sound=0', init });
-  await page.evaluate(props => window.wallpaperPropertyListener.applyUserProperties(props), shot.props || {});
-  // One step of the fight; with music, the frame of levels Wallpaper Engine would hand over first
+  const page = await openPage(browser, shot.seed, { query: shot.query + '&sound=0', init: initScript(shot) });
   if (shot.music) await page.evaluate(`window.__musicFrame = ${musicFrame}`);
-  await page.evaluate(({ music, fps }) => {
-    window.__frame = 0;
-    window.__step = () => {
-      if (music && window.__music) window.__music(window.__musicFrame(window.__frame));
-      window.__advance(1000 / fps); window.__frame++;
-    };
-  }, { music: !!shot.music, fps: FPS });
+  await page.evaluate(setUpPage, [shot.props || {}, !!shot.music, FPS]);
   await page.evaluate(n => { for (let i = 0; i < n; i++) window.__step(); }, startFrame);
   return page;
 }
@@ -108,10 +118,14 @@ async function eventFrame(browser, shot, ev) {
   if (f < 0) throw new Error(shot.name + ': no ' + ev.name + ' in 180 s');
   return f;
 }
-// The frame the picture starts on
+// The frame the picture starts on, given the frame of its start event (null with skip)
+export function startFrameAt(shot, at) {
+  const ev = startEvent(shot);
+  return ev ? Math.max(0, at - Math.round(ev.lead * FPS)) : Math.round((shot.skip || 0) * FPS);
+}
 async function startFrame(browser, shot) {
   const ev = startEvent(shot);
-  return ev ? Math.max(0, (await eventFrame(browser, shot, ev)) - Math.round(ev.lead * FPS)) : Math.round((shot.skip || 0) * FPS);
+  return startFrameAt(shot, ev ? await eventFrame(browser, shot, ev) : null);
 }
 
 // Runs inside the page, for --check: steps through a clip of n frames as frames() does, clicks
@@ -141,7 +155,7 @@ export function watchClip([n, clicks], win = window) {
       // Counts the fighters the click itself launches, not those a hit launches
       const fs = win.__fighters();
       for (const f of fs) f.launch = function (...a) { launched++; return Object.getPrototypeOf(this).launch.apply(this, a); };
-      win.dispatchEvent(new PointerEvent('pointerdown', { clientX: click[0], clientY: click[1], button: 0, isPrimary: true }));
+      win.dispatchEvent(new win.PointerEvent('pointerdown', { clientX: click[0], clientY: click[1], button: 0, isPrimary: true }));
       for (const f of fs) delete f.launch;
     }
     win.__step();
@@ -167,6 +181,19 @@ export function shortfall(shows, seen) {
 
 const clickFrames = clicks => (clicks || []).map(([t, x, y]) => [Math.round(t * FPS), [x, y]]);
 
+// --check over shots, each replayed by check: logs a line per clip and returns how many fail.
+// A clip with no shows is skipped, since there is nothing to assert in it.
+export async function runCheck(shots, check, log) {
+  let failed = 0;
+  for (const shot of shots) {
+    if (!shot.shows) { log('skip ' + shot.name + ': no shows'); continue; }
+    const { seen, missing } = await check(shot);
+    if (missing.length) failed++;
+    log((missing.length ? 'FAIL ' : 'ok   ') + shot.name + (missing.length ? ': ' + missing.join(', ') + '\n     seen ' + JSON.stringify(seen) : ''));
+  }
+  return failed;
+}
+
 // Replays a GIF shot as recordShot does and returns what happened and what shows misses
 export async function checkShot(browser, shot) {
   const page = await prepare(browser, shot, await startFrame(browser, shot));
@@ -191,6 +218,9 @@ async function frames(page, n, clicks = []) {
 
 const ffmpeg = args => execFileSync(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
 
+// Each picture of a still: the shot itself, or each tile with its fields over the shot's
+export const tilePictures = shot => (shot.tiles || [{}]).map(t => ({ ...shot, ...t, props: { ...(shot.props || {}), ...(t.props || {}) } }));
+
 async function recordShot(browser, shot, dir) {
   const out = path.join(OUT_DIR, fileOf(shot));
   const start = await startFrame(browser, shot);
@@ -198,15 +228,12 @@ async function recordShot(browser, shot, dir) {
     const page = await prepare(browser, shot, start);
     (await frames(page, shot.secs * FPS, shot.clicks)).forEach((b, i) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.png'), b));
     await page.close();
-    ffmpeg(['-framerate', String(FPS), '-i', path.join(dir, '%04d.png'),
-      '-vf', 'scale=480:270:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle',
-      '-loop', '0', out]);
+    ffmpeg(gifArgs(dir, '480:270', out));
     return out;
   }
-  const tiles = shot.tiles || [{}];
+  const tiles = tilePictures(shot);
   const inputs = [];
-  for (const [k, t] of tiles.entries()) {
-    const one = { ...shot, ...t, props: { ...(shot.props || {}), ...(t.props || {}) } };
+  for (const [k, one] of tiles.entries()) {
     const page = await prepare(browser, one, start);
     const [png] = await frames(page, 1);
     await page.close();
@@ -231,12 +258,7 @@ async function main() {
   const browser = await chromium.launch(launchOptions(process.env));
   try {
     if (check) {
-      let failed = 0;
-      for (const shot of shots.filter(s => s.secs)) {
-        const { seen, missing } = await checkShot(browser, shot);
-        if (missing.length) failed++;
-        console.log((missing.length ? 'FAIL ' : 'ok   ') + shot.name + (missing.length ? ': ' + missing.join(', ') + '\n     seen ' + JSON.stringify(seen) : ''));
-      }
+      const failed = await runCheck(shots, shot => checkShot(browser, shot), console.log);
       if (failed) throw new Error(failed + ' of the clips do not show what their shows field names');
       return;
     }
