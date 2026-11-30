@@ -1,10 +1,11 @@
 // The numbers the three READMEs give agree with the panel (project.json) and with the code
 // (main.js), so a changed range or tuning value cannot leave a README wrong with every test
-// green (issue #548). Each README states each number once in the pattern below; the quoted
+// green (issue #548), nor a number given in words (issue #599). Each README states each number once in the pattern below; the quoted
 // setting names are checked by tests/docs-match-code-547.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { loadMain } from './load-main.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const flat = s => s.replace(/\s*\n\s*/g, ' ');
@@ -70,4 +71,40 @@ test('the READMEs give main.js\'s half a second between two click blasts', () =>
   assert.match(README.en, /clicks within half a second of one are ignored/);
   assert.match(README.tw, /點擊後半秒內的點擊會被忽略/);
   assert.match(README.cn, /点击后半秒内的点击会被忽略/);
+});
+
+// A number the READMEs give in words, as the number it stands for (issue #599)
+const WORD = { two: 2, three: 3, double: 2, quarter: 0.25, '兩': 2, '两': 2, '三': 3, '兩倍': 2, '两倍': 2, '四分之一': 0.25 };
+function agreeWords(fact, want, patterns) {
+  for (const [lang, re] of Object.entries(patterns)) {
+    const m = README[lang].match(re);
+    assert.ok(m, lang + ' README does not state ' + fact + ' as ' + re);
+    assert.ok(m[1] in WORD, lang + ' README: ' + fact + ' is given as "' + m[1] + '", a word this test does not know');
+    assert.equal(WORD[m[1]], want, lang + ' README: ' + fact);
+  }
+}
+
+test('the READMEs give main.js\'s staff strikes, item limit and king health in words', () => {
+  agreeWords('how many strikes a staff lasts', source(/STAFF_USES = (\d+)/, 'STAFF_USES')[0], {
+    en: /holder's next (\S+) strikes/, tw: /接下來(\S)次/, cn: /接下来(\S)次/ });
+  agreeWords('how many items can be down at once', source(/if \(items\.length < (\d+)\) spawnItem/, 'the item limit')[0], {
+    en: /at most (\S+) at a time/, tw: /同時最多(\S)個/, cn: /同时最多(\S)个/ });
+  const [full] = source(/this\.maxHp = (\d+);/, 'the full health');
+  const [king] = source(/k\.king = true; k\.maxHp = k\.hp = (\d+);/, 'the king\'s health');
+  agreeWords('the king\'s health', king / full, {
+    en: /a round (\S+) health/, tw: /回合有(\S+?)血量並戴上王冠/, cn: /回合有(\S+?)血量并戴上王冠/ });
+});
+
+test('the READMEs give main.js\'s slow-motion speed and the score\'s length in words', () => {
+  const [cut] = source(/return 1 - ([\d.]+) \* k;/, 'the slow-motion rate');
+  agreeWords('the slow-motion speed', 1 - cut, {
+    en: /slows the fight to a (\S+) speed/, tw: /慢到(\S+?)速度/, cn: /慢到(\S+?)速度/ });
+  agreeWords('how many fighters the score shows', source(/\.slice\(0, (\d+)\);\s*for \(const o of top\)/, 'the score length')[0], {
+    en: /or the top (\S+) fighters/, tw: /大亂鬥時顯示前(\S)名/, cn: /大乱斗时显示前(\S)名/ });
+});
+
+test('the READMEs give the number of ledges a 16:9 screen at 100% figure size has', () => {
+  const { game } = loadMain({ width: 1920, height: 1080, properties: { platforms: { value: true }, figurescale: { value: 100 } } });
+  agreeWords('the ledges on a 16:9 screen', game.platforms.length, {
+    en: /16:9 screen at 100% figure size has (\S+?),/, tw: /大小 100% 時有(\S)塊/, cn: /大小 100% 时有(\S)块/ });
 });
