@@ -1,6 +1,6 @@
 // Runs main.js in a sandbox with a stubbed canvas and window, then checks that shadow clones
 // started anywhere in their range rush close enough to strike a standing target (#538): from the
-// top of the range, 220 px, the rush used to stop about 76 px short of the 60 px the strike reaches.
+// top of the range, 220 px, the rush used to end 77 px away, past the 60 px the strike reaches.
 // Math.random is held at 0.99, so the target never reacts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,17 +18,16 @@ function clones(dist) {
   let hits = 0, gap = null;
   const takeHit = e.takeHit;
   e.takeHit = function (...args) { hits++; return takeHit.apply(this, args); };
-  const m = window.__in.MOVE_BY.clones;
-  a.startMove(m, true);
+  a.startMove(window.__in.MOVE_BY.clones, true);
   for (let t = 0; t < 2 && a.move; t += DT) {
     a.update(DT);
     if (gap === null && a.md && a.md.ph === 'strike') gap = Math.abs(e.x - a.x);
   }
-  return { gap, hits, range: m.range };
+  return { gap, hits };
 }
 
 test('shadow clones cast from anywhere in their range strike a standing target', () => {
-  const [lo, hi] = clones(0).range;
+  const [lo, hi] = loadMain({ expose: 'window.__in = { MOVE_BY };' }).window.__in.MOVE_BY.clones.range;
   for (const dist of [lo, (lo + hi) / 2, hi - 20, hi]) {
     const r = clones(dist);
     assert.ok(r.gap !== null && r.gap < 60, `from ${dist} px the rush ended ${r.gap && r.gap.toFixed(0)} px away`);
