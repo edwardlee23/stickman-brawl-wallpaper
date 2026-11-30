@@ -277,6 +277,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// import.meta.url is the real path, links resolved; argv[1] is the path as typed (#594)
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(err => { console.error(err.message); process.exit(1); });
 }
