@@ -685,9 +685,10 @@ function debris(x, y, n, dir, fy) {
 const DEBRIS_G = 450;   // Half the pull on a chip, in world units a second per second
 // When a chip flung from x, y lands: y + vy t + G t^2 = h at the later root, on the first platform
 // top it comes down onto with its x (kept inside the walls, as drawn) over that platform, or else
-// on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500).
+// on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500). A chip that
+// starts below a ledge top goes up past it and lands when it comes back down to it (issue #540).
 function chipLand(x, y, vx, vy, fy) {
-  const down = h => (-vy + Math.sqrt(vy * vy + 4 * DEBRIS_G * Math.max(0, h - y))) / (2 * DEBRIS_G);
+  const down = h => (-vy + Math.sqrt(vy * vy + 4 * DEBRIS_G * (h - y))) / (2 * DEBRIS_G);
   let tl = down(fy);
   for (const p of platforms) {
     if (p.y >= fy || vy * vy + 4 * DEBRIS_G * (p.y - y) < 0) continue;   // Below the floor, or above its peak
