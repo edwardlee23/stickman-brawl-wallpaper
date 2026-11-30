@@ -2921,10 +2921,12 @@ function newRound(decided = false) {
 const winnerText = () => !roundWinner ? 'DRAW' : cfg.mode === 'teams' ? TEAM_NAME[roundWinner.team] + ' WINS!' : labelOf(roundWinner) + ' WINS!';
 const winnerColor = () => (roundWinner ? colorOf(roundWinner) : cfg.line);
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
-// finish, so it shows for 4.5 s at any Speed (issue #472). frame() passes it after the
-// substeps; a test or a call without it counts game time as real.
+// finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
+// a stalled round ends after 150 real seconds at any Speed (issue #533). frame() counts the
+// time-out itself and passes real for the banner after the substeps; a test or a call without
+// it counts game time as real.
 function checkRound(dt, real = dt) {
-  roundTime += dt;
+  roundTime += real;
   if (roundOver) { roundTimer -= real; if (roundTimer <= 0) newRound(true); return; }
   const alive = fighters.filter(f => f.alive);
   // Ladder: after a knockout the next waiting fighters step in before the round is judged, so
@@ -4094,6 +4096,8 @@ function frame(now) {
   // strike and grab windows and ragdolls see the same step size at any speed or frame rate.
   // The 0.1 slack keeps a slightly long 60 fps frame at 100% speed in one step.
   const sim = real * cfg.speed * slowmoRate(real);
+  // The round time-out counts real time, like the win banner (issue #533)
+  if (!roundOver) roundTime += real;
   const n = clamp(Math.ceil(sim / SUBSTEP - 0.1), 1, MAX_SUBSTEPS);
   for (let i = 0; i < n; i++) {
     // Hit stop is counted in game time, so it is shortened by Speed and a step it takes is
