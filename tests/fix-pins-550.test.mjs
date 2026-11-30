@@ -97,20 +97,22 @@ function blastPaths(place) {
   return { paths, c, d };
 }
 
-test("an energy blast's warning covers its first shot's path turned 0.24 either way, and no farther (#382)", () => {
+test("an energy blast's warning reaches an enemy on its first shot's path turned 0.24 up, and none outside its five paths (#382)", () => {
   const { paths } = blastPaths();
   assert.equal(paths.length, 5);
   const up = paths[0], mid = paths[2];
   // On the path turned 0.24 upward, 500 out from the hand
   const x = up.O.x + 500, y = up.O.y + (up.E.y - up.O.y) * (500 / (up.E.x - up.O.x));
-  const { c, d } = blastPaths((game, c, d) => {
+  const { paths: again, c, d } = blastPaths((game, c, d) => {
     for (const [f, cy] of [[c, y], [d, y - 120]]) {
       Object.assign(f, { x, z: 60, state: 'idle', alt: 0 });
       f.W = f.joints();
       f.alt = (f.W.sh.y + f.W.hip.y) / 2 - cy;   // Its chest on that height
     }
   });
-  const parts = ['head', 'sh', 'hip', 'kF', 'kB', 'fF', 'fB'];  assert.ok(parts.every(k => segDist(c.W[k].x, c.W[k].y, mid.O, mid.E) > 25), 'the enemy on the outer path is also near the middle one');
+  const parts = ['head', 'sh', 'hip', 'kF', 'kB', 'fF', 'fB'];
+  assert.equal(JSON.stringify(again), JSON.stringify(paths), 'the blast aimed elsewhere the second time');
+  assert.ok(parts.every(k => segDist(c.W[k].x, c.W[k].y, mid.O, mid.E) > 25), 'the enemy on the outer path is also near the middle one');
   assert.ok(parts.every(k => paths.every(p => segDist(d.W[k].x, d.W[k].y, p.O, p.E) > 25)), 'the enemy above is near a path');
   assert.equal(c.state, 'block', 'an enemy on the path turned 0.24 did not react');
   assert.equal(d.state, 'idle', 'an enemy outside all five paths reacted');
