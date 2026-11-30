@@ -39,14 +39,17 @@ const sgn = v => (v >= 0 ? 1 : -1);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 // Cosmetic randomness (dust, debris) comes from a generator of its own, a mulberry32, so an
 // effect added or changed never shifts Math.random, and with it the fight a seed gives
-let fxSeed = 0x9e3779b9;
-const fxRand = (a, b) => {
-  fxSeed = (fxSeed + 0x6D2B79F5) >>> 0;
-  let t = fxSeed;
+const mulberry = seed => (a, b) => {
+  seed = (seed + 0x6D2B79F5) >>> 0;
+  let t = seed;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return a + (((t ^ (t >>> 14)) >>> 0) / 4294967296) * (b - a);
 };
+const fxRand = mulberry(0x9e3779b9);
+// The screen shake and sound have generators of their own too, so how many frames are drawn
+// and whether sound is on never shift the fight's random sequence either (issue #546)
+const shakeRand = mulberry(0x85ebca6b), sndRand = mulberry(0xc2b2ae35);
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 // Query string, for a plain browser: numbers are clamped to the settings panel's ranges,
@@ -727,7 +730,7 @@ function soundContext() {
   const n = Math.floor(snd.ac.sampleRate * 0.5);
   snd.noise = snd.ac.createBuffer(1, n, snd.ac.sampleRate);
   const d = snd.noise.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < n; i++) d[i] = sndRand(-1, 1);
   return snd.ac;
 }
 // A gain that rises to peak in 5 ms and decays to silence by t + dur.
@@ -757,7 +760,7 @@ function noise(ac, out, t, filter, f0, f1, dur, peak, q = 1) {
   f.frequency.setValueAtTime(f0, t);
   f.frequency.exponentialRampToValueAtTime(f1, t + dur);
   s.connect(f); f.connect(envGain(ac, out, t, peak, dur));
-  s.start(t, Math.random() * 0.2); s.stop(t + dur + 0.02);
+  s.start(t, sndRand(0, 0.2)); s.stop(t + dur + 0.02);
 }
 // Each recipe plays one sound at time t and returns how long it lasts.
 // s scales loudness (0.3 to 1.6); v is a small random detune, so repeats differ.
@@ -803,7 +806,7 @@ function sfx(kind, x, strength = 1) {
     out.pan.value = x === undefined || !worldW ? 0 : clamp(x / worldW * 2 - 1, -1, 1) * 0.6;
   } else out = ac.createGain();
   out.connect(snd.master);
-  const dur = SFX[kind](ac, out, t, clamp(strength, 0.3, 1.6), rand(0.94, 1.06));
+  const dur = SFX[kind](ac, out, t, clamp(strength, 0.3, 1.6), sndRand(0.94, 1.06));
   snd.last[kind] = t; snd.voices.push({ end: t + dur, kind, out });
   stats.sfx[kind] = (stats.sfx[kind] || 0) + 1;
   return true;
@@ -3947,7 +3950,7 @@ function render() {
   // Shake only decays in a running step, so a paused redraw (a setting changed) draws without
   // it instead of moving the picture by a new random offset each time (issue #424)
   const sk = cfg.reduceMotion || paused ? 0 : shake;
-  const ox = sk ? rand(-sk, sk) : 0, oy = sk ? rand(-sk, sk) : 0;
+  const ox = sk ? shakeRand(-sk, sk) : 0, oy = sk ? shakeRand(-sk, sk) : 0;
   if (cfg.bgTheme !== 'plain') drawBackground(ox, oy);
   else if (bg.canvas) {
     // Back to Plain: free the cache's pixels (about 33 MB at 4K) instead of holding them
