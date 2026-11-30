@@ -91,8 +91,12 @@ same order. The tests check that the list, `docs/images/` and the READMEs agree.
 
 ## Merging, releases and dependency updates
 
-- `main` is protected and needs the `check` job of `.github/workflows/ci.yml`.
-  Merge by squash only.
+- `main` is protected and needs the `check` job of `.github/workflows/ci.yml`,
+  run on a branch that is up to date with `main` (`strict`, #553): a pull
+  request behind `main` is rebased and checked again before it merges, so two
+  pull requests that pass alone cannot break `main` together. Merge by squash
+  only. A Dependabot pull request left behind waits for a
+  `@dependabot rebase` comment.
 - Dependabot checks GitHub Actions (and npm, once a dependency exists) weekly,
   after a 7-day cooldown. Minor and patch updates merge themselves once
   `check` passes; majors wait for a person.
