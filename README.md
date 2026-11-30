@@ -169,8 +169,8 @@ slam's shockwave hits the fighters on the ledge it lands on, not those on the
 floor below, and one landing on the floor does not reach those on a ledge.
 Shots and energy beams coming down stop at a ledge, as lightning does, while
 those fired from below pass up through it. With Items on too, an item can
-land on a ledge, and fighters standing on that ledge pick it up. It is off by
-default.
+land on a ledge, and fighters standing on that ledge pick it up; one lying
+there does not count toward the two at a time. It is off by default.
 
 ![Fighters jumping between three floating ledges](docs/images/platforms.gif)
 
