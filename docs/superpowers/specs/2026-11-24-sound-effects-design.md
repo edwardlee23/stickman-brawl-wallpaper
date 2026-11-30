@@ -61,6 +61,9 @@ The owner picked approach 1.
   - `shield`: a magic shield going up, a shield stopping a hit or the rest
     of a shuriken fan or an energy-blast volley, and an item picked up.
 - At most 6 sounds play at once; the same kind plays at most once per 40 ms.
+  Knockout and win sounds (`ko`, `win`) are exempt from both (issue #473):
+  they skip the 40 ms gap, and at the cap they cut off the oldest other sound,
+  or play over the cap when every sound playing is a knockout or win.
 - Settings: `soundeffects` (bool, default off; "Sound effects" / 音效 /
   音效) and `soundvolume` (slider 0–100, default 50; "Volume (%)" / 音效音量 (%)
   / 音效音量 (%), with "(%)" like the panel's other sliders, shown only while

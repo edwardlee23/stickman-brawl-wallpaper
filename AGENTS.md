@@ -46,8 +46,8 @@ shift the random sequence, and look at each one: a picture whose knockout,
 item drop or move no longer shows needs another seed or start in the list.
 Then run the check: it replays each GIF in the browser, as the recorder does,
 and fails when an event its `shows` field names (the caption's moves, a
-flash, the item that drops, a fighter launched by the click) does not happen
-in the clip. The check covers only the GIFs: nothing checks a still PNG, so
+knockout, a flash or other effect, the item that drops, a fighter launched by
+the click) does not happen in the clip. The check covers only the GIFs: nothing checks a still PNG, so
 look at each one against its caption yourself (the score in Show score, the
 crown in King).
 
@@ -132,4 +132,5 @@ same order. The tests check that the list, `docs/images/` and the READMEs agree.
 
 ## Phase status
 
-Playable and feature-complete for a first Workshop release. No open phases.
+Published on the Steam Workshop; an update goes up by hand as described under
+"Merging, releases and dependency updates". No open phases.
