@@ -154,9 +154,11 @@ function fk(p) {
 // speed sp in px/s (negative walking backward). The thighs swing; the knee of the leg swinging
 // forward bends, lifting its foot; the arms swing against the legs; and the torso leans in from
 // 150 px/s, smoothly, to 0.4 at 450 px/s. Everything grows with speed up to 60 px/s.
+// Walking backward the phase runs backward, which plays the same stride in reverse, so the knee
+// lift is not flipped for it: flipping it bent the leg on the floor, which skated (#542)
 const WALK = { thigh: 0.32, knee: 0.55, arm: 0.22 };
 function walkPose(p, phase, sp) {
-  const s = Math.min(1, Math.abs(sp) / 60), sw = Math.sin(phase), fw = Math.cos(phase) * sgn(sp);
+  const s = Math.min(1, Math.abs(sp) / 60), sw = Math.sin(phase), fw = Math.cos(phase);
   p.lF += sw * WALK.thigh * s; p.lB -= sw * WALK.thigh * s;
   p.kF -= Math.max(0, fw) * WALK.knee * s; p.kB -= Math.max(0, -fw) * WALK.knee * s;
   p.aF -= sw * WALK.arm * s; p.aB += sw * WALK.arm * s;
