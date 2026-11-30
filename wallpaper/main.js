@@ -3530,10 +3530,21 @@ function drawSkeleton(J, col, alpha, width, headFill) {
   limb(J.hip, J.kF, J.fF); limb(J.sh, J.eF, J.hF);
   if (glow) ctx.shadowBlur = 0;
 }
+// Glows add light on a dark backdrop. On a light Background color added light saturates to
+// white, so there they darken it as ink would ('multiply'), and a white core takes the glow's
+// own color (issue #532). Set by render() from the backdrop.
+let glowOp = 'lighter';
+const glowCore = col => (glowOp === 'lighter' ? '#ffffff' : col);
+// Whether the Plain backdrop's color is light: its luma ('#rrggbb' or 'rgb(r,g,b)') over half
+function lightBackdrop() {
+  if (cfg.bgTheme !== 'plain') return false;
+  const c = cfg.bg, v = c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/\d+/g).map(Number);
+  return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 127.5;
+}
 function drawAura(f, col) {
   const J = f.V || f.W;
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = glowOp;
   ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 12;
   // Places come from drawRand and the fighter's clock, so a paused redraw draws the same wisps
   const k = Math.floor(f.time * 30);
@@ -3606,7 +3617,7 @@ function drawFighter(f) {
   if (m && f.md && m.type === 'fireball' && f.md.ph === 'charge') {
     // The fireball growing between the hands
     const H = mid(J.hF, J.hB), r = 3 + Math.min(1, f.st / 0.4) * 8 + Math.sin(f.time * 40);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.globalCompositeOperation = glowOp;
     const g = ctx.createRadialGradient(H.x, H.y, 0, H.x, H.y, r * 1.6);
     g.addColorStop(0, '#ffe28a'); g.addColorStop(0.5, ELEMENT.fire); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.6, 0, Math.PI * 2); ctx.fill();
@@ -3615,7 +3626,7 @@ function drawFighter(f) {
   if (m && f.md && m.type === 'shield' && f.md.ph === 'up') {
     // A curved barrier in front of the open palm
     const c = mid(J.sh, J.hip), fac = f.facing, flick = 0.85 + Math.sin(f.time * 30) * 0.1;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.globalCompositeOperation = glowOp;
     ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.5;
     ctx.beginPath();
     if (fac > 0) ctx.arc(c.x - 6, c.y, 34, -1, 1); else ctx.arc(c.x + 6, c.y, 34, Math.PI - 1, Math.PI + 1);
@@ -3639,18 +3650,18 @@ function drawFighter(f) {
   if (m && m.type === 'beam' && f.md) {
     const md = f.md, H = mid(J.hF, J.hB);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = glowOp; ctx.lineCap = 'round';
     if (md.ph === 'charge') {
       const r = 3 + Math.min(1, f.st / 0.75) * 8 + Math.sin(f.time * 50);
       const g = ctx.createRadialGradient(H.x, H.y, 0, H.x, H.y, r * 1.8);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, glowCore(col)); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.8, 0, Math.PI * 2); ctx.fill();
     } else if (md.ph === 'fire' && md.w > 0 && md.O) {
       ctx.shadowColor = col; ctx.shadowBlur = 25;
       ctx.strokeStyle = col; ctx.globalAlpha = 0.35; ctx.lineWidth = md.w * 2.8; path(md.O, md.E);
       ctx.globalAlpha = 0.85; ctx.lineWidth = md.w * 1.7; path(md.O, md.E);
-      ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 1; ctx.lineWidth = md.w * 0.8; path(md.O, md.E);
-      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = glowCore(col); ctx.globalAlpha = 1; ctx.lineWidth = md.w * 0.8; path(md.O, md.E);
+      ctx.fillStyle = glowCore(col);
       ctx.beginPath(); ctx.arc(md.O.x, md.O.y, md.w * 1.3, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = col; ctx.globalAlpha = 0.7;
       ctx.beginPath(); ctx.arc(md.E.x, md.E.y, md.w * drawRand(f.id * 397 + Math.floor(f.time * 30) * 53, 1.8, 2.8), 0, Math.PI * 2); ctx.fill();
@@ -3717,9 +3728,9 @@ function drawFx(o, layer) {
     ctx.beginPath(); ctx.ellipse(o.x, o.y, 24, 5, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = 0.15 * p; ctx.fillStyle = o.col; ctx.fill();
   } else if (o.type === 'bolt' && layer === 1) {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+    ctx.save(); ctx.globalCompositeOperation = glowOp; ctx.lineJoin = 'round';
     ctx.shadowColor = o.col; ctx.shadowBlur = 18;
-    for (const [w, col, a] of [[7, o.col, 0.5], [2.5, '#ffffff', 1]]) {
+    for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
       ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
       ctx.beginPath(); ctx.moveTo(o.pts[0][0], o.pts[0][1]);
       for (let i = 1; i < o.pts.length; i++) ctx.lineTo(o.pts[i][0], o.pts[i][1]);
@@ -3729,7 +3740,7 @@ function drawFx(o, layer) {
   } else if (o.type === 'flame' && layer === 1) {
     // A few flickering tongues of fire that shrink away
     // Their flicker comes from drawRand and the effect's clock, so a paused redraw keeps it
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.globalCompositeOperation = glowOp;
     const k = Math.floor(o.t * 30);
     for (let i = 0; i < 5; i++) {
       const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
@@ -3941,6 +3952,7 @@ function render() {
     bg.canvas.width = bg.canvas.height = 0; bg.canvas = null; bg.key = '';
   }
   headCol = bg.headFill(cfg.bgTheme, bg.now());
+  glowOp = lightBackdrop() ? 'multiply' : 'lighter';
   headSky = cfg.bgTheme === 'daynight' ? bg.SKY[bg.skyPhase(bg.now())] : null;
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   view = { z: 1, x: ox, y: oy };
@@ -3974,7 +3986,7 @@ function render() {
   for (const f of list) { drawFighter(f); drawHeld(f); }
 
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = glowOp;
   for (const s of shots) {
     ctx.shadowColor = s.col; ctx.shadowBlur = 14;
     if (s.kind === 'ice') {
@@ -4003,7 +4015,7 @@ function render() {
     const r = s.kind === 'fire' ? 11 + Math.sin(s.life * 40) * 1.5 : 7;
     ctx.fillStyle = s.col; ctx.globalAlpha = 0.6;
     ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = s.kind === 'fire' ? '#ffe28a' : '#ffffff'; ctx.globalAlpha = 1;
+    ctx.fillStyle = s.kind === 'fire' ? '#ffe28a' : glowCore(s.col); ctx.globalAlpha = 1;
     ctx.beginPath(); ctx.arc(s.x, s.y, r / 2, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
