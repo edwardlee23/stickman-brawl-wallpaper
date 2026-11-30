@@ -18,7 +18,7 @@ function load() {
 }
 
 // The worst one-step change of e's rotation and of its head while it is in the air
-function watch(game, e, steps, step) {
+function watch(e, steps, step) {
   let rot = e.rot, head = e.joints().head, worstRot = 0, worstHead = 0, hits = 0, hp = e.hp;
   for (let i = 0; i < steps; i++) {
     step();
@@ -40,7 +40,7 @@ test('#535: the barrage on a tumbling fighter keeps it tumbling with its spin', 
   assert.equal(e.state, 'launched');
   assert.ok(Math.abs(e.rot) > 0.5, 'no spin to keep: rot ' + e.rot.toFixed(2));
   a.startMove(game.MOVE_BY.barrage, true);
-  const r = watch(game, e, 120, () => { game.update(DT); e.cool = 99; });
+  const r = watch(e, 120, () => { game.update(DT); e.cool = 99; });
   assert.ok(r.hits > 0, 'the barrage never hit');
   assert.ok(r.worstRot < 0.3, `the rotation changed by ${r.worstRot.toFixed(2)} in one step in the air`);
   assert.ok(r.worstHead < 20, `the head moved ${r.worstHead.toFixed(1)} in one step in the air`);
