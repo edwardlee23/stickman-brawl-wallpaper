@@ -2184,7 +2184,8 @@ class Fighter {
       // The real fighter runs in from the front; one clone circles behind the target, one leaps over it
       this.facing = sgn(t.x - this.x) || this.facing;
       const gap = t.x - this.x - this.facing * 26;
-      this.vx = clamp(gap * 12, -420, 420);
+      // Fast enough that a rush from the top of the range, 220 px, ends within the strike's 60 (#538)
+      this.vx = clamp(gap * 12, -520, 520);
       this.runStep(dt);
       const p = Object.assign(TMP, RUN);
       p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
