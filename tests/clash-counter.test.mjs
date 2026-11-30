@@ -113,18 +113,21 @@ test('a warned enemy does not meet a throw', () => {
   assert.equal(b.state, 'idle');
 });
 
-// Over eight one-minute fights of six. A fight averages about 2.7 clashes and 1.5 counters, but
-// one fight can have none, so a few seeds would fail on any change that shifts the random
-// sequence; eight fights asking one of each per fight leave a wide margin (#536)
+// Over twelve one-minute fights of six. Over 480 such fights a fight averaged 2.4 clashes (sd 1.6)
+// and 1.6 counters (sd 1.3), and one in six had no counter, so any change that shifts the random
+// sequence moves these totals a lot (#536, #538): eight fights asking one counter each failed on
+// about one shift in twenty. Twelve fights asking one clash each and half a counter each fail on
+// about one shift in three thousand, and still fail when clashes or counters stop happening
+const FIGHTS = 12;
 test('clashes and counters happen in a fight', () => {
   let clashes = 0, counters = 0;
-  for (let seed = 1; seed <= 8; seed++) {
+  for (let seed = 1; seed <= FIGHTS; seed++) {
     const { game } = loadMain({ search: '?count=6&mode=ffa', ctx: stubContext(), random: lcg(seed) });
     step(game, 60 * 120, 1 / 60);
     clashes += game.stats.clashes; counters += game.stats.counters;
   }
-  assert.ok(clashes >= 8, clashes + ' clashes in 8 fights');
-  assert.ok(counters >= 8, counters + ' counters in 8 fights');
+  assert.ok(clashes >= FIGHTS, clashes + ' clashes in ' + FIGHTS + ' fights');
+  assert.ok(counters >= FIGHTS / 2, counters + ' counters in ' + FIGHTS + ' fights');
 });
 
 // The rules of a clash, one at a time (#506): clashWith is asked whether this fighter's strike,
