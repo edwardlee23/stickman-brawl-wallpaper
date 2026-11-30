@@ -15,7 +15,7 @@ function load({ props = {}, count = 2 } = {}) {
   const { game, window } = loadMain({
     search: '?count=' + count + '&mode=ffa', random: () => state.fixed ?? rnd(),
     properties: { platforms: { value: false }, items: { value: false }, ...props },
-    expose: 'window.__in = { seekItem, DOWN, items, STANDOFF_DZ };',
+    expose: 'window.__in = { seekItem, DOWN, items };',
   });
   for (const s of Object.keys(game.cfg.styles)) game.cfg.styles[s] = true;
   for (const [i, f] of game.fighters.entries()) {
@@ -186,12 +186,12 @@ function segDist(P, A, B) {
   const dx = B.x - A.x, dy = B.y - A.y, k = Math.max(0, Math.min(1, ((P.x - A.x) * dx + (P.y - A.y) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(P.x - A.x - k * dx, P.y - A.y - k * dy);
 }
-// Puts the middle of e's body level with point P, its body line gap away from P on side side
-function bodyNear(e, P, gap, side = 1) {
+// Puts the middle of e's body level with point P, its body line gap to the right of P
+function bodyNear(e, P, gap) {
   e.W = e.joints();
   e.alt += (e.W.sh.y + e.W.hip.y) / 2 - P.y;
-  e.x += P.x + side * gap - (e.W.sh.x + e.W.hip.x) / 2;
-  for (let i = 0; i < 3; i++) { e.W = e.joints(); e.x += side * (gap - segDist(P, e.W.hip, e.W.sh)); }
+  e.x += P.x + gap - (e.W.sh.x + e.W.hip.x) / 2;
+  for (let i = 0; i < 3; i++) { e.W = e.joints(); e.x += gap - segDist(P, e.W.hip, e.W.sh); }
   e.W = e.joints();
   near(segDist(P, e.W.hip, e.W.sh), gap, 0.01, 'body line from the foot');
 }
@@ -247,7 +247,7 @@ test('shadow clones strike a target within 60 across, no farther', () => {
 
 test('a wall run climbs for 0.35 to 0.75 s', () => {
   for (const [r, want] of [[0, 0.35], [0.999, 0.35 + 0.4 * 0.999]]) {
-    const w = load(), { a, e, game, state } = w;
+    const w = load(), { a, game, state } = w;
     face(w, 20, 400);
     state.fixed = r;
     Object.assign(a, { x: 16, facing: -1, state: 'attack', move: game.MOVE_BY.wallrun, st: 0.5 });
