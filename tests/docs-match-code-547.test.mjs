@@ -8,7 +8,10 @@ import { readFileSync } from 'node:fs';
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const flat = s => s.replace(/\s*\n\s*/g, ' ');
 const READMES = { 'README.md': 'en', 'README.zh-TW.md': 'tw', 'README.zh-CN.md': 'cn' };
-const section = (text, heading) => text.slice(text.indexOf(heading)).split('\n### ')[0];
+const section = (text, heading) => {
+  assert.ok(text.includes(heading), 'no heading ' + heading);
+  return text.slice(text.indexOf(heading)).split('\n### ')[0];
+};
 const MUSIC = { en: '### React to music', tw: '### 隨音樂律動', cn: '### 随音乐律动' };
 const NAMES = { en: '### Fighter names', tw: '### 角色名稱', cn: '### 角色名称' };
 const FAVORS = { en: /specials, magic and ninjutsu/, tw: /必殺技、魔法和忍術/, cn: /必杀技、魔法和忍术/ };
@@ -24,6 +27,7 @@ function quotedLabels(f) {
   const lang = LANG[f];
   const byLabel = new Map(Object.entries(localization[lang]).map(([k, v]) => [v, k]));
   const text = read(f).split('\n## ').find(s => s.startsWith('Settings') || s.startsWith('設定') || s.startsWith('设置'));
+  assert.ok(text, f + ' has no settings section');
   return [...text.matchAll(QUOTE[lang])].map(m => {
     const label = flat(m[1]);
     assert.ok(byLabel.has(label), f + ' quotes ' + JSON.stringify(label) + ', which is no ' + lang + ' panel label');

@@ -92,7 +92,8 @@ over when the number of fighters or the mode changes.
 (`Ann, Bo, Cy`): a named fighter shows its name above its health bar and, in
 free-for-all, in the win text (`ANN WINS!`). Names are cut to 12 characters,
 and an empty entry keeps `#n`. "Head gear (headbands, masks, caps, topknots)"
-gives each fighter a headband, ninja mask, cap or topknot, the same one every round. Both are off by default.
+gives each fighter a headband, ninja mask, cap or topknot, the same one every
+round. Both are off by default.
 
 ![Fighters named Ann, Bo, Cy and Dee, wearing head gear](docs/images/names-headgear.png)
 
@@ -113,7 +114,8 @@ The day and night sky at 6:00, 12:00, 18:00 and 23:00:
 
 With "Plain (background color)", "Background color" sets the flat background.
 "Line color" sets the color of the lines with every background; with "Unique
-color per fighter in free-for-all" off, the fighters are drawn in the line color too.
+color per fighter in free-for-all" off, the fighters are drawn in the line
+color too.
 
 ![A light background with dark lines, and a navy background with yellow lines](docs/images/colors.png)
 
@@ -143,14 +145,15 @@ restores everyone. "King" and "Ladder" apply to free-for-all only.
 
 ### Items
 
-"Items (staff, boomerang, heart)" (off by default) drops a staff, a boomerang or a heart from the top of
-the screen every 8 to 15 seconds, at most two at a time, and fighters with no
-enemy close walk over to pick them up. A staff makes its holder's next three
-strikes reach farther and hit harder, a boomerang is thrown once and flies out
-and back (a block or shield stops it), and a heart restores 30% health. Items
-vanish when a round ends. A staff follows the style switches: with boxing, Muay
-Thai and taekwondo all off, fighters leave it on the floor and drop one they
-hold, and a staff strike keeps the style of the kick or punch it replaces.
+"Items (staff, boomerang, heart)" (off by default) drops a staff, a boomerang
+or a heart from the top of the screen every 8 to 15 seconds, at most two at a
+time, and fighters with no enemy close walk over to pick them up. A staff
+makes its holder's next three strikes reach farther and hit harder, a
+boomerang is thrown once and flies out and back (a block or shield stops it),
+and a heart restores 30% health. Items vanish when a round ends. A staff
+follows the style switches: with boxing, Muay Thai and taekwondo all off,
+fighters leave it on the floor and drop one they hold, and a staff strike
+keeps the style of the kick or punch it replaces.
 
 ![A boomerang drops and a fighter picks it up](docs/images/items.gif)
 
@@ -182,10 +185,10 @@ files and works offline.
 
 "React to music", off by default, listens to the audio playing on the desktop
 through Wallpaper Engine: bass beats and loud passages make fighters attack
-sooner and pick specials, magic and ninjutsu more often, and with "Reduce flashing and screen
-shake" off a beat also makes the lines glow. "Music reaction strength (%)"
-sets how much; game speed never changes, and a few seconds of silence bring the
-fight back to normal. A plain browser has no such audio, so nothing changes
+sooner and pick specials, magic and ninjutsu more often, and with "Reduce
+flashing and screen shake" off a beat also makes the lines glow. "Music
+reaction strength (%)" sets how much; game speed never changes, and a few
+seconds of silence bring the fight back to normal. A plain browser has no such audio, so nothing changes
 there. Below, a beat twice a second at full strength.
 
 ![Lines glowing on each bass beat](docs/images/music.gif)
