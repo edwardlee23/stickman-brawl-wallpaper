@@ -1468,9 +1468,10 @@ class Fighter {
       if (dist > 1) this.facing = sgn(dx);
       // Spacing: now and then, waiting with the target in reach of a martial-arts strike, back
       // off to hold it just out of reach, circling in depth, then rush in and strike (standoff).
-      // Not with a throw queued, which closes in to grab
+      // Not with a throw queued, which closes in to grab, nor at a height the strike cannot reach,
+      // as a target on a ledge overhead (its own 35 px check below, #536)
       if (this.standoff <= 0 && this.cool > 0 && t.hittable && !m.type && !m.grab && dist <= m.range[1] + 40 &&
-        Math.random() < dt * STANDOFF_RATE) {
+        Math.abs(t.alt - this.alt) < 35 && Math.random() < dt * STANDOFF_RATE) {
         this.standoff = rand(0.6, 1.4); this.standoffD = m.range[1] + rand(35, 70);
         this.circle = Math.random() < 0.5 ? 1 : -1; stats.standoffs++;
       }
