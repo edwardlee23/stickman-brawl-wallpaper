@@ -1,7 +1,10 @@
 // Runs main.js in a sandbox with a stubbed canvas and window, then checks that a wall run
 // at a target near the wall it climbs hits about as often as one at a target farther out
-// (issue #530): the leap used to start level, straight away from the wall, and turn too
-// slowly to come back down onto a target close to it, so it flew past and landed behind it.
+// (issue #530). It used to miss for three reasons, and this needs all three fixed: the leap
+// started level and turned too slowly to come back down onto a target close to the wall, so
+// it flew past and landed behind it; it steered the middle of the leg at the target, so a
+// steep leap put the foot past it; and a target between the runner and the wall pushed the
+// runner back, so it ran in place until the move timed out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, mulberry32 } from './load-main.mjs';
