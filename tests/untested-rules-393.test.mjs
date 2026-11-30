@@ -6,7 +6,7 @@
 // bounce, the item cap, head gear and a click during screen shake.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain, lcg } from './load-main.mjs';
+import { loadMain, lcg, mulberry32 } from './load-main.mjs';
 
 // 1280 x 720 at figure size 100%: one world unit is 720 / 540 screen pixels
 const S = 720 / 540;
@@ -304,14 +304,15 @@ test('a fighter keeps the same head gear every round (#393)', () => {
 });
 
 test('a click during screen shake blasts where it lands on the shaken view (#393)', () => {
-  const { game, inn, listeners, context } = load({ clickblast: { value: true }, reducemotion: { value: false } });
-  // Math.random 0.99: the shake moves the view 0.98 times the shake in x and y
-  context.__rnd = 0.99;
+  const { game, inn, listeners } = load({ clickblast: { value: true }, reducemotion: { value: false } });
+  // The shake's offsets come from its own generator, a mulberry32 (issue #546): this render
+  // takes its first two numbers, x then y, each from -shake to shake
+  const u = mulberry32(0x85ebca6b), ox = -10 + u() * 20, oy = -10 + u() * 20;
   inn.shake = 10;
   game.render();
   game.fx.length = 0;
-  const wx = 300, wy = 200, off = 0.98 * 10;
-  for (const fn of listeners.pointerdown) fn({ clientX: wx * S + off, clientY: wy * S + off, button: 0, timeStamp: 0 });
+  const wx = 300, wy = 200;
+  for (const fn of listeners.pointerdown) fn({ clientX: wx * S + ox, clientY: wy * S + oy, button: 0, timeStamp: 0 });
   const c = game.fx.find(o => o.type === 'crack');
   assert.ok(c, 'no crack');
   assert.ok(Math.abs(c.x - wx) < 0.01 && Math.abs(c.y - wy) < 0.01, 'blast at ' + c.x.toFixed(2) + ', ' + c.y.toFixed(2));

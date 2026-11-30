@@ -4,7 +4,7 @@
 // (issue #273).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain } from './load-main.mjs';
+import { loadMain, mulberry32 } from './load-main.mjs';
 
 // A 2D context that logs every method call as [name, ...args] and every property set as
 // ['=name', value]; methods return the same recorder, so gradients log their stops too.
@@ -111,12 +111,14 @@ test('screen shake decays to 0.0015 of itself per second', () => {
   w.we.applyUserProperties({ reducemotion: { value: false }, clickblast: { value: true } });
   w.frame(16);
   for (const f of w.listeners.pointerdown) f({ button: 0, clientX: 20, clientY: 20, timeStamp: 1000 });
-  w.random.value = 0.75;   // A shake offset of rand(-shake, shake) is then shake / 2
   w.frame(116);
   const tf = w.screen.find(([k, a]) => k === 'setTransform' && Math.abs(a - S) < 1e-9);
   assert.ok(tf, 'no world transform was set');
-  const want = 9 * Math.pow(0.0015, 0.1) / 2;
-  assert.ok(Math.abs(tf[5] - want) < 1e-6, `shake offset ${tf[5]}, want ${want}`);
+  // The shake offsets come from the shake's own generator, a mulberry32 (issue #546): this is
+  // its first draw, x then y, each from -shake to shake
+  const sk = 9 * Math.pow(0.0015, 0.1), u = mulberry32(0x85ebca6b);
+  const want = [-sk + u() * 2 * sk, -sk + u() * 2 * sk];
+  assert.ok(Math.abs(tf[5] - want[0]) < 1e-6 && Math.abs(tf[6] - want[1]) < 1e-6, `shake offset ${tf[5]}, ${tf[6]}, want ${want}`);
 });
 
 // ---------- Render ----------
