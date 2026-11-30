@@ -41,7 +41,7 @@ test('an ice shard points where it flies: its tip ahead of its centre, left or r
     w.game.shots.push(s);
     const log = w.render();
     // The diamond: a path begun right before four lineTo calls around the shard
-    const i = log.findIndex((e, k) => e[0] === 'beginPath' && log[k + 1][0] === 'lineTo' && Math.abs(log[k + 1][2] - s.y) < 1 && Math.abs(log[k + 1][1] - s.x) < 15);
+    const i = log.findIndex((e, k) => e[0] === 'beginPath' && log[k + 1] && log[k + 1][0] === 'lineTo' && Math.abs(log[k + 1][2] - s.y) < 1 && Math.abs(log[k + 1][1] - s.x) < 15);
     assert.ok(i >= 0, 'no shard drawn');
     const tip = log[i + 1][1] - s.x, tail = log[i + 3][1] - s.x;
     assert.equal(Math.sign(tip), Math.sign(vx), 'flying at vx ' + vx + ', the tip is ' + tip.toFixed(1) + ' from the centre');
