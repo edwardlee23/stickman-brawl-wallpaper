@@ -359,15 +359,23 @@ function ragCorners(r) {
       const A = P[a], B = P[b];
       if (inside(A) && inside(B)) {
         const [U, D] = A.y < B.y ? [A, B] : [B, A];
-        if (U.y <= top + 0.5 && D.y > top + 0.5 && D.y - D.py > -2) out(D);
+        if (U.y <= top + 0.5 && D.y > top + 0.5 && D.sy <= top + 0.5 && D.y - D.py > -2) out(D);
         continue;
       }
       for (const cx of [q.x0, q.x1]) {
         if ((A.x - cx) * (B.x - cx) >= 0) continue;              // Not across this end
         const s = (cx - A.x) / (B.x - A.x), y = A.y + (B.y - A.y) * s;
         if (y <= top) continue;                                   // Over the corner
+        // A bone that already crossed this end under the top before the step came up from
+        // below or swung in beside it, not down onto the corner (issue #527)
+        const t = (cx - A.sx) / (B.sx - A.sx);
+        if (t > 0 && t < 1 && A.sy + (B.sy - A.sy) * t > top + 2) continue;
         const inner = (A.x - cx) * (q.x0 + q.x1 - 2 * cx) > 0 ? A : B;
         if (inner.y > top + 0.5) continue;                        // Under the platform, clear of it
+        // A point coming out past the end from under the platform, as a body that rose up through
+        // it does, is not on the corner either (issue #527)
+        const outer = inner === A ? B : A;
+        if (outer.sx > q.x0 && outer.sx < q.x1 && outer.sy > top + 0.5) continue;
         // Push the bone off the corner along its normal, the shortest way: a steep bone hanging
         // past the end moves sideways, not up by the whole depth it reaches below the top
         const l = Math.hypot(B.x - A.x, B.y - A.y) || 1e-6, nx = -(B.y - A.y) / l, ny = (B.x - A.x) / l;
@@ -841,7 +849,7 @@ function stepRag(r, gy) {
     const o = p[k];
     const vx = (o.x - o.px) * 0.998, vy = (o.y - o.py) * 0.998;
     o.px = o.x; o.py = o.y;
-    o.sy = o.y;                                  // Height before this step, for platforms
+    o.sx = o.x; o.sy = o.y;                      // Place before this step, for platforms
     o.x += vx; o.y += vy + 900 * RAG_H * RAG_H;
   }
   for (let it = 0; it < 6; it++) {
