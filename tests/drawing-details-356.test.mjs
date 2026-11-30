@@ -172,7 +172,7 @@ test('a health bar stays 30 above the hip when the head is lower (#356)', () => 
   w.render();
   const [back] = bars(w, f.W.head.x);
   assert.ok(back, 'no bar');
-  assert.ok(near(back[2], f.W.hip.y - 30 - 17), 'bar at y = ' + back[2]);
+  assert.ok(near(back[2], f.W.hip.y - 30 - 20.5), 'bar at y = ' + back[2]);
 });
 
 // ---------- Fighter extras ----------

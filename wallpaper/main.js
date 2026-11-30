@@ -282,7 +282,7 @@ let SW = 0, SH = 0, dpr = 1, S = 1, worldW = 0, worldH = 0, floorTop = 0;
 const DEPTH = 120;           // Front-to-back depth, so a crowd doesn't stand on one line
 const G = 1400;              // Comic gravity: jump high, fall fast
 const groundY = z => floorTop + z;
-// A standing figure's health bar tops out about 108 above its feet; the highest altitude
+// A standing figure's health bar tops out about 110 above its feet; the highest altitude
 // keeps it on screen, which matters at large figure sizes, where the screen is short
 const FIG_TOP = 110;
 const maxAlt = z => groundY(z) - FIG_TOP;
@@ -3480,6 +3480,10 @@ const nameOf = f => cfg.names[f.id] || '';
 const labelOf = f => nameOf(f).toUpperCase() || '#' + (f.id + 1);
 // Where a health bar starts: centred on the head, kept inside the side walls (issue #352)
 const hpBarX = f => clamp(f.W.head.x - 13, 0, worldW - 26);
+// How far above the head (or 30 above the hip, if higher) a health bar's top is: clear of the
+// King's crown and the topknot's bun, which reach 17.3 above the head (issue #544), while at the
+// jump ceiling, the head about 20.7 below the screen top, the bar still starts on screen
+const HP_BAR_UP = 20.5;
 function drawNameTags(list) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = '700 9px sans-serif';
@@ -3493,12 +3497,12 @@ function drawNameTags(list) {
     // Either way it is kept inside the side walls (issue #248): centred on the head but moved in,
     // or by the right wall put left of the bar instead of right of it
     const m = ctx.measureText(name).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
-    if (hy - 29 >= 0) ctx.fillText(name, clamp(hx, w / 2, worldW - w / 2), hy - 20);
+    if (hy - HP_BAR_UP - 12 >= 0) ctx.fillText(name, clamp(hx, w / 2, worldW - w / 2), hy - HP_BAR_UP - 3);
     else {
       ctx.textAlign = 'left';
       // Placed from the bar, which a wall may have moved in from the head
       const bx = hpBarX(f), x = bx + 29 + w <= worldW ? bx + 29 : Math.max(0, bx - 3 - w);
-      ctx.fillText(name, x, Math.max(hy - 12, 9)); ctx.textAlign = 'center';
+      ctx.fillText(name, x, Math.max(hy - HP_BAR_UP + 5, 9)); ctx.textAlign = 'center';
     }
   }
   ctx.globalAlpha = 1;
@@ -4066,8 +4070,8 @@ function render() {
       const hy = Math.min(f.W.head.y, f.W.hip.y - 30);
       // Kept inside the side walls, so a fighter lying at one shows all its fill (issue #352)
       const bx = hpBarX(f);
-      ctx.globalAlpha = 0.25 * f.alpha; ctx.fillStyle = cfg.line; ctx.fillRect(bx, hy - 17, 26, 2.5);
-      ctx.globalAlpha = 0.9 * f.alpha; ctx.fillStyle = colorOf(f); ctx.fillRect(bx, hy - 17, 26 * clamp(f.hp / f.maxHp, 0, 1), 2.5);
+      ctx.globalAlpha = 0.25 * f.alpha; ctx.fillStyle = cfg.line; ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);
+      ctx.globalAlpha = 0.9 * f.alpha; ctx.fillStyle = colorOf(f); ctx.fillRect(bx, hy - HP_BAR_UP, 26 * clamp(f.hp / f.maxHp, 0, 1), 2.5);
     }
   }
   drawNameTags(list);

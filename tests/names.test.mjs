@@ -118,7 +118,7 @@ test('at the highest altitude a name tag stays on screen (#118)', () => {
   const { game, we, calls } = load('?count=2&mode=ffa');
   we.applyUserProperties({ fighternames: { value: 'Agy,Bo' } });
   const [f] = game.fighters;
-  // maxAlt(z): the health bar tops out about 108 above the feet, 110 below the screen top
+  // maxAlt(z): the health bar tops out about 110 above the feet, 110 below the screen top
   Object.assign(f, { state: 'air', alt: game.groundY(f.z) - 110, va: 0 });
   for (const g of game.fighters) g.W = g.joints();
   calls.length = 0; game.render();

@@ -31,7 +31,7 @@ function tagSpan(x, peak, name) {
   we.applyUserProperties({ fighternames: { value: name + ',Bo' } });
   const [f] = game.fighters;
   f.x = x;
-  // maxAlt(z): the health bar tops out about 108 above the feet, 110 below the screen top
+  // maxAlt(z): the health bar tops out about 110 above the feet, 110 below the screen top
   if (peak) Object.assign(f, { state: 'air', alt: game.groundY(f.z) - 110, va: 0 });
   for (const g of game.fighters) g.W = g.joints();
   texts.length = 0; game.render();
@@ -92,17 +92,18 @@ for (const gap of [30, 40, 60]) {
 }
 
 test('away from the walls the tag goes right of the bar at a jump peak, its 9 px text on screen', () => {
-  for (const hy of [-10, 10, 28]) {
+  for (const hy of [-10, 10, 28, 32]) {
     const { left, y, hx } = tagAtHeight(480, hy);
     assert.ok(Math.abs(left - (hx + 16)) < 1e-6, `at hy ${hy} the tag starts at ${left}, not 16 right of the head at ${hx}`);
-    assert.ok(Math.abs(y - Math.max(hy - 12, 9)) < 1e-6, `at hy ${hy} the tag baseline is at ${y}`);
+    assert.ok(Math.abs(y - Math.max(hy - 15.5, 9)) < 1e-6, `at hy ${hy} the tag baseline is at ${y}`);
   }
 });
 
-test('from a tag height of 29 the tag sits 20 above it, centred and still on screen', () => {
-  for (const hy of [29, 30, 31, 33, 60]) {
+// The bar starts 20.5 above the tag height, clear of the crown (issue #544), and the tag 3 above that
+test('from a tag height of 32.5 the tag sits 23.5 above it, centred and still on screen', () => {
+  for (const hy of [32.5, 33, 35, 60]) {
     const { left, right, y, hx } = tagAtHeight(480, hy);
-    assert.ok(Math.abs(y - (hy - 20)) < 1e-6, `at hy ${hy} the tag baseline is at ${y}`);
+    assert.ok(Math.abs(y - (hy - 23.5)) < 1e-6, `at hy ${hy} the tag baseline is at ${y}`);
     assert.ok(y - 9 >= 0, `at hy ${hy} the tag top is at ${y - 9}`);
     assert.ok(Math.abs((left + right) / 2 - hx) < 1e-6, `at hy ${hy} the tag is not centred on the head`);
   }
