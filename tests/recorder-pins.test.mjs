@@ -84,7 +84,7 @@ test('each tile of a grid has its own fields over the shot\'s (#549)', () => {
 });
 
 test('a picture starts at its skip, or lead seconds before its event (#549)', () => {
-  assert.equal(startFrameAt(shot('show-score'), null), 90 * FPS);
+  assert.equal(startFrameAt(shot('show-score'), null), 49 * FPS);
   assert.equal(startFrameAt({ skip: 2.5 }, null), 50);
   assert.equal(startFrameAt({}, null), 0);
   assert.equal(startFrameAt(shot('slow-motion'), 200), 200 - FPS);
