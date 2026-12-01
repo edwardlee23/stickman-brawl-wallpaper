@@ -1864,7 +1864,7 @@ class Fighter {
       this.vx = -this.facing * 25;
       shake = Math.max(shake, 3);
       if (ground && !md.cracked) { md.cracked = true; quake(md.E.x, md.E.y, 110, groundY(this.z)); }
-      if (Math.random() < 0.5) spawnSparks(md.E.x, md.E.y, '#ffffff', 2, false, 1.5);
+      if (Math.random() < 0.5 * dt * 60) spawnSparks(md.E.x, md.E.y, '#ffffff', 2, false, 1.5);   // Per second, as the fire trail (#593)
       for (const e of fighters) {
         if (!isEnemy(this, e) || md.hit.has(e) || !e.hittable || Math.abs(e.z - this.z) > 22 || !e.W) continue;
         const dd = Math.min(segDist(e.W.head.x, e.W.head.y, md.O, md.E), segDist(e.W.sh.x, e.W.sh.y, md.O, md.E),
@@ -2324,7 +2324,7 @@ class Fighter {
       const p = Object.assign(TMP, RUN);
       p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
       lerpPose(this.pose, p, Math.min(1, dt * 20), this.pose);
-      if (Math.random() < 0.3) spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 1, false);
+      if (Math.random() < 0.3 * dt * 60) spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 1, false);   // Per second (#593)
       if (this.st - md.t0 > md.dur || this.alt >= maxAlt(this.z) || groundY(this.z) - this.alt <= md.under) {
         md.ph = 'leap'; this.rot = 0; this.hover = false; md.prev = null;
         this.facing = -md.dir;
@@ -3101,7 +3101,8 @@ function updateShots(dt) {
       boom = true; crack(s.x, gy, 'ground', 25);
       if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
     }
-    if (s.kind === 'fire' && Math.random() < 0.6) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
+    // The trail's chance is per second, not per substep, so it is as dense at any step (#593)
+    if (s.kind === 'fire' && Math.random() < 0.6 * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
     if (!boom) {
       for (const e of fighters) {
         if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > 16 || !e.W) continue;
