@@ -2740,6 +2740,14 @@ class Fighter {
       this.rot = spin; this.trailOn = trail; this.vx = dir * 20; this.va = Math.max(this.va, 90);
       return;
     }
+    // One on a fighter splatted against a wall leaves it pinned there, and one that shatters the
+    // ice round a body held in it by its hip sets it tumbling from there, so neither body is
+    // stood by its feet and jumps in one frame (#584)
+    if (o.hold && this.state === 'splat') { this.rot = spin; return; }
+    if (o.hold && wasFrozen && this.iceHip) {
+      this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin;
+      return;
+    }
     this.state = 'hit'; this.st = 0; this.dash = 0; this.trailOn = false;
     if (o.hold) {
       this.dur = 0.22; this.vx = dir * 20;
