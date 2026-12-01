@@ -48,6 +48,9 @@ for (const seed of [1, 2, 3]) {
         if (!f.alive || f.invis || f.alpha !== 1 || !SHOWN.includes(f.state) || !f.V) continue;
         const bar = barOf(calls, f);
         if (!bar) continue;
+        // Another fighter's bar at the same x (a grab's victim, a fighter passing through) can be
+        // taken for this one's: skip the frame rather than guess
+        if (game.fighters.some(g => g !== f && g.alive && !g.invis && barOf(calls, g) === bar)) continue;
         const bottom = bar[4] + 2.5;
         const tops = [];
         if (f.king) {
