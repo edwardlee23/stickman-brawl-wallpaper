@@ -3504,19 +3504,26 @@ const graphemes = typeof Intl === 'object' && Intl.Segmenter
 const parseNames = s => String(s ?? '').split(/[,，、]/).map(t => graphemes(t.trim()).slice(0, 12).join(''));
 const nameOf = f => cfg.names[f.id] || '';
 const labelOf = f => nameOf(f).toUpperCase() || '#' + (f.id + 1);
+// The joints a health bar and a name tag are placed from: the drawn ones, which the crown and the
+// head gear are drawn on, so breathing, a taunt or the head's lag lifting the drawn head above the
+// game head does not slide the crown or the bun under the bar (issue #589)
+const tagJoints = f => f.V || f.W;
 // Where a health bar starts: centred on the head, kept inside the side walls (issue #352)
-const hpBarX = f => clamp(f.W.head.x - 13, 0, worldW - 26);
+const hpBarX = f => clamp(tagJoints(f).head.x - 13, 0, worldW - 26);
 // How far above the head (or 30 above the hip, if higher) a health bar's top is: clear of the
 // King's crown and the topknot's bun, which reach 17.3 above the head (issue #544), while at the
 // jump ceiling, the head about 20.7 below the screen top, the bar still starts on screen
 const HP_BAR_UP = 20.5;
+// The y a health bar's top is HP_BAR_UP above: the head, or 30 above the hip if higher. Never
+// less than HP_BAR_UP, so a drawn head lifted at the jump ceiling keeps the bar on screen
+const hpBarY = f => { const J = tagJoints(f); return Math.max(Math.min(J.head.y, J.hip.y - 30), HP_BAR_UP); };
 function drawNameTags(list) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = '700 9px sans-serif';
   for (const f of list) {
     const name = nameOf(f);
     if (!name || !f.alive || !f.W || f.invis) continue;
-    const hx = f.W.head.x, hy = Math.min(f.W.head.y, f.W.hip.y - 30);
+    const hx = tagJoints(f).head.x, hy = hpBarY(f);
     ctx.globalAlpha = 0.85 * f.alpha; ctx.fillStyle = colorOf(f);
     // Near the top of a high jump the tag above the health bar would leave the screen:
     // there it moves beside the bar instead, its 9 px text kept below the top edge
@@ -4093,7 +4100,7 @@ function render() {
   if (cfg.showHP) {
     for (const f of list) {
       if (!f.alive || !f.W || f.invis) continue;
-      const hy = Math.min(f.W.head.y, f.W.hip.y - 30);
+      const hy = hpBarY(f);
       // Kept inside the side walls, so a fighter lying at one shows all its fill (issue #352)
       const bx = hpBarX(f);
       ctx.globalAlpha = 0.25 * f.alpha; ctx.fillStyle = cfg.line; ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);
