@@ -2143,8 +2143,9 @@ class Fighter {
     // at a target that cannot be hit, and it picks a move again instead (#419)
     if (!this.target || !this.target.hittable) { this.endMove(); return; }
     const ids = TELEPORT_FOLLOW.filter(id => cfg.styles[MOVE_BY[id].style]);
-    // Through withStaff, as parries, meets and combos are: a held staff swings it (#504)
-    this.startMove(withStaff(this, MOVE_BY[pick(ids.length ? ids : TELEPORT_FOLLOW)]), true);
+    // Through withStaff, as parries, meets and combos are: a held staff swings it (#504), with a
+    // swing that reaches the target from where the fighter appeared (#582)
+    this.startMove(withStaff(this, MOVE_BY[pick(ids.length ? ids : TELEPORT_FOLLOW)], Math.abs(this.target.x - this.x)), true);
   }
 
   // ---- Ninjutsu ----
@@ -2520,15 +2521,19 @@ class Fighter {
       if (best) { this.hitDone = true; this.applyGrab(best); }
       return;
     }
-    const H = m.staff ? staffTip(this.W, m.hit) : this.W[m.hit], P0 = this.prevHP || H;
-    this.prevHP = { x: H.x, y: H.y };
-    const r = this.sweepHit(P0, H);
+    // A staff strikes with its whole length, from the tip back to the hand, not with its tip
+    // alone: in the hook the forearm points up and the tip passes over the head (#582)
+    const pts = m.staff ? STAFF_HITS.map(k => staffTip(this.W, m.hit, k)) : [this.W[m.hit]];
+    const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
+    this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
+    let r = null, at = H;
+    for (let i = 0; i < pts.length && !r; i++) { r = this.sweepHit(prev[i], pts[i]); at = pts[i]; }
     const c = this.clashWith(P0, H, r && r[0]);
     if (c) { clash(this, c[0], H, c[1]); return; }
     if (r) {
       this.hitDone = true;
       const e = r[0];
-      if (e.takeHit(this, m, r[1], H) === 'sub' || !LANDED.has(e.state)) return;
+      if (e.takeHit(this, m, r[1], at) === 'sub' || !LANDED.has(e.state)) return;
       this.combo++;
       // Only a target still reeling on its feet can be caught by the next strike
       if (e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && Math.random() < COMBO_CHANCE) this.chain = e;
@@ -2569,7 +2574,7 @@ class Fighter {
     if (dist > 1) this.facing = sgn(att.x - this.x);
     this.target = att; stats.counters++;
     // A surprise: the staggered attacker gets no warning to block it
-    this.startMove(withStaff(this, pick(fits)), true);
+    this.startMove(withStaff(this, pick(fits), dist), true);
   }
 
   // Starts the next strike of a combo at this.chain, from those of this strike's chain whose
@@ -3187,15 +3192,21 @@ function clearItems(drop) {
 // A kick, knee or elbow queued while holding a staff becomes one of them.
 const STAFF_STRIKES = ['jab', 'cross', 'hook', 'uppercut'];
 const STAFF_MOVE = {};
-const staffTip = (J, hit) => {
+// The point k of the way along the staff from the hand (0) to its tip (1)
+const staffTip = (J, hit, k = 1) => {
   const H = J[hit], E = J[hit === 'hF' ? 'eF' : 'eB'], d = Math.hypot(H.x - E.x, H.y - E.y) || 1;
-  return { x: H.x + (H.x - E.x) / d * STAFF_LEN, y: H.y + (H.y - E.y) / d * STAFF_LEN };
+  return { x: H.x + (H.x - E.x) / d * STAFF_LEN * k, y: H.y + (H.y - E.y) / d * STAFF_LEN * k };
 };
+// The points of the staff a staff strike hits with (checkHit), tip first, down to its butt end
+// behind the hand, as drawHeld draws it (#582)
+const STAFF_HITS = [1, 0.5, 0, -0.35];
 for (const id of STAFF_STRIKES) {
   const b = MOVE_BY[id], s = Object.create(b);
   const ra = staffTip(fk(b.A), b.hit).x, rw = staffTip(fk(b.W), b.hit).x, go = b.lunge * 0.7;
   Object.assign(s, { staff: true, dmg: b.dmg * 1.5, push: b.push * 1.4,
-    range: [Math.max(4, Math.min(ra, rw) + go - 4), Math.max(ra, rw) + go + 8] });
+    // From the tip's reach, 2 px nearer than a bare strike's 4: the staff sweeps the whole of
+    // its length past the target, so it lands from there on, the cross from just under it (#582)
+    range: [Math.max(4, Math.min(ra, rw) + go - 2), Math.max(ra, rw) + go + 8] });
   STAFF_MOVE[id] = s;
 }
 // The staff follows the style switches: it is used, and picked up, only while a striking
@@ -3213,11 +3224,13 @@ function martialOn(s) {
 // The move a fighter makes of a queued one: a strike becomes a staff strike while it holds
 // a staff with strikes left, and a staff strike queued, or chained on in a combo (#462), once the
 // staff is used up becomes the bare move again.
-// A kick, knee or elbow becomes a staff swing of its own style, so no turned-off style shows.
-function withStaff(f, m) {
+// A kick, knee or elbow becomes a staff swing of its own style, so no turned-off style shows;
+// given the distance to the target, one of the swings that reach it from there (#582).
+function withStaff(f, m, dist) {
   const staff = f.held && f.held.kind === 'staff' && f.held.n > 0 && staffUsable();
   if (staff && m && !m.type && !m.grab && !m.staff) {
-    return STAFF_MOVE[m.id] || Object.assign(Object.create(STAFF_MOVE[pick(STAFF_STRIKES)]), { style: m.style, bare: m });
+    const near = dist === undefined ? [] : STAFF_STRIKES.filter(id => dist >= STAFF_MOVE[id].range[0] && dist <= STAFF_MOVE[id].range[1]);
+    return STAFF_MOVE[m.id] || Object.assign(Object.create(STAFF_MOVE[pick(near.length ? near : STAFF_STRIKES)]), { style: m.style, bare: m });
   }
   if (!staff && m && m.staff) return m.bare || Object.getPrototypeOf(m);
   return m;
