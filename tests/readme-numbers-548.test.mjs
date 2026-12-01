@@ -1,7 +1,8 @@
 // The numbers the three READMEs give agree with the panel (project.json) and with the code
 // (main.js), so a changed range or tuning value cannot leave a README wrong with every test
-// green (issue #548), nor a number given in words (issue #599). Each README states each number once in the pattern below; the quoted
-// setting names are checked by tests/docs-match-code-547.test.mjs.
+// green (issue #548), nor a number given in words (issue #599). Each README states each number
+// once in the pattern below; the quoted setting names are checked by
+// tests/docs-match-code-547.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -87,7 +88,7 @@ function agreeWords(fact, want, patterns) {
 test('the READMEs give main.js\'s staff strikes, item limit and king health in words', () => {
   agreeWords('how many strikes a staff lasts', source(/STAFF_USES = (\d+)/, 'STAFF_USES')[0], {
     en: /holder's next (\S+) strikes/, tw: /接下來(\S)次/, cn: /接下来(\S)次/ });
-  agreeWords('how many items can be down at once', source(/if \(items\.length < (\d+)\) spawnItem/, 'the item limit')[0], {
+  agreeWords('how many items can be down at once', source(/\.length < (\d+)\) spawnItem/, 'the item limit')[0], {
     en: /at most (\S+) at a time/, tw: /同時最多(\S)個/, cn: /同时最多(\S)个/ });
   const [full] = source(/this\.maxHp = (\d+);/, 'the full health');
   const [king] = source(/k\.king = true; k\.maxHp = k\.hp = (\d+);/, 'the king\'s health');
