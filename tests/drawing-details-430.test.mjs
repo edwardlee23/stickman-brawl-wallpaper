@@ -8,6 +8,7 @@ import { loadMain, mulberry32 } from './load-main.mjs';
 // A direct eval added at the end of the wallpaper's closure, so a test can read and set the
 // wallpaper's own variables (sparks, shake, roundOver) and call its functions
 const PEEK = 'window.__peek = code => eval(code);';
+const FX = 'const fxRand = mulberry(0x9e3779b9);';
 
 // A 2D context that logs every method call as [name, ...args] and every property set as
 // ['=name', value]; methods return the same recorder, so gradients log their stops too.
@@ -21,7 +22,8 @@ function recorder(log, textWidth) {
 }
 
 // Loads the wallpaper with a recording screen and offscreen canvases. Math.random is a seeded
-// generator (mulberry32), so every run draws the same numbers.
+// generator (mulberry32), so every run draws the same numbers. A value fixed with fix() is what
+// the cosmetic generator fxRand gives too, since sparks, puffs and cracks take from it (#587).
 function load({ query = '?count=2', seed = 1 } = {}) {
   const seeded = mulberry32(seed);
   let fixed = null;
@@ -33,12 +35,17 @@ function load({ query = '?count=2', seed = 1 } = {}) {
     createElement: () => { const c = { log: [], width: 0, height: 0, style: {} }; c.getContext = () => recorder(c.log, () => text.width); made.push(c); return c; },
   };
   let next = null;
+  const GLOBALS = { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN };
   const { window } = loadMain({
     stiff: true,   // pins drawing against f.W
     search: query, canvas, document,
     window: { addEventListener: (k, f) => { (listeners[k] ??= []).push(f); } },
-    globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
     random, expose: PEEK,
+    globals: { ...GLOBALS, __fixed: () => fixed },
+    patch: src => {
+      if (!src.includes(FX)) throw new Error('main.js no longer has ' + FX);
+      return src.replace(FX, () => 'const fxSeeded = mulberry(0x9e3779b9), fxRand = (a, b) => (__fixed() === null ? fxSeeded(a, b) : a + __fixed() * (b - a));');
+    },
   });
   const game = window.__stickmanBrawl;
   let t = 0, clickAt = 0;
@@ -46,7 +53,7 @@ function load({ query = '?count=2', seed = 1 } = {}) {
     game, screen, made, text,
     // Runs code inside the wallpaper's scope, where its own variables are
     run: code => window.__peek(code),
-    // Makes Math.random return v from now on; null goes back to the seeded generator
+    // Makes Math.random and fxRand return v from now on; null goes back to the seeded generators
     fix: v => { fixed = v; },
     we: window.wallpaperPropertyListener,
     // Runs n animation frames of ms each
