@@ -1704,6 +1704,9 @@ class Fighter {
         e.facing = sgn(this.x - e.x);
       } else if (r >= 0.25 && r < 0.37) {
         e.evade = 0.3; e.vx = sgn(e.x - this.x) * rand(160, 230);
+        // A dodge ends a dash as a block does: no afterimages on the back-step, and the end of a
+        // standoff rush does not stop the back-step or the sidestep short (#586)
+        e.dash = 0; e.trailOn = false;
         // A back-step does not leave a beam's line, a shot's flight or the clones' rush, which
         // come on along the attacker's depth: step aside in depth instead, about 43 out of it,
         // away from the attacker's depth unless the floor ends there, and stay aside until the
