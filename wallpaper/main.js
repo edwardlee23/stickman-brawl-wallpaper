@@ -663,6 +663,9 @@ function clash(a, b, Ha, Hb) {
 // warned of one answers it with its own (warn, MEET_CHANCE)
 const CLASH_DIST = 16, CLASH_STAGGER = 0.3, PARRY_CHANCE = 0.35, PARRY_STAGGER = 0.4;
 const MEET_CHANCE = 0.25;   // Share of martial-arts strikes an enemy warned of meets with a strike of its own (warn)
+// How far a reeling fighter moving away at speed away slides in T s: it slows at 520 a second
+// each second (update()) until it stops
+const reelSlide = (away, T) => Math.abs(away) / 520 < T ? away * Math.abs(away) / 1040 : away * T - 260 * T * T;
 // Spacing: the chance a second, while a fighter waits with its target in reach, that it backs
 // off into a standoff; how far from the target's depth it circles; the speed of the rush in
 const STANDOFF_RATE = 0.7, STANDOFF_DZ = 18, RUSH_SPEED = 520;
@@ -2569,7 +2572,10 @@ class Fighter {
     att.state = 'hit'; att.st = 0; att.dur = PARRY_STAGGER; att.vx = -att.facing * 90;
     this.state = 'idle'; this.st = 0;
     const dist = Math.abs(att.x - this.x);
-    const fits = MOVES.filter(n => martialOn(n.style) && !n.grab && dist >= n.range[0] && dist + 10 <= n.range[1]);
+    // The staggered attacker slides back and leans away, so a counter reaches past where it will
+    // be when the strike lands, halfway through its active time, by a margin of 10 (#583)
+    const fits = MOVES.filter(n => martialOn(n.style) && !n.grab && dist >= n.range[0] &&
+      dist + reelSlide(90, n.wind + n.act * 0.5) + 10 <= n.range[1]);
     if (!fits.length) return;
     if (dist > 1) this.facing = sgn(att.x - this.x);
     this.target = att; stats.counters++;
@@ -2586,7 +2592,7 @@ class Fighter {
     const dx = e.x - this.x, dist = Math.abs(dx);
     // A reeling target slides on, slowing at 520 a second each second (update()), so a strike is
     // aimed at where it will be when the strike lands, halfway through its active time
-    const away = e.vx * sgn(dx), slide = T => Math.abs(away) / 520 < T ? away * Math.abs(away) / 1040 : away * T - 260 * T * T;
+    const away = e.vx * sgn(dx), slide = T => reelSlide(away, T);
     // Each candidate as it would be thrown: with a staff held, a staff strike with its own reach
     const next = COMBO_NEXT[(m.bare || m).id].filter(id => martialOn(MOVE_BY[id].style)).map(id => withStaff(this, MOVE_BY[id]));
     const fits = next.filter(n => {
