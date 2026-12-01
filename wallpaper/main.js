@@ -3547,11 +3547,12 @@ const GEAR = ['headband', 'mask', 'cap', 'topknot'];
 const gearOf = f => GEAR[f.id % GEAR.length];
 Object.assign(window.__stickmanBrawl, { nameOf, gearOf, newRound, render });
 Object.defineProperty(window.__stickmanBrawl, 'winnerText', { get: winnerText });
-function drawHeadgear(f, J, col, alpha) {
+// fac is the way the face looks: the body's, or a mirrored shadow clone's (issue #590)
+function drawHeadgear(f, J, col, alpha, fac = f.drawFacing()) {
   const h = J.head, r = L.head;
   // u points from the neck up through the head; v points the way the face looks, which is the
   // way the body is drawn, reversed in a spinning move (issue #250)
-  const dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1, fac = f.drawFacing();
+  const dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1;
   const ux = dx / d, uy = dy / d, vx = -uy * fac, vy = ux * fac;
   const at = (a, b) => ({ x: h.x + (vx * a + ux * b) * r, y: h.y + (vy * a + uy * b) * r });
   const wave = Math.sin(f.time * 9) * 0.25;
@@ -3662,11 +3663,13 @@ function drawFighter(f) {
   }
   if (f.aura > 0 && f.alive) drawAura(f, col);
   if (f.move && f.move.type === 'clones' && f.md && f.md.clones) {
-    // Shadow clones: faded copies in the fighter's pose; fac -1 mirrors one to face the other way
+    // Shadow clones: faded copies in the fighter's pose; fac -1 mirrors one to face the other way.
+    // They wear the caster's head gear, faded as they are (issue #590)
     for (const c of f.md.clones) {
       const C = {};
       for (const k of JOINTS) C[k] = { x: c.x + (J[k].x - f.x) * c.fac, y: J[k].y - c.alt };
       drawSkeleton(C, col, 0.5 * c.a, 3, true);
+      if (cfg.headgear) drawHeadgear(f, C, col, 0.5 * c.a, f.drawFacing() * c.fac);
     }
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;
