@@ -36,7 +36,9 @@ export function exposeFighters(src) {
 }
 
 // Runs before main.js: a seeded Math.random (mulberry32), and a clock and
-// requestAnimationFrame that only move when the recorder calls __advance(ms).
+// requestAnimationFrame that only move when the recorder calls __advance(ms). An event's
+// timeStamp reads the same clock, so the click blast's cooldown counts game time, not the
+// real time the machine took between two clicks (#595).
 export const fixedClock = seed => `(() => {
   let s = ${seed >>> 0};
   Math.random = () => {
@@ -47,6 +49,8 @@ export const fixedClock = seed => `(() => {
   };
   let now = 1000, queue = [];
   performance.now = () => now;
+  // The tests' sandbox for a scan has no Event; a browser always does
+  if (typeof Event === 'function') Object.defineProperty(Event.prototype, 'timeStamp', { get: () => now, configurable: true });
   window.requestAnimationFrame = cb => queue.push(cb);
   window.__advance = ms => { now += ms; const q = queue; queue = []; for (const cb of q) cb(now); };
 })();`;
