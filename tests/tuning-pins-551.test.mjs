@@ -165,7 +165,7 @@ test('a thrown victim turns to the lying pose at 1.5 times the throw\'s progress
 });
 
 test('a strike hits only in the first 85% of its active time', () => {
-  for (const [part, hits] of [[0.8, true], [0.9, false]]) {
+  for (const [part, hits] of [[0.84, true], [0.86, false]]) {
     const w = load(), { a, e, game, state } = w, jab = game.MOVE_BY.jab;
     face(w, 300, 30);
     state.fixed = 0.99;   // No parry

@@ -142,6 +142,15 @@ test('a dive turns downward once it is 230 above the surface it started from, ev
   place(a, { alt: 240, va: 500 });
   a.u_dive(DT);
   assert.equal(a.md.ph, 'dive');
+  // Just under and just over the cap (#597)
+  for (const [alt, ph] of [[225, 'jump'], [235, 'dive']]) {
+    const w = load();
+    w.a.startMove(byId(w.game, 'dive'));
+    w.a.u_dive(DT);   // The jump: it records the surface it starts from
+    place(w.a, { alt, va: 500 });
+    w.a.u_dive(DT);
+    assert.equal(w.a.md.ph, ph, 'at ' + alt + ' above the floor');
+  }
 });
 
 test('a slam started in the air drops after 0.12 s instead of waiting to fall', () => {

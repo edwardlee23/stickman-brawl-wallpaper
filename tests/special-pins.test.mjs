@@ -87,7 +87,7 @@ test('shuriken thrown in the air are thrown hovering', () => {
 });
 
 test('a throw catches an enemy only within 14 of its depth', () => {
-  for (const [dz, caught] of [[10, true], [30, false]]) {
+  for (const [dz, caught] of [[13, true], [15, false]]) {
     const { game, a, e } = face(400, 420);
     e.z = 60 + dz;
     const m = strike(game, 'seoinage');
@@ -151,6 +151,13 @@ test('the barrage punches reach 48 ahead and its finisher 56', () => {
     a.startMove(special(game, 'barrage'));
     until(a, f => f.st >= 0.3);
     assert.ok(e.hp < 1000, 'no punch landed 44 ahead');
+  }
+  // Punches, at the limit: the enemy is kept just inside or just outside 48 ahead (#597)
+  for (const [d, hit] of [[47.5, true], [48.5, false]]) {
+    const { game, a, e } = face(400, 400 + d);
+    a.startMove(special(game, 'barrage'));
+    until(a, f => { e.x = f.x + d; e.W = e.joints(); return f.st >= 0.5; });
+    assert.equal(e.hp < 1000, hit, 'punches at ' + d + ' ahead: hp ' + e.hp);
   }
   // Finisher: 76 ahead is out of the punches' reach for the whole flurry (25 a second for
   // 0.95 s brings it to about 52), and inside the finisher's

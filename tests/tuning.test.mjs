@@ -126,8 +126,10 @@ test('a strike 5 px off a thigh or 4 px off a shin hits the leg', () => {
 test('a same-level special fits only a target less than 35 px above or below', () => {
   const { inner } = load('?count=2');
   const m = { sameAlt: true };
-  assert.equal(inner.altFits({ alt: 0 }, m, { alt: 30 }), true);
-  assert.equal(inner.altFits({ alt: 0 }, m, { alt: 40 }), false);
+  assert.equal(inner.altFits({ alt: 0 }, m, { alt: 34 }), true);
+  assert.equal(inner.altFits({ alt: 0 }, m, { alt: 36 }), false);
+  assert.equal(inner.altFits({ alt: 34 }, m, { alt: 0 }), true);
+  assert.equal(inner.altFits({ alt: 36 }, m, { alt: 0 }), false);
   assert.equal(inner.altFits({ alt: 60 }, m, { alt: 0 }), false);
 });
 
@@ -275,6 +277,9 @@ function seeks(ex, ix) {
 
 test('an idle fighter with no enemy within 130 px walks to an item within 320 px', () => {
   assert.equal(seeks(200, 200), true, 'did not walk to an item 200 px away with the enemy 200 px away');
-  assert.equal(seeks(100, 200), false, 'walked to an item with an enemy 100 px away');
-  assert.equal(seeks(400, 400), false, 'walked to an item 400 px away');
+  // Just outside and just inside each limit (#597)
+  assert.equal(seeks(131, 200), true, 'did not walk to an item with the enemy 131 px away');
+  assert.equal(seeks(129, 200), false, 'walked to an item with an enemy 129 px away');
+  assert.equal(seeks(400, 319), true, 'did not walk to an item 319 px away');
+  assert.equal(seeks(400, 321), false, 'walked to an item 321 px away');
 });
