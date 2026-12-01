@@ -37,8 +37,9 @@ const ease = u => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u));
 const easeOut = u => 1 - (1 - u) * (1 - u);
 const sgn = v => (v >= 0 ? 1 : -1);
 const pick = a => a[Math.floor(Math.random() * a.length)];
-// Cosmetic randomness (dust, debris) comes from a generator of its own, a mulberry32, so an
-// effect added or changed never shifts Math.random, and with it the fight a seed gives
+// Cosmetic randomness (dust, debris, sparks, smoke puffs, crack lines) comes from a generator
+// of its own, a mulberry32, so an effect added or changed never shifts Math.random, and with it
+// the fight a seed gives (issue #587)
 const mulberry = seed => (a, b) => {
   seed = (seed + 0x6D2B79F5) >>> 0;
   let t = seed;
@@ -607,8 +608,8 @@ function drawScore() {
 // ---------- Effects ----------
 function spawnSparks(x, y, col, n, up, speed = 1) {
   for (let i = 0; i < n; i++) {
-    const a = up ? rand(-Math.PI * 0.95, -Math.PI * 0.05) : rand(0, Math.PI * 2);
-    const v = (up ? rand(20, 90) : rand(60, 200)) * speed;
+    const a = up ? fxRand(-Math.PI * 0.95, -Math.PI * 0.05) : fxRand(0, Math.PI * 2);
+    const v = (up ? fxRand(20, 90) : fxRand(60, 200)) * speed;
     sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col });
   }
 }
@@ -620,12 +621,12 @@ function crack(x, y, kind, size) {
   const lines = [];
   const n = kind === 'ground' ? 7 : 8;
   for (let b = 0; b < n; b++) {
-    let a = kind === 'ground' ? (b % 2 ? 0 : Math.PI) + rand(-0.9, 0.9) : rand(0, Math.PI * 2);
+    let a = kind === 'ground' ? (b % 2 ? 0 : Math.PI) + fxRand(-0.9, 0.9) : fxRand(0, Math.PI * 2);
     let px = x, py = y;
     const pts = [[px, py]];
     for (let s = 0; s < 4; s++) {
-      a += rand(-0.6, 0.6);
-      const l = size * rand(0.2, 0.45);
+      a += fxRand(-0.6, 0.6);
+      const l = size * fxRand(0.2, 0.45);
       px += Math.cos(a) * l; py += Math.sin(a) * l * (kind === 'ground' ? 0.3 : 1);
       pts.push([px, py]);
     }
@@ -672,7 +673,7 @@ const STANDOFF_RATE = 0.7, STANDOFF_DZ = 18, RUSH_SPEED = 520;
 // A cloud of smoke: a few grey balls that swell and fade
 function puff(x, y, size) {
   const balls = [];
-  for (let i = 0; i < 7; i++) balls.push({ dx: rand(-14, 14) * size, dy: rand(-20, 20) * size, r: rand(8, 15) * size });
+  for (let i = 0; i < 7; i++) balls.push({ dx: fxRand(-14, 14) * size, dy: fxRand(-20, 20) * size, r: fxRand(8, 15) * size });
   addFx({ type: 'puff', x, y, balls, dur: 0.5 });
 }
 // Dust kicked up from the floor at x, y: n flat puffs that drift out toward dir (0: both
@@ -1873,7 +1874,7 @@ class Fighter {
       this.vx = -this.facing * 25;
       shake = Math.max(shake, 3);
       if (ground && !md.cracked) { md.cracked = true; quake(md.E.x, md.E.y, 110, groundY(this.z)); }
-      if (Math.random() < 0.5 * dt * 60) spawnSparks(md.E.x, md.E.y, '#ffffff', 2, false, 1.5);   // Per second, as the fire trail (#593)
+      if (fxRand(0, 1) < 0.5 * dt * 60) spawnSparks(md.E.x, md.E.y, '#ffffff', 2, false, 1.5);   // Per second, as the fire trail (#593)
       for (const e of fighters) {
         if (!isEnemy(this, e) || md.hit.has(e) || !e.hittable || Math.abs(e.z - this.z) > 22 || !e.W) continue;
         const dd = Math.min(segDist(e.W.head.x, e.W.head.y, md.O, md.E), segDist(e.W.sh.x, e.W.sh.y, md.O, md.E),
@@ -2334,7 +2335,7 @@ class Fighter {
       const p = Object.assign(TMP, RUN);
       p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
       lerpPose(this.pose, p, Math.min(1, dt * 20), this.pose);
-      if (Math.random() < 0.3 * dt * 60) spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 1, false);   // Per second (#593)
+      if (fxRand(0, 1) < 0.3 * dt * 60) spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 1, false);   // Per second (#593)
       if (this.st - md.t0 > md.dur || this.alt >= maxAlt(this.z) || groundY(this.z) - this.alt <= md.under) {
         md.ph = 'leap'; this.rot = 0; this.hover = false; md.prev = null;
         this.facing = -md.dir;
@@ -3129,7 +3130,7 @@ function updateShots(dt) {
       if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
     }
     // The trail's chance is per second, not per substep, so it is as dense at any step (#593)
-    if (s.kind === 'fire' && Math.random() < 0.6 * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
+    if (s.kind === 'fire' && fxRand(0, 1) < 0.6 * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
     if (!boom) {
       for (const e of fighters) {
         if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > 16 || !e.W) continue;
