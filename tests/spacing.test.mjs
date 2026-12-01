@@ -55,7 +55,7 @@ test('no standoff with a throw or a special queued', () => {
   }
 });
 
-test('on a ledge a standoff does not circle in depth, which would step off it', () => {
+test('on a ledge a standoff does not circle in depth', () => {
   const { game, a, b, state } = pair(40, { platforms: true });
   const p = game.platforms.find(q => q.x1 < 480 && q.x1 - q.x0 > 150);
   const alt = game.groundY(50) - p.y;

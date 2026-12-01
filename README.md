@@ -152,8 +152,8 @@ makes its holder's next three strikes reach farther and hit harder, a
 boomerang is thrown once and flies out and back (a block or shield stops it),
 and a heart restores 30% health. Items vanish when a round ends. A staff
 follows the style switches: with boxing, Muay Thai and taekwondo all off,
-fighters leave it on the floor and drop one they hold, and a staff strike
-keeps the style of the kick or punch it replaces.
+unless every style is off, fighters leave it on the floor and drop one they
+hold, and a staff strike keeps the style of the kick or punch it replaces.
 
 ![A boomerang drops and a fighter picks it up](docs/images/items.gif)
 

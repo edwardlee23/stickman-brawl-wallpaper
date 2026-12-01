@@ -1529,8 +1529,9 @@ class Fighter {
       if (this.evade <= 0 && this.dash <= 0) {
         this.vx = approach(this.vx, dir * this.facing * 110, 600 * dt);
         // Circling while spacing: round the target in depth, turning back at STANDOFF_DZ from its
-        // depth or at the front and back of the floor. Not on a ledge, whose top is a height on
-        // screen, so a step in depth would step off it
+        // depth or at the front and back of the floor. Not on a ledge, where it keeps to the
+        // target's depth as it does closing in (below). A step in depth does not step off a ledge:
+        // the feet stay on its top as the depth changes (platformBase, #588)
         if (this.standoff > 0 && !ledge) {
           if ((this.z - t.z) * this.circle > STANDOFF_DZ || this.z + this.circle * 6 < 0 || this.z + this.circle * 6 > DEPTH) this.circle = -this.circle;
           this.vz = approach(this.vz, this.circle * 40, 300 * dt);
