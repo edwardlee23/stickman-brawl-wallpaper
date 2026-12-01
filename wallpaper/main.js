@@ -1346,7 +1346,9 @@ class Fighter {
         const u = Math.min(1, this.st / this.dur);
         this.rot = this.fallSign * Math.PI / 2 * u * u;
         lerpPose(this.from, DOWN, ease(u), this.pose);
-        if (u >= 1) {
+        // A fighter reaped or taken down in mid-air (by a grabber on a ledge beside it) lands
+        // before the fall ends, so the quake is on the surface it lands on, not in the air (#585)
+        if (u >= 1 && !this.aloft()) {
           quake(this.x, groundY(this.z) - this.alt, 50, groundY(this.z));
           this.state = 'down'; this.st = 0; this.downDur = rand(0.7, 1.4);
           if (this.hp <= 0) this.koPending = true;
