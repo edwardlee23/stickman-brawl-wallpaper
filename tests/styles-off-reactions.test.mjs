@@ -26,9 +26,10 @@ const MARTIAL = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling'];
 // Rolls from 0 to just under 1
 const ROLLS = [...Array(100).keys()].map(i => i / 100).concat(0.999);
 
-// b parries a's cross at roll r: what b strikes back with, if anything
+// b parries a's cross at roll r: what b strikes back with, if anything. From 44, where a
+// boxing counter still reaches the attacker sliding back from the parry (#583)
 function counter(styles, r) {
-  const { game, a, b, state } = duel(48, styles);
+  const { game, a, b, state } = duel(44, styles);
   a.startMove(move(game, 'cross'), true);
   state.fixed = r;
   b.parry(a, { x: 420, y: 300 });
