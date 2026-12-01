@@ -3039,13 +3039,15 @@ function applyRoundRules(prev, decided) {
     layoutWaiting(rest.filter((f, j) => j % 2 === 0), rest.filter((f, j) => j % 2));
   }
 }
-// Ladder's waiting rows, left and right, each listed from its edge inward. A side's row runs from
-// the edge to 30 short of the bout, packed tighter when it would not fit (issue #171).
+// Ladder's waiting rows, left and right, each listed from the bout outward: in queue order, so the
+// next in line stands nearest the bout and does not walk through the others to step in (issue #592).
+// A side's row runs from the edge to 30 short of the bout, packed tighter when it would not fit
+// (issue #171).
 function layoutWaiting(left, right) {
   const per = Math.max(left.length, right.length), near = Math.max(14, worldW * 0.4 - 30);
   const from = clamp(near - 24 * (per - 1), 14, 30), step = per > 1 ? Math.min(24, (near - from) / (per - 1)) : 0;
-  left.forEach((f, k) => { f.x = from + k * step; f.facing = 1; });
-  right.forEach((f, k) => { f.x = worldW - from - k * step; f.facing = -1; });
+  left.forEach((f, k) => { f.x = from + (left.length - 1 - k) * step; f.facing = 1; });
+  right.forEach((f, k) => { f.x = worldW - from - (right.length - 1 - k) * step; f.facing = -1; });
 }
 // Who a fighter must target under the round rules, or undefined to pick as usual
 function ruleTarget(me) {
