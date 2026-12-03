@@ -205,14 +205,16 @@ one are ignored.
 ### In a browser
 
 Opened in a plain browser, `wallpaper/index.html` also reads `count`, `mode`,
-`speed`, `reducemotion`, `sound` and `volume` from the query string, for
+`speed`, `reducemotion`, `sound`, `volume` and `seed` from the query string, for
 example `index.html?count=8&mode=teams` or `index.html?sound=1&volume=50`.
 `count` (2 to 16), `speed` (0.25 to 3, where 1 is 100%) and `volume` (0 to
 100) are clamped to the panel's ranges and must be plain decimal numbers
 (`0x10` or `1e1` keeps the default), `mode` is `ffa` or `teams` in any case,
 `reducemotion` and `sound` are turned on by `1`, `true`, `on` or `yes` and off
 by `0`, `false`, `off` or `no` (in any case), and any other value keeps the
-default. A browser plays sound only after the page has
+default. `seed`, a whole number from 0 to 4294967295, plays the same fights every
+time the page is opened with it, at any refresh rate and Speed; without it, each
+load plays new ones. A browser plays sound only after the page has
 been clicked once.
 
 ## Development

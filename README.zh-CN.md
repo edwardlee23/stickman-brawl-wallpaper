@@ -169,12 +169,14 @@
 ### 在浏览器中
 
 用普通浏览器打开时，`wallpaper/index.html` 也会读取 URL 参数 `count`、`mode`、
-`speed`、`reducemotion`、`sound` 和 `volume`，例如 `index.html?count=8&mode=teams`
+`speed`、`reducemotion`、`sound`、`volume` 和 `seed`，例如 `index.html?count=8&mode=teams`
 或 `index.html?sound=1&volume=50`。`count`（2 到 16）、`speed`（0.25 到 3，1 代表
 100%）和 `volume`（0 到 100）会限制在面板的范围内，而且必须是普通的十进制数字（`0x10`
 或 `1e1` 会保持默认值）；`mode` 是 `ffa` 或 `teams`，不区分大小写；`reducemotion` 和
 `sound` 用 `1`、`true`、`on` 或 `yes` 开启，用 `0`、`false`、`off` 或 `no` 关闭
-（不区分大小写），其他值保持默认。浏览器要在页面被点击过一次之后才会播放声音。
+（不区分大小写），其他值保持默认。`seed` 是 0 到 4294967295 的整数，带着同一个 `seed`
+打开页面，每次都会上演同样的打斗，不论屏幕刷新率和游戏速度；不带它时，每次加载都是新的打斗。
+浏览器要在页面被点击过一次之后才会播放声音。
 
 ## 开发
 

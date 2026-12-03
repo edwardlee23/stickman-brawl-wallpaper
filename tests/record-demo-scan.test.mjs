@@ -1,10 +1,10 @@
-// Pins the demo recorder's --scan counting and its seeded clock (issue #395): a scan counts
-// move starts, not frames, and only attacks; each seed gives its own mulberry32 sequence, so
+// Pins the demo recorder's --scan counting and its fixed clock (issue #395): a scan counts
+// move starts, not frames, and only attacks; the page is given the seed as ?seed= (#619), so
 // the seed named in a commit message records that fight.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { fixedClock, countMoveStyles } from '../scripts/record-demo.mjs';
+import { fixedClock, countMoveStyles, pageQuery } from '../scripts/record-demo.mjs';
 
 test('a scan counts each move start once, and only attacks (#395)', () => {
   const kick = { style: 'taekwondo' }, bolt = { style: 'magic' }, jab = { style: 'boxing' };
@@ -24,37 +24,25 @@ test('a scan counts each move start once, and only attacks (#395)', () => {
   assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 2);
 });
 
-// The reference generator: mulberry32, as the recorder's header comment names it
-function mulberry32(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6D2B79F5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+// The recorder passes its seed to the page as ?seed=, which main.js seeds its fight with (#619)
+test('the recorder passes its seed to the page as ?seed= (#395, #619)', () => {
+  assert.equal(pageQuery('?count=6&mode=ffa&sound=0', 28), '?count=6&mode=ffa&sound=0&seed=28');
+  assert.equal(pageQuery('', 4294967295), '?seed=4294967295');
+  assert.notEqual(pageQuery('?count=2', 28), pageQuery('?count=2', 29));
+});
 
-// Runs the recorder's clock script in a fresh page-like context and returns its Math.random
-function seeded(seed) {
+test('the fixed clock leaves Math.random alone: main.js does not use it (#619)', () => {
   const context = vm.createContext({ performance: {} });
   context.window = context;
-  vm.runInContext(fixedClock(seed), context);
-  return vm.runInContext('Math.random', context);
-}
-
-test('the seeded clock gives the mulberry32 sequence for its seed (#395)', () => {
-  for (const seed of [0, 1, 28, 29, 4294967295]) {
-    const got = seeded(seed), want = mulberry32(seed);
-    for (let k = 0; k < 8; k++) assert.equal(got(), want(), 'seed ' + seed + ', value ' + k);
-  }
-  assert.notEqual(seeded(28)(), seeded(29)(), 'seeds 28 and 29 give the same fight');
+  const before = vm.runInContext('Math.random', context);
+  vm.runInContext(fixedClock(), context);
+  assert.equal(vm.runInContext('Math.random', context), before);
 });
 
 test('the seeded clock only moves when the recorder advances it (#395)', () => {
   const context = vm.createContext({ performance: {} });
   context.window = context;
-  vm.runInContext(fixedClock(1), context);
+  vm.runInContext(fixedClock(), context);
   const seen = [];
   context.requestAnimationFrame(t => seen.push(t));
   assert.equal(context.performance.now(), 1000);

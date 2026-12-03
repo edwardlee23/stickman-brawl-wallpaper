@@ -7,6 +7,10 @@
 //   seed        seeds Math.random with an LCG kept in context.__seed, so a test can reseed it (1)
 //   random      a fixed number for Math.random, a function to use as it, or null for the real one;
 //               it wins over seed
+// main.js draws the fight's random numbers from a generator of its own (fightRand, issue #619),
+// seeded by ?seed= or the clock. Unless random is null, the loader makes main.js's rand() read
+// the sandbox's Math.random instead, so seed and random keep choosing the fight as they did; with
+// random: null, main.js keeps its own generator, and a test passes ?seed= in search to fix it.
 //   window      properties added to the fake window (AudioContext, addEventListener, ...)
 //   document    properties added to the fake document (createElement, body, ...)
 //   globals     properties added to the sandbox's global object (performance, requestAnimationFrame, ...)
@@ -22,6 +26,10 @@ import vm from 'node:vm';
 
 export const source = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8');
 const END = 'requestAnimationFrame(frame);\n})();';
+// The line of main.js that hands out the fight's random numbers, and the one the loader puts in
+// its place to draw them from the sandbox's Math.random
+export const RAND = 'const rand = (a, b) => fightRand(a, b);';
+const SANDBOX_RAND = 'const rand = (a, b) => a + Math.random() * (b - a);';
 
 // A 2D context that takes every call and every property; a gradient it returns takes colour stops
 export const stubContext = () => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
@@ -67,6 +75,10 @@ export function loadMain({
   }
   if (prelude) vm.runInContext(prelude, context);
   let code = patch ? patch(source) : source;
+  if (random !== null) {
+    if (!code.includes(RAND)) throw new Error('main.js no longer has ' + RAND);
+    code = code.replace(RAND, () => SANDBOX_RAND);
+  }
   if (stiff) {
     for (const VIEW of ['f.V = f.rag ? ragView(f.rag) : f.viewJoints();', 'f.V = f.viewJoints();']) {
       if (!code.includes(VIEW)) throw new Error('main.js no longer sets ' + VIEW);

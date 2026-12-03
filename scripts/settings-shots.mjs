@@ -2,7 +2,7 @@
 // into docs/images/ by scripts/record-settings.mjs. Each one is a GIF of a few seconds (secs)
 // or a still PNG (no secs). Fields:
 //   name      file name in docs/images/, without the extension
-//   seed      seeds Math.random, as for demo.gif; scan again after a change to main.js
+//   seed      the page's ?seed=, as for demo.gif; scan again after a change to main.js
 //   query     the page's query string (count and mode; sound stays off)
 //   props     settings passed to applyUserProperties, as Wallpaper Engine passes them
 //   skip      seconds of fight run before the picture, so rounds, items or a knockout come

@@ -1,5 +1,5 @@
 // Pins main-loop and themed-backdrop rules that no other test saw: where the painted floor
-// lands, a backdrop painted at high DPI, the Day and night phase bounds, the substep size,
+// lands, a backdrop painted at high DPI, the Day and night phase bounds, the step size,
 // the shake decay, a hidden fighter's shadow, the draw order and Click to blast on bodies
 // (issue #273).
 import { test } from 'node:test';
@@ -97,13 +97,17 @@ test('at 300% speed a 0.2 s stall is simulated in steps of at most 1/60 s', () =
   for (const dt of dts) assert.ok(dt <= 1 / 60 + 1e-9, `a step of ${dt} s`);
 });
 
-test('a slightly long 60 fps frame at 100% speed is simulated in one step', () => {
+// The fight steps exactly 1/60 s of game time at a time, and the time a frame leaves over is
+// carried to the next (#619): uneven frames add up to as many steps as their time holds
+test('uneven 60 fps frames at 100% speed are simulated in steps of exactly 1/60 s, their extra time carried over', () => {
   const w = load();
   w.frame(16);
   const dts = steps(w);
-  w.frame(16 + 17.5);
-  assert.equal(dts.length, 1, `${dts.length} steps`);
-  assert.ok(Math.abs(dts[0] - 0.0175) < 1e-9, `a step of ${dts[0]} s`);
+  let t = 16;
+  for (let i = 0; i < 60; i++) w.frame(t += i % 3 ? 15.5 : 19);
+  for (const dt of dts) assert.equal(dt, 1 / 60, `a step of ${dt} s`);
+  const want = (t - 16) / 1000 * 60;
+  assert.ok(Math.abs(dts.length - want) <= 1, `${dts.length} steps in ${want.toFixed(2)} steps' time`);
 });
 
 test('screen shake decays to 0.0015 of itself per second', () => {

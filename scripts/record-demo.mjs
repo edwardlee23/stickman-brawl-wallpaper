@@ -1,7 +1,7 @@
 // Records demo.gif, the README's animated demo, from wallpaper/index.html.
 //
-// The page runs on a fixed 1/20 s time step with a seeded Math.random, so every frame
-// is captured and a seed gives the same fight each time. Six fighters, free-for-all,
+// The page's clock moves 1/20 s a frame and the fight is seeded with ?seed= (main.js's own
+// generator, #619), so every frame is captured and a seed gives the same fight each time. Six fighters, free-for-all,
 // 14 seconds at 1280x720, scaled to 640x360 with a 64-colour palette.
 //
 // Needs Playwright and ffmpeg, which the wallpaper itself does not use:
@@ -35,18 +35,10 @@ export function exposeFighters(src) {
   return src.replace(end, 'window.__fighters = () => fighters;\nrequestAnimationFrame(frame);\n})();\n');
 }
 
-// Runs before main.js: a seeded Math.random (mulberry32), and a clock and
-// requestAnimationFrame that only move when the recorder calls __advance(ms). An event's
-// timeStamp reads the same clock, so the click blast's cooldown counts game time, not the
-// real time the machine took between two clicks (#595).
-export const fixedClock = seed => `(() => {
-  let s = ${seed >>> 0};
-  Math.random = () => {
-    s = (s + 0x6D2B79F5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), s | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+// Runs before main.js: a clock and requestAnimationFrame that only move when the recorder
+// calls __advance(ms). An event's timeStamp reads the same clock, so the click blast's
+// cooldown counts game time, not the real time the machine took between two clicks (#595).
+export const fixedClock = () => `(() => {
   let now = 1000, queue = [];
   performance.now = () => now;
   // The tests' sandbox for a scan has no Event; a browser always does
@@ -55,15 +47,18 @@ export const fixedClock = seed => `(() => {
   window.__advance = ms => { now += ms; const q = queue; queue = []; for (const cb of q) cb(now); };
 })();`;
 
+// The page's query string: the given one with the seed added, which main.js seeds its fight with
+export const pageQuery = (query, seed) => query + (query.includes('?') ? '&' : '?') + 'seed=' + (seed >>> 0);
+
 // query replaces the demo's query string; init is more code run before main.js, after the clock
 export async function openPage(browser, seed, { query = QUERY, init = '' } = {}) {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-  await page.addInitScript(fixedClock(seed) + init);
+  await page.addInitScript(fixedClock() + init);
   await page.route('**/main.js', route => route.fulfill({
     contentType: 'text/javascript',
     body: exposeFighters(fs.readFileSync(path.join(ROOT, 'wallpaper', 'main.js'), 'utf8')),
   }));
-  await page.goto(pathToFileURL(path.join(ROOT, 'wallpaper', 'index.html')).href + query);
+  await page.goto(pathToFileURL(path.join(ROOT, 'wallpaper', 'index.html')).href + pageQuery(query, seed));
   await page.waitForFunction(() => typeof window.__fighters === 'function');
   return page;
 }
@@ -130,7 +125,7 @@ export function parseArgs(argv) {
     given.add(a);
     if (a === '--seed') {
       opt.seed = Number(v);
-      // The page seeds Math.random with a 32-bit value; a larger seed would wrap to another.
+      // main.js takes a 32-bit seed; a larger one would not be read as given.
       if (!/^\d+$/.test(v) || opt.seed > 0xFFFFFFFF) throw new Error('--seed takes a whole number from 0 to 4294967295');
     } else if (a === '--scan') {
       const m = /^(\d+)(?:-(\d+))?$/.exec(v);

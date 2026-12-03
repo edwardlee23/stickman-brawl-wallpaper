@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { exposeFighters, fixedClock, countMoveStyles, parseArgs } from '../scripts/record-demo.mjs';
 
-test('--seed takes 0 to 4294967295, the seeds Math.random can be given', () => {
+test('--seed takes 0 to 4294967295, the seeds ?seed= takes', () => {
   assert.equal(parseArgs(['--seed', '0']).seed, 0);
   assert.equal(parseArgs(['--seed', '4294967295']).seed, 4294967295);
   assert.throws(() => parseArgs(['--seed', '4294967296']), /--seed/);
