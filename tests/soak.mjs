@@ -91,7 +91,7 @@ export const KNOWN = {
   climb: null,      // #631, fixed: a hit on a wall runner turned sideways on its wall stood it upright in one frame
   wall: '#632',     // A body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leans its head past it
   short: '#633',    // A side ledge shorter than a lying body's hip is from its feet (under 50) holds no lying hip
-  throw: '#634',    // A throw onto a ledge's end can land the feet just past the end, lying on air
+  throw: null,      // #634, fixed: a throw onto a ledge's end could land the feet just past the end, lying on air
   flip: '#635',     // A body falling on a ledge can turn its fall the other way and back, its head past the end
 };
 
@@ -313,13 +313,12 @@ export const INVARIANTS = [
   {
     id: 'lying-on-air',
     about: 'A fighter lying or getting up lies on the floor or a ledge, not above it',
-    check({ fighters, displaced, thrownOff }) {
+    check({ fighters, displaced }) {
       const out = [];
       for (const f of fighters) {
         if (f.state !== 'down' && f.state !== 'getup') continue;
         // A resize or Floating platforms moved its ledge from under it: it drops lying
         if (displaced.has(f)) continue;
-        if (KNOWN.throw && thrownOff.has(f)) continue;
         const gap = f.alt - f.surfaceAlt();
         if (gap > TOL.surface) out.push('#' + f.id + ' ' + f.state + ' ' + gap.toFixed(1) + ' above the surface');
       }
@@ -527,7 +526,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
   const fails = [];
   const seen = new WeakSet(Array.from(game.fx));
   // displaced: each body a mid-fight change moved its ledge from under, with where a throw under way lands it
-  const prev = new Map(), memo = new Map(), displaced = new Map(), thrownOff = new Set();
+  const prev = new Map(), memo = new Map(), displaced = new Map();
   let moved = null;   // The ledges before the last mid-fight change, for 1.5 s after it
   const [w0, h0] = SIZES[c.size];
   const steps = Math.round(seconds / DT);
@@ -552,20 +551,15 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     if (stressRate > 0 && game.platforms.length) last = hotspots(game, rnd) ?? last;
     game.update(DT);
     // A new round puts new fighters at their marks: nothing is compared across it
-    if (game.fighters !== fighters) { fighters = game.fighters; prev.clear(); memo.clear(); displaced.clear(); thrownOff.clear(); still = true; }
+    if (game.fighters !== fighters) { fighters = game.fighters; prev.clear(); memo.clear(); displaced.clear(); still = true; }
     const fresh = [];
     for (const o of game.fx) if (!seen.has(o)) { seen.add(o); fresh.push(o); }
     for (const f of [...displaced.keys()]) {
       if (!LYING.has(f.state) && f.state !== 'thrown') displaced.delete(f);
       else if (f.th) displaced.set(f, f.th.hx1);
     }
-    for (const f of fighters) {
-      const p = prev.get(f);
-      if (p && p.state === 'thrown' && f.state === 'down') thrownOff.add(f);
-      else if (!LYING.has(f.state)) thrownOff.delete(f);
-    }
     if (moved && i > moved.until) moved = null;
-    const view = { game, S, fighters, prev, fresh, still, displaced, thrownOff, moved: moved && moved.ledges };
+    const view = { game, S, fighters, prev, fresh, still, displaced, moved: moved && moved.ledges };
     const time = (i + 1) * DT;
     if (trace) trace(view, i + 1);
     for (const inv of INVARIANTS) {

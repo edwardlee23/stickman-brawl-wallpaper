@@ -2783,7 +2783,9 @@ class Fighter {
       for (let n = 0; n < 80; n++) {
         const q = surfaceUnder(hx1, e.z, feet);
         land = groundY(e.z) - topY(q, e.z);
-        if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie) + af * lie;
+        // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
+        // from the hip again on landing can round to just past it, over the floor (#634)
+        if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie, 0.5) + af * lie;
         hy1 = groundY(e.z) - land - 5;
         // The arc over the thrower's head, lower on a short screen: the health bar can be
         // about 70 above the spinning hip, and stays on screen
@@ -2802,7 +2804,10 @@ class Fighter {
           if (inLedge(x, y, feet)) hits = true;
         }
         const nx = clamp(hx1 - af * 2, 40, worldW - 40);
-        if (!hits || nx === hx1) break;
+        // The search ends on a landing this pass laid out, feet on its surface: at the wall, with
+        // the feet at a ledge's end (the next pass would only pull them back), or out of passes,
+        // the arc still hitting (#634)
+        if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx - af * lie, 0.5)) break;
         hx1 = nx;
       }
       e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
