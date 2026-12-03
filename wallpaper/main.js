@@ -300,7 +300,15 @@ const groundY = z => floorTop + z;
 const FIG_TOP = 110;
 const maxAlt = z => groundY(z) - FIG_TOP;
 
-// ---------- Platforms ----------
+// ---------- Surfaces ----------
+// What a point stands on, and where that surface ends (issue #627). The floor and each floating
+// ledge are surfaces. The floor's top is at groundY(z), so it depends on depth, and it spans the
+// side walls, WALL to worldW - WALL; a ledge's top is at one screen height y at every depth, and
+// it spans x0..x1 (FLOOR, or null, stands for the floor wherever a surface is taken). Standing,
+// landing and placing go through the functions in this section, for fighters, specials, items,
+// ragdolls, debris, cracks, puffs and shadows alike: no code outside it reads a ledge's ends or
+// height, the list of ledges, or the wall margin, so a rule fixed here holds for every move.
+//
 // Optional thin floating ledges (setting "Floating platforms", off by default). A platform is
 // a span x0..x1 at the screen height y; a fighter stands on it with its feet at y whatever its
 // depth, so its altitude there is groundY(z) - y. No top is higher on screen than FIG_TOP, so
@@ -310,6 +318,9 @@ const maxAlt = z => groundY(z) - FIG_TOP;
 // floor, a margin no figure size from 50 to 200% comes down to. The middle one also needs a world
 // at least 700 wide, so a narrow world has only the two side ledges, whether a large figure size
 // or the screen's shape (5:4, portrait) makes it narrow.
+const WALL = 14;                 // How close to a side wall a fighter's x comes
+const FLOOR = { floor: true };   // The floor, as a surface
+const isFloor = s => !s || s.floor;
 let platforms = [];
 function layoutPlatforms() {
   const old = platforms;
@@ -335,10 +346,79 @@ function platformAt(x, feet) {
   for (const p of platforms) if (x >= p.x0 && x <= p.x1 && Math.abs(p.y - feet) <= 0.5) return p;
   return null;
 }
+// The ledge whose top b (a fighter or an item: x, z and alt) stands on, or null on the floor or in the air
+function ledgeOf(b) {
+  return b.alt > 0 ? platformAt(b.x, groundY(b.z) - b.alt) : null;
+}
+// The surface b stands on: its ledge, or else the floor
+function surfaceOf(b) {
+  return ledgeOf(b) || FLOOR;
+}
+// The surface a point at x and depth z, with its feet at the screen height feet, stands on or
+// would land on: the highest ledge top under x at or below feet (within half a unit), or the floor
+function surfaceUnder(x, z, feet) {
+  let s = FLOOR, h = 0;
+  for (const p of platforms) {
+    if (x >= p.x0 && x <= p.x1 && p.y >= feet - 0.5 && groundY(z) - p.y > h) { h = groundY(z) - p.y; s = p; }
+  }
+  return s;
+}
+// The screen height of surface s's top at depth z
+function topY(s, z) {
+  return isFloor(s) ? groundY(z) : s.y;
+}
+// Altitude at depth z of the surface under x for feet at the screen height feet (surfaceUnder):
+// a ledge top's, or 0 for the floor
+function platformAlt(x, z, feet) {
+  return groundY(z) - topY(surfaceUnder(x, z, feet), z);
+}
+// Whether b is in the air: above the floor or, with ledges, above the top it would stand on
+function inAir(b) {
+  return platforms.length ? b.alt > platformAlt(b.x, b.z, groundY(b.z) - b.alt) + 0.5 : b.alt > 0;
+}
+// The stretch of surface s a fighter's x can be on, inside the walls
+function span(s) {
+  return isFloor(s) ? [WALL, worldW - WALL] : [Math.max(WALL, s.x0), Math.min(worldW - WALL, s.x1)];
+}
+// Whether x is on surface s, at least m in from its ends; off the end of a ledge is in mid-air,
+// off the floor's is in a wall
+function fits(s, x, m = 0) {
+  const [a, b] = span(s);
+  return x >= a + m && x <= b - m;
+}
+// x brought onto surface s, at least m in from its ends
+function placeOn(s, x, m = 0) {
+  const [a, b] = span(s);
+  return clamp(x, a + m, b - m);
+}
+// Speed vx of something at x on ledge s held so that this step ends on the ledge, not past its
+// end in mid-air (#344, #383, #505); on the floor it is left as it is, the walls stop it
+function stopAtEnds(s, x, vx, dt) {
+  return isFloor(s) ? vx : clamp(vx, (s.x0 - x) / dt, (s.x1 - x) / dt);
+}
+// Whether x is at a side wall
+function atWall(x) {
+  return x <= WALL || x >= worldW - WALL;
+}
+// The lowest ledge top above the screen height feet (by more than half a unit) over x, or over
+// the stretch between xa and xb: the first one a body there going up meets. -Infinity when none.
+function ceilingOver(feet, xa, xb) {
+  let y = -Infinity;
+  for (const p of platforms) {
+    const over = xb === undefined ? xa >= p.x0 && xa <= p.x1 : p.x1 > Math.min(xa, xb) && p.x0 < Math.max(xa, xb);
+    if (over && p.y < feet - 0.5) y = Math.max(y, p.y);
+  }
+  return y;
+}
+// Whether the point x, y is inside a ledge at or below the screen height feet: less than 40 under
+// its top, where a body thrown onto it would come down through it (#528)
+function inLedge(x, y, feet) {
+  return platforms.some(p => p.y >= feet - 0.5 && x >= p.x0 && x <= p.x1 && y > p.y && y < p.y + 40);
+}
 // Where the segment from A to B first crosses a platform top going down, as { x, y }, or null.
 // Shots and beams coming down stop at a platform, as lightning and landing fighters do; from
 // below they pass up through it, as fighters jump up through it (issue #217).
-function ledgeHit(A, B) {
+function firstHitDown(A, B) {
   if (!(B.y > A.y)) return null;
   let best = null, bt = Infinity;
   for (const p of platforms) {
@@ -348,14 +428,19 @@ function ledgeHit(A, B) {
   }
   return best;
 }
-// Altitude at depth z of the highest platform top under x that is at or below the screen
-// height feet, or 0 (the floor) when there is none
-function platformAlt(x, z, feet) {
-  let h = 0;
+// When a chip flung from x, y lands: y + vy t + G t^2 = h at the later root, on the first platform
+// top it comes down onto with its x (kept inside the walls, as drawn) over that platform, or else
+// on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500). A chip that
+// starts below a ledge top goes up past it and lands when it comes back down to it (issue #540).
+function chipLand(x, y, vx, vy, fy) {
+  const down = h => (-vy + Math.sqrt(vy * vy + 4 * DEBRIS_G * (h - y))) / (2 * DEBRIS_G);
+  let tl = down(fy);
   for (const p of platforms) {
-    if (x >= p.x0 && x <= p.x1 && p.y >= feet - 0.5) h = Math.max(h, groundY(z) - p.y);
+    if (p.y >= fy || vy * vy + 4 * DEBRIS_G * (p.y - y) < 0) continue;   // Below the floor, or above its peak
+    const t = down(p.y), px = clamp(x + vx * t, 0, worldW);
+    if (t < tl && px >= p.x0 && px <= p.x1) tl = t;
   }
-  return h;
+  return tl;
 }
 // A ragdoll point that crossed a platform top from above this step lands on it, as on the floor
 function ragPlatform(o, k) {
@@ -422,6 +507,12 @@ function drawPlatforms() {
   }
   ctx.globalAlpha = 1;
 }
+// The ledges, for the debug hook
+function ledges() {
+  return platforms;
+}
+
+// ---------- Resize ----------
 let laidOut = false;         // Whether the world has had a real (non-zero) size yet
 // Set when resize() clears the canvas, or when a setting changes; a paused frame then draws
 // once, so a resize while Wallpaper Engine has the wallpaper paused does not leave the screen
@@ -453,13 +544,13 @@ function resize() {
     const wall = f.state === 'splat' ? f.splatSide : f.md && f.md.ph === 'climb' ? f.md.dir : 0;
     if (wall > 0 && oldW > 0) f.x += worldW - oldW;
     else if (ladder && oldW > 0 && !wall && f.state !== 'wait' && !f.rag) f.x *= worldW / oldW;
-    f.x = clamp(f.x, 14, worldW - 14);
+    f.x = placeOn(FLOOR, f.x);
     // A body lying or getting up reaches past its x: brought whole inside the walls, as each
     // step does (update()), so a paused frame does not draw its head past a narrower wall
     if (LYING.has(f.state)) f.inWalls();
     // A thrown fighter is drawn along the throw's path, so that moves the same way (issue #388)
     if (f.state === 'thrown' && f.th) {
-      for (const k of ['hx0', 'hx1', 'hx']) f.th[k] = clamp(ladder && oldW > 0 ? f.th[k] * worldW / oldW : f.th[k], 14, worldW - 14);
+      for (const k of ['hx0', 'hx1', 'hx']) f.th[k] = placeOn(FLOOR, ladder && oldW > 0 ? f.th[k] * worldW / oldW : f.th[k]);
     }
     // A body at rest no longer simulates, so slide it whole back inside a narrower screen
     if (f.rag) {
@@ -566,7 +657,7 @@ const stats = { att: {}, hits: {}, whiff: 0, blocked: 0, shielded: 0, subs: 0, k
 window.__stickmanBrawl = { seed: SEED, stats, cfg, MOVES, SUPER, MAGIC, NINJA, shots, fx, sfx, soundSetVolume, soundSetPaused, checkRound, update, pickMove, pickTarget,
   render: () => render(),
   get fighters() { return fighters; } };
-Object.defineProperty(window.__stickmanBrawl, 'platforms', { get: () => platforms });
+Object.defineProperty(window.__stickmanBrawl, 'platforms', { get: () => ledges() });
 window.__stickmanBrawl.groundY = groundY;
 
 // ---------- Score board ----------
@@ -707,20 +798,6 @@ function debris(x, y, n, dir, fy) {
   addFx({ type: 'debris', x, y, bits, dur: 0.9 });
 }
 const DEBRIS_G = 450;   // Half the pull on a chip, in world units a second per second
-// When a chip flung from x, y lands: y + vy t + G t^2 = h at the later root, on the first platform
-// top it comes down onto with its x (kept inside the walls, as drawn) over that platform, or else
-// on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500). A chip that
-// starts below a ledge top goes up past it and lands when it comes back down to it (issue #540).
-function chipLand(x, y, vx, vy, fy) {
-  const down = h => (-vy + Math.sqrt(vy * vy + 4 * DEBRIS_G * (h - y))) / (2 * DEBRIS_G);
-  let tl = down(fy);
-  for (const p of platforms) {
-    if (p.y >= fy || vy * vy + 4 * DEBRIS_G * (p.y - y) < 0) continue;   // Below the floor, or above its peak
-    const t = down(p.y), px = clamp(x + vx * t, 0, worldW);
-    if (t < tl && px >= p.x0 && px <= p.x1) tl = t;
-  }
-  return tl;
-}
 // fy: the floor under the quake, when it is on a platform at y
 function quake(x, y, r, fy = y) {
   addFx({ type: 'ring', x, y, r0: 6, r1: r, dur: 0.4, w: 3, flat: true });
@@ -897,7 +974,7 @@ function stepRag(r, gy) {
         const vy = o.y - o.py, vx = o.x - o.px;
         o.y = fl; o.py = fl + vy * 0.3; o.px = o.x - vx * 0.75;
       }
-      if (platforms.length) ragPlatform(o, k);
+      ragPlatform(o, k);
       // The head is drawn as a circle round its point, so it stops its radius short (issue #265)
       const m = k === 'head' ? L.head : 4;
       if (o.y < m) { const vy = o.y - o.py; o.y = m; o.py = m + vy * 0.5; }
@@ -906,7 +983,7 @@ function stepRag(r, gy) {
         o.x = w; o.px = w + vx * 0.5;          // Bounce off the wall
       }
     }
-    if (platforms.length) ragCorners(r);
+    ragCorners(r);
   }
   // The fastest point's speed, so a body still moving is not stopped
   let v = 0;
@@ -929,7 +1006,7 @@ function lineEnd(O, d, z) {
   if (d.y < -0.01) tt = Math.min(tt, -O.y / d.y);
   let E = { x: O.x + d.x * tt, y: O.y + d.y * tt };
   // A beam or shot coming down stops at the first platform top it meets (issue #217)
-  const lh = ledgeHit(O, E);
+  const lh = firstHitDown(O, E);
   if (lh) { E = { x: lh.x, y: lh.y }; ground = false; }
   return { E, ground };
 }
@@ -967,7 +1044,7 @@ function pickTarget(me) {
 // would land on, plus that surface's altitude at me's depth. A ledge top is at one screen height
 // at every depth, so two fighters on one ledge are level whatever their depths (#350).
 function altSeen(me, t) {
-  return platforms.length && platformAlt(t.x, t.z, groundY(t.z) - t.alt) > 0 ? t.alt + me.z - t.z : t.alt;
+  return platformAlt(t.x, t.z, groundY(t.z) - t.alt) > 0 ? t.alt + me.z - t.z : t.alt;
 }
 // Whether a special can reach the target's height: a sameAlt move only on its own level, the
 // rising uppercut (notBelow) not a target below it, as on the floor under a ledge, and the dive
@@ -979,8 +1056,8 @@ function altFits(me, m, t) {
 // Whether me's beam at t would come down on the ledge me stands on: it stops at the first ledge
 // top it meets (#217), so from there it cannot reach a target below, past the ledge's end (#387)
 function beamOnOwnLedge(me, t) {
-  if (!platforms.length || !me.W || !t.W || me.alt <= 0 || me.aloft()) return false;
-  const p = platformAt(me.x, groundY(me.z) - me.alt);
+  if (!me.W || !t.W) return false;
+  const p = ledgeOf(me);
   if (!p) return false;
   // The hands as they will be: still in the charge pose when it aims, then pointing along the aim
   // as it fires, where the recoil (25 a second, see u_beam) pushes them back up to the ledge's end.
@@ -991,9 +1068,10 @@ function beamOnOwnLedge(me, t) {
   const aim = me.beamAim(t, hands(CHARGE, me.x)), fire = clonePose(FIRE), dy = Math.sin(aim);
   if (dy <= 0.01) return false;
   fire.aF = 1.57 - aim; fire.aB = 1.52 - aim;
-  return [me.x, clamp(me.x - f * 25 * BEAM_FIRE, p.x0, p.x1)].every(x => {
-    const O = hands(fire, x), cx = O.x + f * Math.cos(aim) * (p.y - O.y) / dy;
-    return cx >= p.x0 - 4 && cx <= p.x1 + 4;
+  const top = topY(p, me.z);
+  return [me.x, placeOn(p, me.x - f * 25 * BEAM_FIRE)].every(x => {
+    const O = hands(fire, x), cx = O.x + f * Math.cos(aim) * (top - O.y) / dy;
+    return fits(p, cx, -4);
   });
 }
 // Whether every shot me throws at t with a move of this type would come down on the ledge me
@@ -1010,24 +1088,24 @@ const SHOT_AIMS = {
 };
 function shotsOnOwnLedge(me, t, type) {
   const aims = SHOT_AIMS[type];
-  if (!aims || !platforms.length || !t.W || me.alt <= 0 || me.aloft()) return false;
-  const feet = groundY(me.z) - me.alt, p = platformAt(me.x, feet);
+  if (!aims || !t.W) return false;
+  const feet = groundY(me.z) - me.alt, p = ledgeOf(me);
   if (!p) return false;
   const f = sgn(t.x - me.x), c = mid(t.W.sh, t.W.hip), reach = type === 'boomerang' ? BOOMERANG.speed / 2 : Infinity;
   return aims.every(([pose, hand, off]) => {
     const J = fk(pose), h = hand ? J[hand] : mid(J.hF, J.hB), H = { x: me.x + f * h.x, y: feet + h.y };
-    const a = clamp(Math.atan2(c.y - H.y, Math.abs(c.x - H.x) + 1) + off, -1, 1.1), dy = Math.sin(a), k = (p.y - H.y) / dy;
+    const a = clamp(Math.atan2(c.y - H.y, Math.abs(c.x - H.x) + 1) + off, -1, 1.1), dy = Math.sin(a), k = (topY(p, me.z) - H.y) / dy;
     if (dy <= 0.01 || k > reach) return false;
     const cx = H.x + f * Math.cos(a) * k;
-    return cx >= p.x0 + 2 && cx <= p.x1 - 2;
+    return fits(p, cx, 2);
   });
 }
 // Whether a bolt called down at t would stop on a ledge above t's feet, where it cannot hit t:
 // it falls where t will be a moment later and stops at the first ledge top over it (see
 // u_lightning and boltEnd), so it is wasted on a target under a ledge (#421)
 function boltOverhead(t) {
-  const x = clamp(t.x + t.vx * 0.25, 14, worldW - 14), feet = groundY(t.z) - t.alt;
-  return platforms.some(p => x >= p.x0 && x <= p.x1 && p.y < feet - 0.5);
+  const x = placeOn(FLOOR, t.x + t.vx * 0.25), feet = groundY(t.z) - t.alt;
+  return ceilingOver(feet, x) > -Infinity;
 }
 // Whether t is out of reach of me's slam: its shockwave skips anyone more than 40 above the
 // surface (see u_slam), so a target that high now, or when the slam lands, is not slammed (#539).
@@ -1449,7 +1527,7 @@ class Fighter {
           quake(th.hx, groundY(this.z) - this.alt, 90, groundY(this.z));
           impact(th.hx, groundY(this.z) - this.alt - 6, true);
           this.rot = -Math.PI / 2; this.fallSign = -1;
-          this.x = clamp(th.hx1 + this.facing * th.lie, 14, worldW - 14);
+          this.x = placeOn(FLOOR, th.hx1 + this.facing * th.lie);
           this.th = null; this.setState('down'); this.downDur = rand(0.9, 1.5);
           if (this.hp <= 0) this.koPending = true;
         }
@@ -1480,9 +1558,9 @@ class Fighter {
       this.vz = approach(this.vz, 0, 300 * dt);
     }
     const feet = groundY(this.z) - this.alt;
-    this.x = clamp(this.x + this.vx * dt, 14, worldW - 14);
+    this.x = placeOn(FLOOR, this.x + this.vx * dt);
     this.z = clamp(this.z + this.vz * dt, 0, DEPTH);
-    const base = platforms.length ? this.platformBase(feet) : 0;
+    const base = this.platformBase(feet);
     if (this.hover) {
       this.alt = clamp(this.alt + this.va * dt, base, maxAlt(this.z));   // Stops on a platform top it comes down on
     } else if (this.alt > base || this.va > 0) {
@@ -1577,9 +1655,8 @@ class Fighter {
       // to back off into, and a target that keeps its distance is never caught.
       // While the target cannot be hit, footwork keeps clear of it whatever the move, so neither counts.
       // Standing on a ledge, its end is a wall too: backing off it would step off into a fall (#418)
-      const ledge = this.alt > 0 && !this.aloft() ? platformAt(this.x, groundY(this.z) - this.alt) : null;
-      const back0 = ledge ? Math.max(16, ledge.x0 + 16) : 16, back1 = ledge ? Math.min(worldW - 16, ledge.x1 - 16) : worldW - 16;
-      const pinned = t.hittable && dir < 0 && (this.facing > 0 ? this.x <= back0 : this.x >= back1);
+      const ledge = this.standingLedge(), [back0, back1] = span(ledge), bm = ledge ? 16 : 2;
+      const pinned = t.hittable && dir < 0 && (this.facing > 0 ? this.x <= back0 + bm : this.x >= back1 - bm);
       // A special that cannot reach the target from here, as a bolt at a target under a ledge
       // (#421), is waited out for as long, then replaced too (#459)
       const unfit = m.type && !specialFits(this, m, t);
@@ -1605,7 +1682,7 @@ class Fighter {
         seekItem(this, dt);
       }
       // Not while dodging or dashing either, which would turn the dodge into a walk back (#381)
-      if (platforms.length && this.evade <= 0 && this.dash <= 0 && this.chaseSurface(t, dt)) return;
+      if (this.evade <= 0 && this.dash <= 0 && this.chaseSurface(t, dt)) return;
       // Jump at random; jump more often when the opponent is airborne. Its height is seen from
       // this depth, so a target on the same ledge is level whatever its depth (#386)
       if (rand(0, 1) < dt * (altSeen(this, t) - this.alt > 60 ? 1.2 : 0.22)) {
@@ -1677,21 +1754,21 @@ class Fighter {
   // speed toward it; returns true when it starts a jump.
   chaseSurface(t, dt) {
     const feet = groundY(this.z) - this.alt;
-    const mine = platformAt(this.x, feet);
-    const theirs = t.alt > 0 ? platformAt(t.x, groundY(t.z) - t.alt) : null;
+    const mine = platformAt(this.x, feet), theirs = ledgeOf(t);
     if ((t.alt > 0 && !theirs) || mine === theirs) return false;
     let goal = t.x;
-    if (theirs && theirs.y < feet - 1) {
+    const [t0, t1] = span(theirs), [m0, m1] = span(mine);
+    if (theirs && topY(theirs) < feet - 1) {
       // The target is higher: get under its platform, then jump high enough to clear its top
-      if (this.x > theirs.x0 - 30 && this.x < theirs.x1 + 30 && rand(0, 1) < dt * 4) {
-        this.va = Math.sqrt(2 * G * (feet - theirs.y + 30)); this.alt += 1;
+      if (this.x > t0 - 30 && this.x < t1 + 30 && rand(0, 1) < dt * 4) {
+        this.va = Math.sqrt(2 * G * (feet - topY(theirs) + 30)); this.alt += 1;
         this.vx = sgn(t.x - this.x) * 120; this.setState('air');
         return true;
       }
-      goal = clamp(t.x, theirs.x0 + 10, theirs.x1 - 10);
-    } else if (mine && t.x > mine.x0 - 20 && t.x < mine.x1 + 20) {
+      goal = placeOn(theirs, t.x, 10);
+    } else if (mine && t.x > m0 - 20 && t.x < m1 + 20) {
       // The target is lower, right under this platform: walk off its nearer edge
-      goal = t.x - mine.x0 < mine.x1 - t.x ? mine.x0 - 25 : mine.x1 + 25;
+      goal = t.x - m0 < m1 - t.x ? m0 - 25 : m1 + 25;
     }
     // Faster than the footwork above slows it, so the footwork cannot hold it in place
     if (Math.abs(goal - this.x) > 2) this.vx = approach(this.vx, sgn(goal - this.x) * 130, 1200 * dt);
@@ -1699,11 +1776,11 @@ class Fighter {
   }
   // In the air: above the floor or, with platforms, above the top it would stand on
   aloft() {
-    return platforms.length ? this.alt > this.surfaceAlt() + 0.5 : this.alt > 0;
+    return inAir(this);
   }
   // The altitude of the surface it stands on or would land on: the floor or a platform top
   surfaceAlt() {
-    return platforms.length ? platformAlt(this.x, this.z, groundY(this.z) - this.alt) : 0;
+    return platformAlt(this.x, this.z, groundY(this.z) - this.alt);
   }
 
   // chained: the move runs on from a strike that landed, as the next strike of a combo
@@ -1896,7 +1973,7 @@ class Fighter {
     const md = this.md, m = this.move, t = this.target;
     // Standing on a platform it does not hover, and its recoil and leftover walking speed stop
     // at the platform's ends instead of carrying it past them into mid-air (issue #344)
-    const ledge = this.alt > 0 && !this.aloft() ? platformAt(this.x, groundY(this.z) - this.alt) : null;
+    const ledge = this.standingLedge();
     if (this.alt > 0 && !ledge) { this.hover = true; this.va = 0; }
     this.vx = approach(this.vx, 0, 800 * dt);
     if (md.ph === 'charge') {
@@ -1947,7 +2024,7 @@ class Fighter {
       lerpPose(this.pose, GUARD, Math.min(1, dt * 8), this.pose);
       if (this.st - md.t0 > 0.3) this.endMove();
     }
-    if (ledge) this.vx = clamp(this.vx, (ledge.x0 - this.x) / dt, (ledge.x1 - this.x) / dt);
+    this.keepOnLedge(ledge, dt);
   }
 
   // A caster in the air hovers through its cast. One standing on a platform does not, and the
@@ -1961,10 +2038,10 @@ class Fighter {
   // The platform this fighter stands on, or null. A move that does not hover its fighter in the
   // air uses it to stop at the platform's ends too: shield, lightning, boomerang, barrage (#505)
   standingLedge() {
-    return this.alt > 0 && !this.aloft() ? platformAt(this.x, groundY(this.z) - this.alt) : null;
+    return ledgeOf(this);
   }
   keepOnLedge(ledge, dt) {
-    if (ledge) this.vx = clamp(this.vx, (ledge.x0 - this.x) / dt, (ledge.x1 - this.x) / dt);
+    this.vx = stopAtEnds(ledge, this.x, this.vx, dt);
   }
 
   u_blast(dt) {
@@ -2141,18 +2218,18 @@ class Fighter {
         this.alt = this.surfaceAlt(); this.va = 0; this.hover = false; this.vx = 0; this.trailOn = false;
         const gx = this.x, gy = groundY(this.z) - this.alt;
         // Landed on a platform: the shockwave runs along its top, and the floor below is out of reach
-        const ledge = this.alt > 0 ? platformAt(gx, gy) : null;
+        const ledge = ledgeOf(this);
         quake(gx, gy, 160, groundY(this.z));
         shake = Math.max(shake, 13); hitStop(0.08);
         for (const e of fighters) {
-          const h = ledge ? ledge.y - (groundY(e.z) - e.alt) : e.alt;   // Height above the slammed surface
+          const h = ledge ? topY(ledge) - (groundY(e.z) - e.alt) : e.alt;   // Height above the slammed surface
           if (!isEnemy(this, e) || !e.hittable || h > 40 || h < -1 || Math.abs(e.z - this.z) > 50) continue;
           // Landed on the floor: one on or over a platform has the platform between it and the
           // shockwave, as the floor is out of reach from a ledge (issue #262)
           if (!ledge && e.surfaceAlt() > 0) continue;
           // Landed on a platform: only one over its span is on it, not one on another ledge at the
           // same height across a gap, or in the air past its end (issue #308)
-          if (ledge && (e.x < ledge.x0 || e.x > ledge.x1)) continue;
+          if (ledge && !fits(ledge, e.x)) continue;
           const d = Math.abs(e.x - gx);
           if (d > 150) continue;
           // The shockwave spreads both ways: each target is hit from the impact's side, not the slammer's front
@@ -2193,12 +2270,10 @@ class Fighter {
   // Moves right behind t, facing it; with its back to a wall there is no room behind, so in front.
   // On a ledge, with its back to the drop, behind is in mid-air, so in front too (#309).
   appearBehind(t) {
-    const ledge = t.alt > 0 ? platformAt(t.x, groundY(t.z) - t.alt) : null;
-    const off = x => x < 14 || x > worldW - 14 || (ledge && (x < ledge.x0 || x > ledge.x1));
+    const s = surfaceOf(t);
     let x = t.x - t.facing * 28;
-    if (off(x)) x = t.x + t.facing * 28;
-    if (ledge) x = clamp(x, ledge.x0, ledge.x1);
-    this.x = clamp(x, 14, worldW - 14);
+    if (!fits(s, x)) x = t.x + t.facing * 28;
+    this.x = placeOn(s, x);
     this.z = t.z; this.alt = t.alt; this.va = 0;
     this.facing = this.x !== t.x ? sgn(t.x - this.x) : -t.facing;
   }
@@ -2246,8 +2321,7 @@ class Fighter {
     // the clones still vanish in their smoke.
     if ((!t || !t.alive) && !md.hit) { this.endMove(); return; }
     // The clones stand at the caster's altitude, so on a ledge they keep within its ends (#345)
-    const ledge = this.alt > 0 ? platformAt(this.x, groundY(this.z) - this.alt) : null;
-    const place = x => clamp(ledge ? clamp(x, ledge.x0, ledge.x1) : x, 14, worldW - 14);
+    const s = surfaceOf(this), place = x => placeOn(s, x);
     if (md.ph === 'split') {
       if (!md.clones) {
         // Two faded copies step out to either side
@@ -2260,7 +2334,7 @@ class Fighter {
       this.vx = approach(this.vx, 0, 700 * dt);
       if (this.st >= 0.25) {
         md.ph = 'rush'; md.t0 = this.st;
-        for (const c of md.clones) c.x0 = c.x;
+        for (const c of md.clones) c.from = c.x;
         this.warn(Math.abs(t.x - this.x) + 30, false, true);
       }
     } else if (md.ph === 'rush') {
@@ -2277,7 +2351,7 @@ class Fighter {
       const goals = [[t.x + this.facing * 26, 0, -1], [t.x - this.facing * 6, 34, 1]];
       md.clones.forEach((c, i) => {
         const [gx, ga, gf] = goals[i];
-        c.x = c.x0 + (place(gx) - c.x0) * u; c.alt = ga * Math.sin(Math.PI / 2 * u);
+        c.x = c.from + (place(gx) - c.from) * u; c.alt = ga * Math.sin(Math.PI / 2 * u);
         c.fac = u > 0.5 ? gf : 1;
       });
       if (this.st - md.t0 >= CLONES_RUSH) { md.ph = 'strike'; md.t0 = this.st; this.vx = 0; }
@@ -2322,13 +2396,11 @@ class Fighter {
       if (this.st >= (md.hold || SMOKE_OUT)) {
         // Reappear a short way off, away from the attacker; at a wall, the other way. On a ledge,
         // past its end is in mid-air, so the other way too, and never past its ends (#345).
-        const ledge = this.alt > 0 ? platformAt(this.x, groundY(this.z) - this.alt) : null;
-        const off = x => x < 14 || x > worldW - 14 || (ledge && (x < ledge.x0 || x > ledge.x1));
+        const s = surfaceOf(this);
         const away = md.from === undefined ? -this.facing : sgn(this.x - md.from);
         let x = this.x + away * rand(70, 110);
-        if (off(x)) x = this.x - away * rand(70, 110);
-        if (ledge) x = clamp(x, ledge.x0, ledge.x1);
-        this.x = clamp(x, 14, worldW - 14);
+        if (!fits(s, x)) x = this.x - away * rand(70, 110);
+        this.x = placeOn(s, x);
         this.invis = false;
         if (md.from !== undefined && Math.abs(md.from - this.x) > 1) this.facing = sgn(md.from - this.x);
         puff(this.x, groundY(this.z) - this.alt - 40, 0.7);
@@ -2380,9 +2452,7 @@ class Fighter {
         md.under = -Infinity;
         if (t && t.alive) {
           const tFeet = groundY(t.z) - t.alt;
-          for (const p of platforms) {
-            if (p.y < tFeet - 0.5 && p.x1 > Math.min(this.x, t.x) && p.x0 < Math.max(this.x, t.x)) md.under = Math.max(md.under, p.y + 10);
-          }
+          md.under = ceilingOver(tFeet, this.x, t.x) + 10;
         }
         this.vx = 0; this.hover = true; this.va = 440; this.alt = Math.max(this.alt, 1);
         this.rot = -Math.PI / 2;                       // Body turns sideways, feet on the wall, running upward
@@ -2428,7 +2498,7 @@ class Fighter {
       if (Math.abs(this.vx) > 1) this.facing = sgn(this.vx);
       // End on landing, hitting the other wall, or flying too long
       if (!this.aloft() || this.st - md.t0 > 1.6 ||
-          (this.st - md.t0 > 0.2 && (this.x <= 14 || this.x >= worldW - 14))) {
+          (this.st - md.t0 > 0.2 && atWall(this.x))) {
         this.hover = false; this.vz = 0;
         this.endMove();
         return;
@@ -2506,9 +2576,9 @@ class Fighter {
   // The bolt ends at the floor or at the first platform top over it, which stops it (issue #174)
   boltEnd() {
     const md = this.md;
-    md.ledge = null;
-    for (const p of platforms) if (md.x >= p.x0 && md.x <= p.x1 && (!md.ledge || p.y < md.ledge.y)) md.ledge = p;
-    md.gy = md.ledge ? md.ledge.y : groundY(md.z);
+    // The highest top over it: the surface under a point above the top of the screen
+    const s = surfaceUnder(md.x, md.z, -Infinity);
+    md.ledge = isFloor(s) ? null : s; md.gy = topY(s, md.z);
   }
   u_lightning(dt) {
     const md = this.md, m = this.move, t = this.target, ledge = this.standingLedge();
@@ -2520,7 +2590,7 @@ class Fighter {
       if (this.st >= 0.15) {
         if (!t || !t.alive) { this.endMove(); return; }
         // Mark where the target stands; the bolt falls there a moment later
-        md.ph = 'mark'; md.x = clamp(t.x + t.vx * 0.25, 14, worldW - 14); md.z = t.z;
+        md.ph = 'mark'; md.x = placeOn(FLOOR, t.x + t.vx * 0.25); md.z = t.z;
         this.boltEnd();
         addFx({ type: 'mark', x: md.x, y: md.gy, dur: 0.6, col: ELEMENT.bolt });
       }
@@ -2697,11 +2767,9 @@ class Fighter {
       const lie = -fk(DOWN).hip.y;
       let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc;
       for (let n = 0; n < 80; n++) {
-        let q = null; land = 0;
-        for (const p of platforms) {
-          if (hx1 >= p.x0 && hx1 <= p.x1 && p.y >= feet - 0.5 && groundY(e.z) - p.y > land) { land = groundY(e.z) - p.y; q = p; }
-        }
-        if (q) hx1 = clamp(clamp(hx1 - af * lie, 14, worldW - 14), q.x0, q.x1) + af * lie;
+        const q = surfaceUnder(hx1, e.z, feet);
+        land = groundY(e.z) - topY(q, e.z);
+        if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie) + af * lie;
         hy1 = groundY(e.z) - land - 5;
         // The arc over the thrower's head, lower on a short screen: the health bar can be
         // about 70 above the spinning hip, and stays on screen
@@ -2711,12 +2779,13 @@ class Fighter {
         // through it from above (issue #528)
         for (let k = 1; k < 40; k++) {
           const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u);
-          for (const p of platforms) if (p.y < feet - 0.5 && x >= p.x0 && x <= p.x1) arc = Math.min(arc, Math.max(0, (y - p.y - 10) / Math.sin(Math.PI * u)));
+          const c = ceilingOver(feet, x);
+          if (c > -Infinity) arc = Math.min(arc, Math.max(0, (y - c - 10) / Math.sin(Math.PI * u)));
         }
         let hits = false;
         for (let k = 1; k <= 40 && !hits; k++) {
           const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u) - Math.sin(Math.PI * u) * arc;
-          for (const p of platforms) if (p.y >= feet - 0.5 && x >= p.x0 && x <= p.x1 && y > p.y && y < p.y + 40) hits = true;
+          if (inLedge(x, y, feet)) hits = true;
         }
         const nx = clamp(hx1 - af * 2, 40, worldW - 40);
         if (!hits || nx === hx1) break;
@@ -2877,8 +2946,8 @@ class Fighter {
       return lo - hi;
     };
     let d = shift();
-    const ledge = d && this.alt > 0 ? platformAt(this.x, groundY(this.z) - this.alt) : null;
-    const off = d => this.x + d < ledge.x0 || this.x + d > ledge.x1;
+    const ledge = d ? ledgeOf(this) : null;
+    const off = d => !fits(ledge, this.x + d);
     if (ledge && off(d)) {
       this.facing = -this.facing;
       const d2 = shift();
@@ -2893,9 +2962,9 @@ class Fighter {
   // falls the other way round when that keeps the hip and head over the ledge, or else lies the
   // way that needs the shorter slide along the ledge and slides that far
   alongLedge() {
-    const ledge = this.alt > 0 ? platformAt(this.x, groundY(this.z) - this.alt) : null;
+    const ledge = ledgeOf(this);
     if (!ledge) return;
-    const rot = this.rot, fs = this.fallSign;
+    const [x0, x1] = span(ledge), rot = this.rot, fs = this.fallSign;
     // The joints lying the way s says, in the lying pose and in the pose now (getting up, the
     // head leans past x as it stands)
     const poses = s => {
@@ -2910,17 +2979,17 @@ class Fighter {
     // the ledge is too short for that or x would leave it
     const need = s => {
       let lo = 0, hi = 0;
-      for (const J of poses(s)) for (const j of [J.hip, J.head]) { lo = Math.max(lo, ledge.x0 - j.x); hi = Math.max(hi, j.x - ledge.x1); }
+      for (const J of poses(s)) for (const j of [J.hip, J.head]) { lo = Math.max(lo, x0 - j.x); hi = Math.max(hi, j.x - x1); }
       const d = lo - hi, x = this.x + d;
-      return lo > 0 && hi > 0 || x < ledge.x0 || x > ledge.x1 ? null : d;
+      return lo > 0 && hi > 0 || x < x0 || x > x1 ? null : d;
     };
     // On a portrait screen a side ledge is shorter than a lying body: it lies from the ledge's
     // end along the whole ledge, with the hip over it and the head past the other end as
     // little as can be, or null when that end would put the body in a side wall
     const fromEnd = s => {
-      const [J] = poses(s), d = (J.head.x > this.x ? ledge.x0 : ledge.x1) - this.x;
+      const [J] = poses(s), d = (J.head.x > this.x ? x0 : x1) - this.x;
       for (const P of poses(s)) {
-        if (P.hip.x + d < ledge.x0 || P.hip.x + d > ledge.x1) return null;
+        if (P.hip.x + d < x0 || P.hip.x + d > x1) return null;
         for (const k in P) {
           const m = k === 'head' ? L.head : 4;
           if (P[k].x + d < m || P[k].x + d > worldW - m) return null;
@@ -2952,9 +3021,9 @@ class Fighter {
     this.z = clamp(this.z + this.vz * dt, 0, DEPTH);
     lerpPose(this.pose, TUMBLE, Math.min(1, dt * 8), this.pose);
     const top = maxAlt(this.z);
-    if (this.x < 14 || this.x > worldW - 14) {
-      const side = this.x < 14 ? -1 : 1;
-      this.x = clamp(this.x, 14, worldW - 14);
+    if (!fits(FLOOR, this.x)) {
+      const side = this.x < worldW / 2 ? -1 : 1;
+      this.x = placeOn(FLOOR, this.x);
       if (Math.abs(this.vx) > 380) {
         // Wall hit: the wall cracks and the fighter sticks to it briefly.
         // This step may also have crossed the floor, and the ground check below is skipped.
@@ -2978,7 +3047,7 @@ class Fighter {
       this.alt = top;
       if (this.va > 0) { this.va = -this.va * 0.4; shake = Math.max(shake, 5); }
     }
-    const base = platforms.length ? platformAlt(this.x, this.z, feet) : 0;
+    const base = platformAlt(this.x, this.z, feet);
     if (this.alt <= base && this.va < 0) {
       this.alt = base;
       const gy = groundY(this.z) - base;
@@ -2991,8 +3060,7 @@ class Fighter {
         const fs = r < Math.PI ? 1 : -1;
         this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
         // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
-        const ledge = base > 0 ? platformAt(this.x, gy) : null;
-        this.x = clamp(this.x - fs * this.facing * 44, Math.max(14, ledge ? ledge.x0 : 0), Math.min(worldW - 14, ledge ? ledge.x1 : worldW));
+        this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);
         this.vx = 0; this.va = 0; this.setState('down'); this.downDur = rand(0.6, 1.2);
         spawnSparks(this.x, gy, 'rgba(200,200,200,0.6)', 8, true);
         if (this.hp <= 0) this.koPending = true;
@@ -3121,8 +3189,8 @@ function applyRoundRules(prev, decided) {
 // A side's row runs from the edge to 30 short of the bout, packed tighter when it would not fit
 // (issue #171).
 function layoutWaiting(left, right) {
-  const per = Math.max(left.length, right.length), near = Math.max(14, worldW * 0.4 - 30);
-  const from = clamp(near - 24 * (per - 1), 14, 30), step = per > 1 ? Math.min(24, (near - from) / (per - 1)) : 0;
+  const per = Math.max(left.length, right.length), near = Math.max(WALL, worldW * 0.4 - 30);
+  const from = clamp(near - 24 * (per - 1), WALL, 30), step = per > 1 ? Math.min(24, (near - from) / (per - 1)) : 0;
   left.forEach((f, k) => { f.x = from + (left.length - 1 - k) * step; f.facing = 1; });
   right.forEach((f, k) => { f.x = worldW - from - (right.length - 1 - k) * step; f.facing = -1; });
 }
@@ -3184,7 +3252,7 @@ function updateShots(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     let boom = s.life <= 0 || s.x < -20 || s.x > worldW + 20 || s.y < -20;
     // A shot coming down onto a platform top bursts there, as on the floor (issue #217)
-    const lh = boom ? null : ledgeHit(P0, s);
+    const lh = boom ? null : firstHitDown(P0, s);
     if (lh) { s.x = lh.x; s.y = lh.y; }
     if (!boom && (lh || s.y >= groundY(s.z))) {
       const gy = lh ? lh.y : groundY(s.z);
@@ -3310,14 +3378,14 @@ function withStaff(f, m, dist) {
 // With no enemy close, an idle fighter walks to the nearest item it can use
 function seekItem(f, dt) {
   if (!cfg.items || !items.length || f.aloft()) return;
-  const mine = platformAt(f.x, groundY(f.z) - f.alt);
+  const mine = ledgeOf(f);
   // A fighter waiting at the side under Ladder rules cannot fight, so it is no near enemy (issue #221)
   for (const e of fighters) if (e.alive && e.state !== 'wait' && isEnemy(f, e) && Math.abs(e.x - f.x) < 130 && Math.abs(e.z - f.z) < 30) return;
   let best = null, bd = 320;
   for (const it of items) {
     if (it.kind === 'heart' ? f.hp >= f.maxHp : f.held || (it.kind === 'staff' && !staffUsable())) continue;
     // One resting on another surface (a platform, or the floor below one) is out of reach
-    if (it.rest && platformAt(it.x, groundY(it.z) - it.alt) !== mine) continue;
+    if (it.rest && ledgeOf(it) !== mine) continue;
     const d = Math.abs(it.x - f.x) + Math.abs(it.z - f.z);
     if (d < bd) { bd = d; best = it; }
   }
@@ -3399,7 +3467,7 @@ function updateItems(dt) {
     it.t += dt;
     if (!it.rest) {
       // Falls to the floor, or onto a platform top it comes down on
-      const base = platforms.length ? platformAlt(it.x, it.z, groundY(it.z) - it.alt) : 0;
+      const base = platformAlt(it.x, it.z, groundY(it.z) - it.alt);
       it.va -= 700 * dt; it.alt += it.va * dt;
       if (it.alt <= base) {
         it.alt = base; it.va = 0; it.rest = true;
@@ -3444,7 +3512,7 @@ function drawItems() {
     const x = it.x, y = groundY(it.z) - it.alt - 6 - (it.rest ? Math.abs(Math.sin(it.t * 3)) * 3 : 0);
     ctx.globalAlpha = 0.12; ctx.fillStyle = cfg.line;
     // On the surface under it the whole fall, a platform top or the floor (issue #218)
-    const s = it.rest ? it.alt : platforms.length ? platformAlt(x, it.z, groundY(it.z) - it.alt) : 0;
+    const s = it.rest ? it.alt : platformAlt(x, it.z, groundY(it.z) - it.alt);
     ctx.beginPath(); ctx.ellipse(x, groundY(it.z) - s, 8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
     if (it.kind === 'heart') {
@@ -3481,7 +3549,7 @@ function drawHeld(f) {
 }
 Object.assign(window.__stickmanBrawl, { items, spawnItem, withStaff, newRound });
 // For the tests that pin the rules inside these (issue #355)
-Object.assign(window.__stickmanBrawl, { L, fk, MOVE_BY, STAFF_MOVE, STAFF_STRIKES, staffTip, hitTest, ledgeHit, ragPlatform,
+Object.assign(window.__stickmanBrawl, { L, fk, MOVE_BY, STAFF_MOVE, STAFF_STRIKES, staffTip, hitTest, ledgeHit: firstHitDown, ragPlatform,
   ragCorners, updateShots, updateItems, steerBoomerang, LOOK, GUARD, WALK, walkPose, FOLLOW, LAG, VICTORIES, victoryOf, TAUNTS });
 Object.defineProperty(window.__stickmanBrawl, 'worldW', { get: () => worldW });
 
@@ -3506,10 +3574,6 @@ function update(dt, real = dt) {
   // Avoid overlap. A fighter standing on a ledge is pushed no further than its end: 1-2 px past
   // it, each step it turned to air, its walk brought it back to land and the push moved it off
   // again (#503)
-  const span = f => {
-    const p = f.alt > 0 && !f.aloft() ? platformAt(f.x, groundY(f.z) - f.alt) : null;
-    return p ? [Math.max(14, p.x0), Math.min(worldW - 14, p.x1)] : [14, worldW - 14];
-  };
   // A wall runner on its way to the wall runs past whoever stands in the way: pushed back by a
   // target between it and the wall, it ran in place until the move timed out (#530)
   const passing = f => f.state === 'attack' && f.move && f.move.type === 'wallrun' && f.md.ph === 'run';
@@ -3524,7 +3588,7 @@ function update(dt, real = dt) {
       const dx = b.x - a.x, ad = Math.abs(dx);
       if (ad < 16) {
         const s = dx !== 0 ? sgn(dx) : (a.id < b.id ? 1 : -1), push = (16 - ad) * 0.5;
-        const ka = span(a), kb = span(b);
+        const ka = span(ledgeOf(a)), kb = span(ledgeOf(b));
         a.x = clamp(a.x - s * push, ka[0], ka[1]); b.x = clamp(b.x + s * push, kb[0], kb[1]);
         // Teammates bunched together also spread front to back
         if (!isEnemy(a, b)) {
@@ -4132,7 +4196,7 @@ function render() {
     if (f.invis) continue;
     const x = f.rag ? f.rag.pts.hip.x : f.state === 'thrown' ? f.th.hx : f.x;
     // On the surface under it, the floor or a platform top, as an item's shadow is (issue #173)
-    const s = platforms.length ? platformAlt(x, f.z, f.rag ? f.rag.pts.hip.y : groundY(f.z) - f.alt) : 0;
+    const s = platformAlt(x, f.z, f.rag ? f.rag.pts.hip.y : groundY(f.z) - f.alt);
     // A ragdoll's height is that of its lowest point now, since ko() leaves f.alt as it was (issue #218)
     // A thrown body's is that of its flying hip, less the 14 a launched hip is drawn above f.alt,
     // since f.alt is already its landing altitude (issue #353)
