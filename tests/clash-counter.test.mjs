@@ -117,14 +117,20 @@ test('a warned enemy does not meet a throw', () => {
 // and 1.6 counters (sd 1.3), and one in six had no counter, so any change that shifts the random
 // sequence moves these totals a lot (#536, #538): eight fights asking one counter each failed on
 // about one shift in twenty. Twelve fights asking one clash each and half a counter each fail on
-// about one shift in three thousand, and still fail when clashes or counters stop happening
+// about one shift in three thousand, and still fail when clashes or counters stop happening.
+// The totals only grow, so the fights stop once both are reached: the verdict is the one all
+// twelve whole fights give (#637)
 const FIGHTS = 12;
 test('clashes and counters happen in a fight', () => {
   let clashes = 0, counters = 0;
-  for (let seed = 1; seed <= FIGHTS; seed++) {
-    const { game } = loadMain({ search: '?count=6&mode=ffa', ctx: stubContext(), random: lcg(seed) });
-    step(game, 60 * 120, 1 / 60);
-    clashes += game.stats.clashes; counters += game.stats.counters;
+  const enough = () => clashes >= FIGHTS && counters >= FIGHTS / 2;
+  for (let seed = 1; seed <= FIGHTS && !enough(); seed++) {
+    const { game } = loadMain({ search: '?count=6&mode=ffa', ctx: stubContext(), random: lcg(seed), look: false });
+    const c0 = clashes, k0 = counters;
+    for (let i = 0; i < 60 * 120 && !enough(); i++) {
+      game.update(1 / 60);
+      clashes = c0 + game.stats.clashes; counters = k0 + game.stats.counters;
+    }
   }
   assert.ok(clashes >= FIGHTS, clashes + ' clashes in ' + FIGHTS + ' fights');
   assert.ok(counters >= FIGHTS / 2, counters + ' counters in ' + FIGHTS + ' fights');

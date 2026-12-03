@@ -7,7 +7,7 @@ import { loadMain } from './load-main.mjs';
 
 function load() {
   // A seeded generator (an LCG), set before main.js runs, so every run is the same
-  const { game } = loadMain({ search: '?count=4&mode=ffa', properties: { platforms: { value: true } } });
+  const { game } = loadMain({ search: '?count=4&mode=ffa', look: false, properties: { platforms: { value: true } } });
   // Everyone but the fighter under test stays out of the way, flinching on the floor at the far right
   for (const [i, f] of game.fighters.entries()) {
     Object.assign(f, { x: 1200 - i * 5, z: 60, alt: 0, va: 0, vx: 0, vz: 0, state: 'hit', st: 0, dur: 999, hp: 1000, cool: 999 });

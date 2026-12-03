@@ -108,7 +108,9 @@ same order. The tests check that the list, `docs/images/` and the READMEs agree.
 
 ## Merging, releases and dependency updates
 
-- `main` is protected and needs the `check` job of `.github/workflows/ci.yml`,
+- `main` is protected and needs the `check` job of `.github/workflows/ci.yml`
+  (a gate that passes only when both shards of the `test` job, each running
+  `npm run check` on half the test files, passed; #637),
   run on a branch that is up to date with `main` (`strict`, #553): a pull
   request behind `main` is rebased and checked again before it merges, so two
   pull requests that pass alone cannot break `main` together. Merge by squash

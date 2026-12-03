@@ -14,7 +14,7 @@ const counted = source.replace(SIM_ANCHOR, SIM_ANCHOR + ' window.__sim += dt;');
 // Loads the wallpaper and returns its debug hook, its settings listener, a
 // function that runs one animation frame at the given time in ms, and a count
 // of frames drawn (each draw clears the whole 1280 x 720 screen once).
-function load({ search = '?count=2', code = source } = {}) {
+function load({ search = '?count=2', code = source, look = true } = {}) {
   let draws = 0;
   const stub = new Proxy(function () {}, { get: () => stub, set: () => true, apply: () => stub });
   const ctx = new Proxy({}, {
@@ -25,7 +25,7 @@ function load({ search = '?count=2', code = source } = {}) {
   });
   let next = null;
   const { window } = loadMain({
-    search, ctx, patch: () => code,
+    search, ctx, patch: () => code, look,
     window: { __sim: 0 },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Math, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
     random: null,
@@ -107,7 +107,7 @@ test('a long stall still does not jump the fight ahead', () => {
 test('16 fighters at 300% speed simulate about three times real time despite hit stops (issue #61)', () => {
   assert.ok(source.includes(SIM_ANCHOR), 'the game time counter has nothing to hook onto');
   // ?seed= fixes the fight's own generator, so the fight plays out the same on every run
-  const { frame, sim } = load({ search: '?count=16&speed=3&seed=1', code: counted });
+  const { frame, sim } = load({ search: '?count=16&speed=3&seed=1', code: counted, look: false });
   for (let i = 1; i <= 60 * 120; i++) frame(i * 1000 / 60);
   const ran = sim();
   assert.ok(ran >= 360 * 0.9 && ran <= 360 * 1.1, `120 s at 300% simulated ${ran.toFixed(1)} s, expected about 360`);

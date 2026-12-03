@@ -11,7 +11,7 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 
 function load(seed) {
-  const { game } = loadMain({ seed, properties: { platforms: { value: true } } });
+  const { game } = loadMain({ seed, look: false, properties: { platforms: { value: true } } });
   game.cfg.items = true;
   return game;
 }
@@ -63,14 +63,21 @@ function shot(id, x, tx, side) {
   const own = ends.length > 0 && ends.every(E => Math.abs(E.y - p.y) < 0.5 && E.x >= p.x0 + 4 && E.x <= p.x1 - 4);
   return { picks, own, hit: e.hp < 1000 };
 }
+// Each move's cases are run once and kept: both tests of a move read the same ones, and every
+// case loads a fight of its own, so the order they run in changes nothing (#637)
+const kept = new Map();
 function cases(id, each) {
-  const p = middle(load(1));
-  for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
-    for (let tx = 40; tx <= 280; tx += 40) {
-      const r = shot(id, x, tx, side);
-      if (r) each(r, `side ${side} x ${x.toFixed(0)} target ${tx} out`);
+  if (!kept.has(id)) {
+    const p = middle(load(1)), list = [];
+    for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
+      for (let tx = 40; tx <= 280; tx += 40) {
+        const r = shot(id, x, tx, side);
+        if (r) list.push([r, `side ${side} x ${x.toFixed(0)} target ${tx} out`]);
+      }
     }
+    kept.set(id, list);
   }
+  for (const [r, at] of kept.get(id)) each(r, at);
 }
 
 for (const id of [...SHOTS, 'boomerang']) {

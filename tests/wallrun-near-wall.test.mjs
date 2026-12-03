@@ -12,7 +12,7 @@ import { loadMain, mulberry32 } from './load-main.mjs';
 // One wall run from 150 px off the right wall at a target held g px from that wall.
 // Returns whether the target's hp dropped.
 function hits(seed, g) {
-  const { game } = loadMain({ random: mulberry32(seed) });
+  const { game } = loadMain({ random: mulberry32(seed), look: false });
   const [a, e] = game.fighters;
   const W = game.worldW;
   const ex = W - 16 - g;

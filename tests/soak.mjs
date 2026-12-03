@@ -125,6 +125,7 @@ function load(c, seed, patch) {
   for (const s of STYLES) properties['style' + s] = { value: c.styles === 'all' || c.styles.includes(s) };
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode, width, height, seed, expose: EXPOSE, properties, patch,
+    look: false,   // The rules read the game joints, not the drawn pose (#637)
     window: { addEventListener: (t, f) => (listeners[t] ||= []).push(f) },
   });
   const resize = (w, h) => { window.innerWidth = w; window.innerHeight = h; for (const f of listeners.resize || []) f(); };
