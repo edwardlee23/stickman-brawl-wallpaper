@@ -11,7 +11,7 @@ function load(seed, search = '?count=4&mode=ffa') {
     get: (_, k) => () => (k === 'measureText' ? { width: 8 } : { addColorStop() {} }),
     set: () => true,
   });
-  return loadMain({ search, ctx, seed, properties: {} }).game;
+  return loadMain({ search, ctx, seed, look: false, properties: {} }).game;
 }
 
 test('with every striking style off, no staff drops, and the other items keep dropping (#340)', () => {
@@ -35,8 +35,9 @@ test('with every striking style off, no staff drops, and the other items keep dr
 test('with a striking style on, staffs still drop (#340)', () => {
   const game = load(1);
   game.cfg.items = true;
+  // Until the first staff: the test asks only that one drops
   const drops = [];
-  for (let t = 0; t < 300; t += 1 / 60) {
+  for (let t = 0; t < 300 && !drops.includes('staff'); t += 1 / 60) {
     game.update(1 / 60);
     for (const it of game.items) drops.push(it.kind);
     game.items.length = 0;

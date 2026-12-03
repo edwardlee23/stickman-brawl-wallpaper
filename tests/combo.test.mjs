@@ -11,7 +11,7 @@ const DT = 1 / 60;
 // a strikes first, unwarned, from the middle of the jab's reach; e stands reeling, so it
 // neither moves nor reacts
 function load(seed, eState = 'hit') {
-  const { game } = loadMain({ seed });
+  const { game } = loadMain({ seed, look: false });
   const [a, e] = game.fighters;
   const r = jab(game).range;
   Object.assign(a, { x: 300, z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: 1, state: 'idle', hp: 1000, cool: 99, retarget: 99, target: e });

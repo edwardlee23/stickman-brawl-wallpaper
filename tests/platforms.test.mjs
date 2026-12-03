@@ -6,13 +6,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { loadMain } from './load-main.mjs';
 
-function load(on = true, scale, [w, h] = [1280, 720]) {
+// look false leaves out the drawn pose, for a test of the fight alone (#637)
+function load(on = true, scale, [w, h] = [1280, 720], look = true) {
   const listeners = {};
   const props = {};
   if (scale) props.figurescale = { value: scale };
   if (on) props.platforms = { value: true };
   const { game, window, context } = loadMain({
-    search: '?count=4&mode=ffa', width: w, height: h,
+    search: '?count=4&mode=ffa', width: w, height: h, look,
     window: { addEventListener: (t, f) => (listeners[t] ||= []).push(f) },
     properties: props,
   });
@@ -345,7 +346,7 @@ const hanging = (game, pts, p) => pts.filter(([, o]) => o.x >= p.x0 && o.x <= p.
 test('a knocked-out body dropped near a platform end never rests hanging through it', () => {
   const bad = [], jumps = [];
   for (const end of ['x0', 'x1']) for (let dx = -10; dx <= 230; dx += 10) for (const vx of [-200, 0, 200]) {
-    const { game, a } = load();
+    const { game, a } = load(true, undefined, undefined, false);
     const p = game.platforms[0];
     const x = end === 'x0' ? p.x0 + dx : p.x1 - dx;
     dropAbove(game, a, x, p, 80);

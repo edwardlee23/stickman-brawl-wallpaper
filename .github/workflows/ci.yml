@@ -19,6 +19,26 @@ permissions:
 jobs:
   check:                 # = the required check on main
     name: check
+    # Passes only when every shard of the tests passed. It runs whatever they did (always()): a
+    # required check that is skipped counts as passed, so one skipped after a failed shard would
+    # let the pull request merge (#637)
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test.result }}
+
+  test:
+    # The tests in two shards side by side, each running half the test files, so a run waits
+    # about half as long (#637)
+    name: test (${{ matrix.shard }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     # A hung job otherwise runs to GitHub's default of 360 minutes.
     timeout-minutes: 15
@@ -30,4 +50,4 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run check
+      - run: npm run check -- --test-shard=${{ matrix.shard }}/2

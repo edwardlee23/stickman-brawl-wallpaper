@@ -10,7 +10,7 @@ for (const seed of [1, 2, 3]) {
   test('Ladder with 8 fighters, seed ' + seed + ': each fighter that steps in is the waiting fighter nearest the bout on its side', () => {
     let next = null;
     const { game, window } = loadMain({
-      search: '?count=8&mode=ffa', seed,
+      search: '?count=8&mode=ffa', seed, look: false,
       globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; } },
     });
     window.wallpaperPropertyListener.applyUserProperties({ roundrules: { value: 'ladder' } });

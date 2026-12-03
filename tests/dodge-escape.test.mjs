@@ -8,7 +8,7 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 
 function load() {
-  const { game, context } = loadMain({ seed: 416, properties: { platforms: { value: false }, items: { value: false } } });
+  const { game, context } = loadMain({ seed: 416, look: false, properties: { platforms: { value: false }, items: { value: false } } });
   for (const s of Object.keys(game.cfg.styles)) game.cfg.styles[s] = true;
   return { game, context };
 }

@@ -10,7 +10,7 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 
 function load(seed) {
-  return loadMain({ seed, properties: { platforms: { value: true } } }).game;
+  return loadMain({ seed, look: false, properties: { platforms: { value: true } } }).game;
 }
 const byId = (game, id) => [...game.MOVES, ...game.SUPER, ...game.MAGIC, ...game.NINJA].find(m => m.id === id);
 const middle = game => game.platforms.reduce((q, r) => (r.y < q.y ? r : q));   // The middle ledge is the highest
@@ -41,33 +41,39 @@ function shot(x, tx, side) {
   return { picks, own, hit: e.hp < 1000 };
 }
 
-test('the beam is not picked from a ledge when its line would end on that ledge (#387)', () => {
-  const p = middle(load(1));
-  const bad = [];
-  let ownCases = 0;
-  for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
-    for (let tx = 40; tx <= 684; tx += 40) {
-      const r = shot(x, tx, side);
-      if (r.own) ownCases++;
-      if (r.own && r.picks) bad.push(`side ${side} x ${x.toFixed(0)} target ${tx} out: ${r.picks} beam picks`);
+// Every case, run once and kept: both tests read the same ones, and every case loads a fight of
+// its own, so the order they run in changes nothing (#637)
+let kept = null;
+function cases(each) {
+  if (!kept) {
+    const p = middle(load(1));
+    kept = [];
+    for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
+      for (let tx = 40; tx <= 684; tx += 40) kept.push([shot(x, tx, side), `side ${side} x ${x.toFixed(0)} target ${tx} out`]);
     }
   }
+  for (const [r, at] of kept) each(r, at);
+}
+
+test('the beam is not picked from a ledge when its line would end on that ledge (#387)', () => {
+  const bad = [];
+  let ownCases = 0;
+  cases((r, at) => {
+    if (r.own) ownCases++;
+    if (r.own && r.picks) bad.push(`${at}: ${r.picks} beam picks`);
+  });
   assert.ok(ownCases > 0, 'no beam ended on its own ledge');
   assert.deepEqual(bad, []);
 });
 
 test('from the ledge the beam is still picked at every floor target it hits (#387)', () => {
-  const p = middle(load(1));
   const dropped = [];
   let hits = 0;
-  for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
-    for (let tx = 40; tx <= 684; tx += 40) {
-      const r = shot(x, tx, side);
-      if (!r.hit) continue;
-      hits++;
-      if (!r.picks) dropped.push(`side ${side} x ${x.toFixed(0)} target ${tx} out`);
-    }
-  }
+  cases((r, at) => {
+    if (!r.hit) return;
+    hits++;
+    if (!r.picks) dropped.push(at);
+  });
   assert.ok(hits >= 10, `only ${hits} beams hit`);
   assert.deepEqual(dropped, [], 'beams that hit but are no longer picked');
 });

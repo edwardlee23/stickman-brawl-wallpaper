@@ -71,14 +71,16 @@ test('on a ledge a standoff does not circle in depth', () => {
 // Over eight one-minute fights of six. Over 480 such fights a fight averaged 3.0 standoffs (sd 1.8),
 // and one in sixteen had none, so any change that shifts the random sequence moves the total a lot
 // (#539): three fights asking two each failed on about one shift in eight. Eight fights asking one
-// each fail on about one shift in ten thousand, and still fail when standoffs stop happening
+// each fail on about one shift in ten thousand, and still fail when standoffs stop happening.
+// The total only grows, so the fights stop once it is reached: the verdict is the one all eight
+// whole fights give (#637)
 const FIGHTS = 8;
 test('standoffs happen in a fight', () => {
   let n = 0;
-  for (let seed = 1; seed <= FIGHTS; seed++) {
-    const { game } = loadMain({ search: '?count=6&mode=ffa', ctx: stubContext(), random: lcg(seed) });
-    for (let i = 0; i < 60 * 60; i++) game.update(DT);
-    n += game.stats.standoffs;
+  for (let seed = 1; seed <= FIGHTS && n < FIGHTS; seed++) {
+    const { game } = loadMain({ search: '?count=6&mode=ffa', ctx: stubContext(), random: lcg(seed), look: false });
+    const n0 = n;
+    for (let i = 0; i < 60 * 60 && n < FIGHTS; i++) { game.update(DT); n = n0 + game.stats.standoffs; }
   }
   assert.ok(n >= FIGHTS, n + ' standoffs in ' + FIGHTS + ' fights');
 });

@@ -39,7 +39,7 @@ class FakeAudioContext {
 }
 function load(search, seed = 1) {
   FakeAudioContext.instances = [];
-  const { game } = loadMain({ search, seed, window: { AudioContext: FakeAudioContext } });
+  const { game } = loadMain({ search, seed, look: false, window: { AudioContext: FakeAudioContext } });
   game.cfg.sound = true;
   return { game, ac: () => FakeAudioContext.instances[0] };
 }

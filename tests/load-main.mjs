@@ -20,6 +20,10 @@
 //   properties  settings passed to applyUserProperties after main.js has loaded
 //   stiff       draw the game joints f.W as they are, without the spring offset of f.V, for
 //               tests that pin drawing against f.W (livelier motion)
+//   look        false skips the drawn pose (the spring offset and lag of livelier motion, f.V),
+//               which only drawing reads: f.V stays null, so drawing uses f.W, except for a
+//               knocked-out body, whose f.V is still its ragdoll's. The fight runs the same, about a
+//               third faster; for tests that check the fight, not the picture (#637)
 // Returns the debug hook (game), the window, the sandbox (context), the canvas and ctx.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -55,7 +59,7 @@ export function mulberry32(seed) {
 export function loadMain({
   search = '?count=2&mode=ffa', width = 1280, height = 720, dpr = 1,
   ctx = stubContext(), canvas = { width: 0, height: 0, style: {}, getContext: () => ctx },
-  seed = 1, random, window: win = {}, document = {}, globals = {}, prelude, patch, expose, properties, stiff,
+  seed = 1, random, window: win = {}, document = {}, globals = {}, prelude, patch, expose, properties, stiff, look = true,
 } = {}) {
   const window = { innerWidth: width, innerHeight: height, devicePixelRatio: dpr, addEventListener() {}, ...win };
   const context = vm.createContext({
@@ -83,6 +87,12 @@ export function loadMain({
     for (const VIEW of ['f.V = f.rag ? ragView(f.rag) : f.viewJoints();', 'f.V = f.viewJoints();']) {
       if (!code.includes(VIEW)) throw new Error('main.js no longer sets ' + VIEW);
       code = code.replaceAll(VIEW, 'f.V = null;');
+    }
+  }
+  if (!look) {
+    for (const [from, to] of [['  stepLook(dt) {\n', '  stepLook(dt) { return;\n'], ['  viewJoints() {\n', '  viewJoints() { return null;\n']]) {
+      if (!code.includes(from)) throw new Error('main.js no longer has ' + JSON.stringify(from));
+      code = code.replace(from, () => to);
     }
   }
   if (expose !== undefined) {

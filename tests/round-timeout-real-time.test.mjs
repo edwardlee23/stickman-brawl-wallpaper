@@ -17,7 +17,7 @@ function hold(game) {
 // to a new one, at the given Speed (in %)
 function timeout(speed) {
   let next = null;
-  const { game, window } = loadMain({ search: '?count=2', globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; } } });
+  const { game, window } = loadMain({ search: '?count=2', look: false, globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; } } });
   window.wallpaperPropertyListener.applyUserProperties({ gamespeed: { value: speed } });
   assert.equal(game.cfg.speed, speed / 100);
   let t = FRAME;
