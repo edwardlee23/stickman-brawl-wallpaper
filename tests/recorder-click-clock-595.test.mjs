@@ -19,12 +19,12 @@ function page() {
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
     addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
     performance: { now: () => 5000 },
-    location: { search: '?count=6&mode=ffa&sound=0' },
+    location: { search: '?count=6&mode=ffa&sound=0&seed=1' },
     document: { getElementById: () => canvas, querySelector: () => canvas, body: { style: {} } },
   });
   context.window = context;
   vm.runInContext('globalThis.Event = class Event {}; Object.defineProperty(Event.prototype, "timeStamp", { get: () => 5000, configurable: true });', context);
-  vm.runInContext(fixedClock(1), context);
+  vm.runInContext(fixedClock(), context);
   vm.runInContext(readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8'), context, { filename: 'wallpaper/main.js' });
   context.wallpaperPropertyListener.applyUserProperties({ clickblast: { value: true } });
   const game = context.__stickmanBrawl;

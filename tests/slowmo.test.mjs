@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs';
 import { loadMain, source } from './load-main.mjs';
 
 // A copy of main.js that adds up, in window.__sim, the game time each frame hands
-// to its substeps, hit stops included
-const SIM_ANCHOR = 'const n = clamp(Math.ceil(sim / SUBSTEP';
+// to its steps, hit stops included
+const SIM_ANCHOR = 'acc += sim;';
 const counted = source.replace(SIM_ANCHOR, 'window.__sim += sim; ' + SIM_ANCHOR);
 
 // Loads the wallpaper and returns its debug hook, its settings listener, a

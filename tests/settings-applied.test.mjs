@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadMain, source } from './load-main.mjs';
 
 // A copy of main.js that adds up, in window.__sim, the game time each frame simulates
-const SIM_ANCHOR = 'const n = clamp(Math.ceil(sim / SUBSTEP';
+const SIM_ANCHOR = 'acc += sim;';
 assert.ok(source.includes(SIM_ANCHOR), 'the frame loop changed; update SIM_ANCHOR');
 const counted = source.replace(SIM_ANCHOR, 'window.__sim += sim; ' + SIM_ANCHOR);
 
@@ -46,7 +46,8 @@ function load(query = '?count=2') {
       requestAnimationFrame: cb => { next = cb; },
       Math: math, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN, Float32Array, Promise,
     },
-    random: null,
+    // main.js's rand() then reads this Math.random, which a test can replace through window.Math
+    random: math.random,
   });
   const game = window.__stickmanBrawl;
   const set = p => window.wallpaperPropertyListener.applyUserProperties(

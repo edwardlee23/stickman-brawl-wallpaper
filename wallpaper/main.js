@@ -30,16 +30,14 @@ const cfg = {
   styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, super: true, magic: true, ninjutsu: true },
 };
 // ---------- Helpers ----------
-const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const approach = (v, t, d) => (v < t ? Math.min(v + d, t) : Math.max(v - d, t));
 const ease = u => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u));
 const easeOut = u => 1 - (1 - u) * (1 - u);
 const sgn = v => (v >= 0 ? 1 : -1);
-const pick = a => a[Math.floor(Math.random() * a.length)];
 // Cosmetic randomness (dust, debris, sparks, smoke puffs, crack lines) comes from a generator
-// of its own, a mulberry32, so an effect added or changed never shifts Math.random, and with it
-// the fight a seed gives (issue #587)
+// of its own, a mulberry32, so an effect added or changed never shifts the fight's random
+// sequence, and with it the fight a seed gives (issue #587)
 const mulberry = seed => (a, b) => {
   seed = (seed + 0x6D2B79F5) >>> 0;
   let t = seed;
@@ -51,6 +49,13 @@ const fxRand = mulberry(0x9e3779b9);
 // The screen shake and sound have generators of their own too, so how many frames are drawn
 // and whether sound is on never shift the fight's random sequence either (issue #546)
 const shakeRand = mulberry(0x85ebca6b), sndRand = mulberry(0xc2b2ae35);
+// The fight's own random numbers (issue #619): every choice the fight makes (moves, AI rolls,
+// items, rounds) comes from fightRand, a mulberry32 that newRound() starts again from the seed
+// (?seed=, or the clock) and the round's number, so a seed gives the same fights. The tests'
+// loader puts its own generator in place of this one line.
+let fightRand = mulberry(0);
+const rand = (a, b) => fightRand(a, b);
+const pick = a => a[Math.floor(rand(0, a.length))];
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 // Query string, for a plain browser: numbers are clamped to the settings panel's ranges,
@@ -74,6 +79,11 @@ if (qMode === 'ffa' || qMode === 'teams') cfg.mode = qMode;
 cfg.reduceMotion = qBool('reducemotion', cfg.reduceMotion);
 cfg.sound = qBool('sound', cfg.sound);
 cfg.volume = qNum('volume', 0, 100, cfg.volume * 100) / 100;
+// ?seed= takes a whole number from 0 to 4294967295; without one (or with any other value) the
+// fights are seeded from the clock, so each load of the wallpaper plays new ones
+const qSeed = (q.get('seed') ?? '').trim();
+const SEED = /^\d{1,10}$/.test(qSeed) && Number(qSeed) <= 0xFFFFFFFF ? Number(qSeed) : (Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0;
+let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
 
 // ---------- Skeleton ----------
 const L = { torso: 34, neck: 5, head: 8, uarm: 17, farm: 17, thigh: 22, shin: 22 };
@@ -507,7 +517,7 @@ function hitStop(t) {
 }
 let roundOver = false, roundTimer = 0, roundTime = 0, roundWinner = null;   // null: a draw
 // The victory pose a winner strikes: one of VICTORIES, by the round and the fighter, so each
-// round's winners vary without drawing from Math.random
+// round's winners vary without drawing from fightRand
 const victoryOf = f => Math.floor(bgHash(stats.rounds * 37.3 + f.id * 5.7 + 0.5) * VICTORIES.length);
 const BREATH = 2.4;   // Radians a second of a standing fighter's breath, about one breath in 2.6 s
 // Slow-motion finish (optional, issue #90): the knockout that ends a round runs game time at a
@@ -553,7 +563,7 @@ function slowmoView(ox, oy) {
   ctx.setTransform(dpr * S * z, 0, 0, dpr * S * z, view.x * dpr, view.y * dpr);
 }
 const stats = { att: {}, hits: {}, whiff: 0, blocked: 0, shielded: 0, subs: 0, ko: 0, rounds: 0, throws: 0, launches: 0, combos: 0, splats: 0, clashes: 0, parries: 0, counters: 0, standoffs: 0, sfx: {} };
-window.__stickmanBrawl = { stats, cfg, MOVES, SUPER, MAGIC, NINJA, shots, fx, sfx, soundSetVolume, soundSetPaused, checkRound, update, pickMove, pickTarget,
+window.__stickmanBrawl = { seed: SEED, stats, cfg, MOVES, SUPER, MAGIC, NINJA, shots, fx, sfx, soundSetVolume, soundSetPaused, checkRound, update, pickMove, pickTarget,
   render: () => render(),
   get fighters() { return fighters; } };
 Object.defineProperty(window.__stickmanBrawl, 'platforms', { get: () => platforms });
@@ -1074,7 +1084,7 @@ function pickMove(me, t, dist) {
     const near = items.filter(([m]) => dist >= m.range[0] && dist <= m.range[1]);
     if (near.length) items = near;
   }
-  let r = Math.random() * items.reduce((s, it) => s + it[1], 0);
+  let r = rand(0, items.reduce((s, it) => s + it[1], 0));
   for (const [m, w] of items) { r -= w; if (r <= 0) return m; }
   return items[items.length - 1][0];
 }
@@ -1167,7 +1177,7 @@ class Fighter {
     Object.assign(this, { id, x, z, team, hue });
     this.maxHp = 100;                     // Full health; a king has double
     this.hp = 100; this.facing = 1; this.vx = 0; this.vz = 0; this.alt = 0; this.va = 0;
-    this.state = 'idle'; this.st = 0; this.dur = 0; this.time = Math.random() * 10;
+    this.state = 'idle'; this.st = 0; this.dur = 0; this.time = rand(0, 10);
     this.pose = clonePose(GUARD); this.from = null; this.move = null; this.md = null; this.nextMove = null;
     this.target = null; this.retarget = 0; this.cool = rand(0.4, 1.4); this.evade = 0; this.dash = 0;
     this.rot = 0; this.rotV = 0; this.fallSign = -1; this.walk = 0; this.spin = false; this.hover = false;
@@ -1202,12 +1212,12 @@ class Fighter {
   stepLook(dt) {
     if (this.state === 'frozen' || this.rag) { this.resetLook(); return; }
     // A taunt eases in while the fighter stands waiting for its target to get up, and out once
-    // it moves; each one is picked from the fighter and how many it has made, not Math.random.
+    // it moves; each one is picked from the fighter and how many it has made, not fightRand.
     // Out of idle it is gone at once: a strike, block or flinch is drawn as the fight sees it (#499)
     const fl = this.flair, want = this.taunting();
     if (want && fl.w === 0) { fl.n++; fl.k = Math.floor(bgHash(this.id * 31 + fl.n * 7) * TAUNTS.length); }
     fl.w = this.state === 'idle' ? approach(fl.w, want ? 1 : 0, dt * 4) : 0;
-    // A step shorter than a sub-step (the sliver frame() can leave as a hit stop ends) is
+    // A step shorter than a sub-step (a test's or a caller's short update()) is
     // carried into the next one: speeds taken over a sliver would kick the springs wildly
     const look = this.look;
     look.carry += dt;
@@ -1501,9 +1511,9 @@ class Fighter {
       // Not with a throw queued, which closes in to grab, nor at a height the strike cannot reach,
       // as a target on a ledge overhead (its own 35 px check below, #536)
       if (this.standoff <= 0 && this.cool > 0 && t.hittable && !m.type && !m.grab && dist <= m.range[1] + 40 &&
-        Math.abs(t.alt - this.alt) < 35 && Math.random() < dt * STANDOFF_RATE) {
+        Math.abs(t.alt - this.alt) < 35 && rand(0, 1) < dt * STANDOFF_RATE) {
         this.standoff = rand(0.6, 1.4); this.standoffD = m.range[1] + rand(35, 70);
-        this.circle = Math.random() < 0.5 ? 1 : -1; stats.standoffs++;
+        this.circle = rand(0, 1) < 0.5 ? 1 : -1; stats.standoffs++;
       }
       if (this.standoff > 0 && (!t.hittable || m.type || m.grab)) this.standoff = 0;
       let dir;
@@ -1541,7 +1551,7 @@ class Fighter {
           this.vz = approach(this.vz, this.circle * 40, 300 * dt);
         } else this.vz = approach(this.vz, clamp(dz * 4, -45, 45), 300 * dt);
         // Dash when far away
-        if (dir > 0 && dist > 200 && Math.random() < dt * 0.9) {
+        if (dir > 0 && dist > 200 && rand(0, 1) < dt * 0.9) {
           this.vx = this.facing * 520; this.dash = 0.22; this.trailOn = true; this.rushing = false;
           dust(this.x, groundY(this.z) - this.alt, 3, -this.facing);
         }
@@ -1551,7 +1561,7 @@ class Fighter {
       if (platforms.length && this.evade <= 0 && this.dash <= 0 && this.chaseSurface(t, dt)) return;
       // Jump at random; jump more often when the opponent is airborne. Its height is seen from
       // this depth, so a target on the same ledge is level whatever its depth (#386)
-      if (Math.random() < dt * (altSeen(this, t) - this.alt > 60 ? 1.2 : 0.22)) {
+      if (rand(0, 1) < dt * (altSeen(this, t) - this.alt > 60 ? 1.2 : 0.22)) {
         this.va = rand(480, 640); this.alt += 1; this.vx = this.facing * rand(100, 260);
         this.state = 'air'; this.st = 0; this.cool = rand(0.1, 0.35);
         return;
@@ -1597,7 +1607,7 @@ class Fighter {
     if (Math.abs(dx) > 1) this.facing = sgn(dx);
     this.vx = approach(this.vx, this.facing * 90, 200 * dt);
     if (this.cool > 0) return;
-    const r = Math.random();
+    const r = rand(0, 1);
     if (!this.dashed && r < 0.3 && Math.abs(dx) > 80) {
       // Air dash
       this.dashed = true; this.vx = this.facing * 560; this.va = Math.max(this.va, 60);
@@ -1626,7 +1636,7 @@ class Fighter {
     let goal = t.x;
     if (theirs && theirs.y < feet - 1) {
       // The target is higher: get under its platform, then jump high enough to clear its top
-      if (this.x > theirs.x0 - 30 && this.x < theirs.x1 + 30 && Math.random() < dt * 4) {
+      if (this.x > theirs.x0 - 30 && this.x < theirs.x1 + 30 && rand(0, 1) < dt * 4) {
         this.va = Math.sqrt(2 * G * (feet - theirs.y + 30)); this.alt += 1;
         this.vx = sgn(t.x - this.x) * 120; this.state = 'air'; this.st = 0;
         return true;
@@ -1696,7 +1706,7 @@ class Fighter {
       // escape or substitution lasts that much longer, so it is still up when the shot arrives
       // A beam warns BEAM_WARN before it fires, so the same goes for the time until it fires
       const fly = this.move.speed ? Math.abs(e.x - this.x) / this.move.speed : this.move.type === 'beam' ? BEAM_WARN : 0;
-      const r = Math.random(), guard = !grab && !unguardable;
+      const r = rand(0, 1), guard = !grab && !unguardable;
       if (guard && r < 0.25) {
         e.state = 'block'; e.st = 0; e.dur = (this.move.wind || 0.3) + (this.move.act || 0.4) + rand(0.05, 0.2) + fly;
         // A block ends a dash, so its speed and afterimages do not carry the blocker on (#169)
@@ -2546,7 +2556,7 @@ class Fighter {
       if (e.takeHit(this, m, r[1], at) === 'sub' || !LANDED.has(e.state)) return;
       this.combo++;
       // Only a target still reeling on its feet can be caught by the next strike
-      if (e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && Math.random() < COMBO_CHANCE) this.chain = e;
+      if (e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
     }
   }
 
@@ -2716,7 +2726,7 @@ class Fighter {
     }
     if (!o.unblockable && this.state === 'block' && this.facing === -dir) {
       // A martial-arts strike blocked in time is parried, from the attacker itself (not a shot)
-      if (!m.type && att === src && att.state === 'attack' && att.move === m && Math.random() < PARRY_CHANCE) { this.parry(att, H); return; }
+      if (!m.type && att === src && att.state === 'attack' && att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H); return; }
       this.hp -= (o.dmg ?? m.dmg) * 0.15;
       this.vx = dir * (o.launch ? Math.abs(o.launch.vx) * 0.5 : (m.push || 30) * 1.2 + 60);
       spawnSparks(H.x, H.y, '#9fd4ff', 8); stats.blocked++; sfx('block', H.x);
@@ -2736,7 +2746,7 @@ class Fighter {
     let Lv = o.launch;
     // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
     // flinch would stand it on its feet in one frame (#629)
-    if (!Lv && !o.hold && (this.aloft() || tumbling || Math.random() < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
+    if (!Lv && !o.hold && (this.aloft() || tumbling || rand(0, 1) < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
       Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : (m.up ? 620 : 200 + rand(0, 240)) };
     }
     const big = o.big || (Lv && Math.hypot(Lv.vx, Lv.va) > 650);
@@ -2964,6 +2974,9 @@ class Fighter {
 // decided: the round before ended with a winner or a draw and its banner ran out. Any other
 // new round (a time-out, a reset from the settings panel, the first) restores everyone.
 function newRound(decided = false) {
+  // Each round starts its own sequence, so a round plays the same from its seed however long
+  // the banner before it ran, in steps, at this refresh rate and Speed (#619)
+  fightRand = mulberry((SEED ^ Math.imul(++roundNo, 0x9E3779B1)) >>> 0);
   const prev = fighters;
   fighters = []; sparks.length = 0; fx.length = 0; shots.length = 0;
   clearItems();
@@ -2995,7 +3008,7 @@ const winnerColor = () => (roundWinner ? colorOf(roundWinner) : cfg.line);
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
 // a stalled round ends after 150 real seconds at any Speed (issue #533). frame() counts the
-// time-out itself and passes real for the banner after the substeps; a test or a call without
+// time-out itself and passes real for the banner after the steps; a test or a call without
 // it counts game time as real.
 function checkRound(dt, real = dt) {
   roundTime += real;
@@ -3049,7 +3062,7 @@ function applyRoundRules(prev, decided) {
     // Fisher-Yates: a sort with a random comparator is biased toward the starting order (issue #311)
     const order = fighters.slice();
     for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rand(0, i + 1));
       [order[i], order[j]] = [order[j], order[i]];
     }
     const [a, b] = order;
@@ -3135,7 +3148,7 @@ function updateShots(dt) {
       boom = true; crack(s.x, gy, 'ground', 25);
       if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
     }
-    // The trail's chance is per second, not per substep, so it is as dense at any step (#593)
+    // The trail's chance is per second, not per step, so it is as dense at any step (#593)
     if (s.kind === 'fire' && fxRand(0, 1) < 0.6 * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
     if (!boom) {
       for (const e of fighters) {
@@ -3146,7 +3159,7 @@ function updateShots(dt) {
           let o;
           if (s.kind === 'fire') o = { dmg, launch: { vx: dir * 420, va: 300 }, big: true };
           else if (s.kind === 'ice') o = { dmg, freeze: 1.1 };
-          else o = e.aloft() || Math.random() < 0.25 ? { dmg, launch: { vx: dir * 280, va: 200 } } : { dmg, hold: true };
+          else o = e.aloft() || rand(0, 1) < 0.25 ? { dmg, launch: { vx: dir * 280, va: 200 } } : { dmg, hold: true };
           if (s.fan) o.fan = s.fan;
           e.takeHit({ facing: dir, owner: s.owner }, s.m, zone, { x: s.x, y: s.y }, o);
           if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: s.y + 10, dur: 0.5 });
@@ -3186,7 +3199,7 @@ MOVE_BY.boomerang = BOOMERANG;
 // A drop at world x and depth z, alt above the floor (from just above the top of the screen by default)
 function spawnItem(kind, x, z = rand(0, DEPTH), alt = groundY(z) + 20) {
   // rest: lying on the floor or a platform top, and no longer falling
-  const it = { kind, x: clamp(x, 40, worldW - 40), z, alt, va: 0, t: Math.random() * 10, rest: alt <= 0 };
+  const it = { kind, x: clamp(x, 40, worldW - 40), z, alt, va: 0, t: rand(0, 10), rest: alt <= 0 };
   items.push(it);
   return it;
 }
@@ -3934,10 +3947,10 @@ const bg = {
 let headCol = cfg.bg;      // This frame's head fill, set by render()
 let headSky = null;        // This frame's Day and night sky stops, or null under any other theme
 // A fixed pseudo-random value in [0, 1) for an index, so the drawing never touches
-// Math.random and looks the same every time it is repainted
+// fightRand and looks the same every time it is repainted
 const bgHash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 // A number from a to b that bgHash picks for the key s: effects drawn each frame take their
-// flicker from it, never from Math.random, so a paused redraw draws the same picture and
+// flicker from it, never from fightRand, so a paused redraw draws the same picture and
 // drawing never shifts the fight's random sequence (issue #501)
 const drawRand = (s, a, b) => a + bgHash(s) * (b - a);
 function bgSky(c, top, bottom, colors) {
@@ -4163,19 +4176,67 @@ function render() {
 }
 
 // ---------- Main loop ----------
-// real is capped at 0.2 s at most, so 300% needs at most 36 substeps
-const SUBSTEP = 1 / 60, MAX_SUBSTEPS = 36;
-let paused = false, last = performance.now(), next = 0;
+// The fight runs in steps of exactly STEP s of game time (issue #619). Each frame adds its share
+// of game time to acc, as the real time since the last frame times Speed and the slow-motion
+// rate, and the steps (and hit stops) spend it; what is left carries over to the next frame,
+// so the steps, and with them the fight a seed gives, are the same at any refresh rate and
+// Speed. A step is taken as soon as acc is above 0, so acc is never more than a step below 0
+// after the steps: the fight runs up to one step ahead of the frame, and render() draws the
+// bodies, shots, sparks and items that share of a step back between the last two steps.
+// real is capped at 0.2 s, so 300% needs at most 36 steps.
+const STEP = 1 / 60;
+let paused = false, last = performance.now(), next = 0, acc = 0;
+// Where the things drawn between steps stood before the last step: [object, key, value, ...]
+const before = [];
+const copyJoints = J => { const o = {}; for (const k in J) o[k] = { x: J[k].x, y: J[k].y }; return o; };
+function takeBefore() {
+  before.length = 0;
+  const keep = (o, a, b, c) => { before.push(o, a, o[a], o, b, o[b]); if (c) before.push(o, c, o[c]); };
+  for (const f of fighters) {
+    keep(f, 'x', 'z', 'alt');
+    // From the joints the last step ended with, or those something else set since (a resize)
+    const from = f.V === f.Vd ? f.V1 : f.V;
+    f.V0 = from ? copyJoints(from) : null;
+  }
+  for (const s of shots) keep(s, 'x', 'y');
+  for (const s of sparks) keep(s, 'x', 'y');
+  for (const it of items) keep(it, 'x', 'alt');
+}
+// A thing that moved farther than this in one step jumped (a teleport, a substitution, a new
+// round): it is drawn where it is, not on the way
+const LERP_JUMP = 60;
+// Draws the frame u of the way from the last step's start to its end (1: where it ended)
+function renderBetween(u) {
+  const now = [];
+  for (const f of fighters) {
+    // Something other than a step (a resize, a knockout between frames) set the drawn joints
+    if (f.V !== f.V1 && f.V !== f.Vd) { f.V1 = f.V; f.V0 = null; }
+    const A = f.V0, B = f.V1;
+    if (u >= 1 - 1e-9 || !A || !B || !A.hip || Math.hypot(B.hip.x - A.hip.x, B.hip.y - A.hip.y) > LERP_JUMP) { f.V = B; continue; }
+    const D = {};
+    for (const k in B) D[k] = A[k] ? { x: A[k].x + (B[k].x - A[k].x) * u, y: A[k].y + (B[k].y - A[k].y) * u } : B[k];
+    f.V = f.Vd = D;
+  }
+  if (u < 1 - 1e-9) {
+    for (let i = 0; i < before.length; i += 3) {
+      const o = before[i], k = before[i + 1], v = before[i + 2], c = o[k];
+      if (typeof c !== 'number' || Math.abs(c - v) > LERP_JUMP) continue;
+      now.push(o, k, c);
+      o[k] = v + (c - v) * u;
+    }
+  }
+  try { render(); }
+  finally { for (let i = now.length - 3; i >= 0; i -= 3) now[i][now[i + 1]] = now[i + 2]; }
+}
 function frame(now) {
   requestAnimationFrame(frame);
+  // A round started since the last step (a setting, the first frame, a banner that ran out
+  // between steps) has fighters no step has posed yet: take their joints, as update() would, so
+  // they are drawn standing (issue #351)
+  const pose = () => { for (const f of fighters) if (!f.W) { f.W = f.joints(); f.V = f.viewJoints(); f.V1 = f.V; f.V0 = null; } };
   if (paused) {
     last = now; next = 0;
-    if (redraw) {
-      // A round started while paused (a setting, or the first frame) has fighters no step has
-      // posed yet: take their joints, as update() would, so they are drawn standing (issue #351)
-      for (const f of fighters) if (!f.W) { f.W = f.joints(); f.V = f.viewJoints(); }
-      render();
-    }
+    if (redraw) { pose(); render(); }
     return;
   }
   if (cfg.fps > 0) {
@@ -4196,31 +4257,30 @@ function frame(now) {
   const real = clamp((now - last) / 1000, 0, 0.2);
   last = now;
   shake = shake > 0.3 ? shake * Math.pow(0.0015, real) : 0;
-  // Split the simulated time into equal substeps of at most about 1/60 s, so blasts,
-  // strike and grab windows and ragdolls see the same step size at any speed or frame rate.
-  // The 0.1 slack keeps a slightly long 60 fps frame at 100% speed in one step.
   const sim = real * cfg.speed * slowmoRate(real);
   // The round time-out counts real time, like the win banner (issue #533)
   if (!roundOver) roundTime += real;
-  const n = clamp(Math.ceil(sim / SUBSTEP - 0.1), 1, MAX_SUBSTEPS);
-  for (let i = 0; i < n; i++) {
-    // Hit stop is counted in game time, so it is shortened by Speed and a step it takes is
-    // not lost: the fight pauses at the hit, then runs on within the same frame. The substep
-    // a hit stop ends in simulates the rest of its time, so a hit stop lasts exactly as long
-    // as asked rather than a whole number of substeps.
-    let dt = sim / n;
+  acc += sim;
+  while (acc > 1e-9) {
+    // Hit stop is counted in game time, so it is shortened by Speed, and it spends exactly the
+    // game time asked: the fight pauses at the hit, then the steps run on within the same frame
     if (freeze > 0) {
-      const f = Math.min(freeze, dt);
-      freeze -= f; dt -= f;
-      if (dt <= 1e-9) continue;
+      const f = Math.min(freeze, acc);
+      freeze -= f; acc -= f;
+      continue;
     }
+    takeBefore();
+    const dt = STEP;
     update(dt, 0);
     freezeGap -= dt;
+    acc -= dt;
+    for (const f of fighters) f.V1 = f.V;
   }
   // The win banner counts real time, so it shows for 4.5 s at any Speed; a paused wallpaper
   // returns above, which holds it (issue #472)
   if (roundOver) checkRound(0, real);
-  render();
+  pose();
+  renderBetween(clamp(1 + acc / STEP, 0, 1));
 }
 
 // ---------- Wallpaper Engine settings ----------

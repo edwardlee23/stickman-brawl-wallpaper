@@ -1,6 +1,8 @@
 // Runs main.js in a node:vm sandbox and checks that a hit stop pauses the fight
-// for as long as asked, not for whole substeps (issue #122): the substep a hit
-// stop ends in simulates the rest of its time.
+// for as long as asked, not for whole substeps (issue #122): it spends exactly the
+// game time asked, and the fixed steps run on from there (#619). The steps run up to
+// one step ahead of the frame, so the game time a frame range spends is the time it
+// hands over plus what the accumulator held before, less what it holds after.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, source, mulberry32 } from './load-main.mjs';
@@ -20,9 +22,9 @@ function load(search, seed = 1) {
   const { window } = loadMain({
     search, ctx: stub, random: mulberry32(seed), window: { __upd: 0 },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
-    patch: count, expose: 'window.__hitStop = hitStop;',
+    patch: count, expose: 'window.__hitStop = hitStop; window.__acc = () => acc;',
   });
-  return { game: window.__stickmanBrawl, frame: now => next(now), hitStop: t => window.__hitStop(t), upd: () => window.__upd };
+  return { game: window.__stickmanBrawl, frame: now => next(now), hitStop: t => window.__hitStop(t), upd: () => window.__upd, acc: () => window.__acc() };
 }
 
 // Holds every fighter in a long flinch, so nobody attacks and no other hit stop starts
@@ -34,14 +36,14 @@ function hold(game) {
 // Asks for a hit stop of `t` seconds and returns the game time it paused over
 // `frames` frames at `fps` and 100% speed
 function paused(t, fps, frames = 30) {
-  const { game, frame, hitStop, upd } = load('?count=2');
+  const { game, frame, hitStop, upd, acc } = load('?count=2');
   const ms = 1000 / fps;
   let now = ms;
   hold(game); frame(now);
-  const u0 = upd();
+  const u0 = upd(), a0 = acc();
   hitStop(t);
   for (let i = 0; i < frames; i++) { hold(game); frame(now += ms); }
-  return frames / fps - (upd() - u0);
+  return frames / fps + a0 - acc() - (upd() - u0);
 }
 
 for (const [t, fps] of [[0.035, 60], [0.09, 60], [0.035, 30], [0.07, 144]]) {

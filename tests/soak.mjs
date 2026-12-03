@@ -18,7 +18,7 @@ export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', '
 export const RULES = ['normal', 'king', 'ladder', 'survival'];
 export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280] };
 
-// Seconds of game time a step covers: the substep frame() takes at 60 fps and 100% speed
+// Seconds of game time a step covers: the fixed step frame() takes (#619)
 export const DT = 1 / 60;
 
 // Tolerances, in world units

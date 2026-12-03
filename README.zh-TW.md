@@ -169,12 +169,14 @@
 ### 在瀏覽器中
 
 用一般瀏覽器開啟時，`wallpaper/index.html` 也會讀取網址參數 `count`、`mode`、
-`speed`、`reducemotion`、`sound` 和 `volume`，例如 `index.html?count=8&mode=teams`
+`speed`、`reducemotion`、`sound`、`volume` 和 `seed`，例如 `index.html?count=8&mode=teams`
 或 `index.html?sound=1&volume=50`。`count`（2 到 16）、`speed`（0.25 到 3，1 代表
 100%）和 `volume`（0 到 100）會限制在面板的範圍內，而且必須是一般的十進位數字（`0x10`
 或 `1e1` 會維持預設值）；`mode` 是 `ffa` 或 `teams`，不分大小寫；`reducemotion` 和
 `sound` 用 `1`、`true`、`on` 或 `yes` 開啟，用 `0`、`false`、`off` 或 `no` 關閉
-（不分大小寫），其他值維持預設。瀏覽器要在頁面被點擊過一次之後才會播放聲音。
+（不分大小寫），其他值維持預設。`seed` 是 0 到 4294967295 的整數，帶著同一個 `seed`
+開啟頁面，每次都會上演同樣的打鬥，不論螢幕更新率和遊戲速度；不帶它時，每次載入都是新的打鬥。
+瀏覽器要在頁面被點擊過一次之後才會播放聲音。
 
 ## 開發
 
