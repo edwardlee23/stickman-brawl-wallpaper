@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 120;
+// The farthest a falling body slides along its ledge in a 1/60 s step once it lies the way it falls:
+// the pose changing under it moves its hip and head a little each step (#635)
+const SLIDE = 20;
 
 function setup(z = 80, width = 1280, height = 720) {
   const { game } = loadMain({ random: 0.5, width, height, properties: { platforms: { value: true } } });
@@ -81,4 +84,44 @@ test('at 720x1280, a fighter knocked down at either end of a side ledge lies wit
     assert.ok(r.lay, `${tag}: never lay down`);
     assert.deepEqual(r.bad.slice(0, 3), [], tag);
   }
+});
+
+// At 200% a lying body (about 180) is longer than a middle ledge (106 wide at 1280x720), so it
+// lies from one of the ledge's ends. Early in a fall from a leaning pose the pose now still leans
+// the way it stood, and the lying pose and the pose now together reach wider than the ledge:
+// alongLedge slid the body to bring one end in, which pushed the other out, so it slid back on the
+// next step, or turned the other way round and back, 76 at a time, its head past the end (#635).
+// A fall turns at most once, and once in place the body moves only as its pose changes
+test('at 200%, a fighter knocked down leaning on a ledge shorter than its body keeps the way it falls (#635)', () => {
+  const load = () => loadMain({ random: 0.5, look: false, properties: { platforms: { value: true }, figurescale: { value: 200 } } }).game;
+  const probe = load();
+  let runs = 0;
+  for (let n = 0; n < probe.platforms.length; n++) {
+    const q = probe.platforms[n];
+    for (let x = q.x0 + 2; x < q.x1 - 1; x += 6) for (const facing of [-1, 1]) for (const dir of [-1, 1]) for (const t of [-1.2, 0, 1.2]) {
+      const game = load();
+      const [a, e] = game.fighters;
+      Object.assign(e, { x: game.worldW / 2, z: 0, alt: 0, state: 'hit', st: 0, dur: 99, hp: 1000, cool: 99, retarget: 99, target: a });
+      const p = game.platforms[n], z = 80;
+      Object.assign(a, { x, z, alt: game.groundY(z) - p.y, va: 0, vx: 0, vz: 0, rot: 0, rotV: 0, facing, state: 'idle', st: 0, hp: 1000, cool: 99, retarget: 99 });
+      a.pose = { ...a.pose, t };
+      a.knockDown(dir, 0.3);
+      const tag = `ledge ${p.x0.toFixed(0)}..${p.x1.toFixed(0)}, x ${x.toFixed(1)}, facing ${facing}, hit from ${dir}, lean ${t}`;
+      let turns = 0, sign = a.fallSign, last = a.x, moved = false;
+      const steps = [];
+      for (let i = 0; i < 60; i++) {
+        game.update(1 / 60);
+        if (a.state !== 'fall') break;
+        if (a.fallSign !== sign) turns++;
+        steps.push(a.x.toFixed(1) + '/' + a.fallSign);
+        // After the step that turned or slid it into place, the body only follows its pose
+        if (moved) assert.ok(Math.abs(a.x - last) <= SLIDE, `${tag}: moved ${Math.abs(a.x - last).toFixed(1)} in a step: ${steps.join(' ')}`);
+        if (a.x !== last || turns) moved = true;
+        sign = a.fallSign; last = a.x;
+      }
+      assert.ok(turns <= 1, `${tag}: turned its fall ${turns} times: ${steps.join(' ')}`);
+      runs++;
+    }
+  }
+  assert.ok(runs > 100);
 });
