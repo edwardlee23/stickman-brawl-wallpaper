@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
 // What the fight is, after each step: every fighter's state, place, health and game joints,
-// and the shots and items in flight
-function trace(search, seed, look, properties) {
-  const { game } = loadMain({ search, seed, look, properties });
+// and the shots and items in flight. With frames, the fight is stepped by the real frame loop,
+// which draws each frame, as tests driving requestAnimationFrame do; else by game.update
+function trace(search, seed, look, properties, frames) {
+  let next = null, t = 0;
+  const globals = frames ? { performance: { now: () => t }, requestAnimationFrame: cb => { next = cb; } } : {};
+  const { game } = loadMain({ search, seed, look, properties, globals });
   const out = [];
   for (let i = 0; i < 40 * 60; i++) {
-    game.update(1 / 60);
+    if (frames) next(t += 1000 / 60); else game.update(1 / 60);
     out.push(JSON.stringify([
       game.fighters.map(f => [f.state, f.x, f.z, f.alt, f.hp, f.W]),
       game.shots.map(s => [s.x, s.y]), game.items.map(it => [it.kind, it.x, it.y]),
@@ -22,12 +25,13 @@ function trace(search, seed, look, properties) {
   return { out, game };
 }
 
-for (const [search, seed, properties] of [
-  ['?count=6&mode=ffa', 1, { platforms: { value: true }, items: { value: true } }],
-  ['?count=8&mode=teams', 2, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'king' } }],
+for (const [search, seed, properties, frames] of [
+  ['?count=6&mode=ffa', 1, { platforms: { value: true }, items: { value: true } }, false],
+  ['?count=8&mode=teams', 2, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'king' } }, false],
+  ['?count=8&mode=ffa', 3, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'ladder' } }, true],
 ]) {
-  test(`a seeded fight (${search}, seed ${seed}) runs the same with look: false (#637)`, () => {
-    const on = trace(search, seed, true, properties), off = trace(search, seed, false, properties);
+  test(`a seeded fight (${search}, seed ${seed}${frames ? ', drawn frame by frame' : ''}) runs the same with look: false (#637)`, () => {
+    const on = trace(search, seed, true, properties, frames), off = trace(search, seed, false, properties, frames);
     assert.ok(on.game.fighters.some(f => f.V), 'the drawn pose is never made with look on');
     assert.ok(off.game.fighters.every(f => !f.V || f.rag), 'look: false still makes the drawn pose');
     assert.ok(on.game.stats.ko > 0, 'no knockout in the fight, so it checks little');

@@ -21,8 +21,9 @@
 //   stiff       draw the game joints f.W as they are, without the spring offset of f.V, for
 //               tests that pin drawing against f.W (livelier motion)
 //   look        false skips the drawn pose (the spring offset and lag of livelier motion, f.V),
-//               which only drawing reads, so f.V stays null and drawing uses f.W. The fight runs
-//               the same, about a third faster; for tests that check the fight, not the picture (#637)
+//               which only drawing reads: f.V stays null, so drawing uses f.W, except for a
+//               knocked-out body, whose f.V is still its ragdoll's. The fight runs the same, about a
+//               third faster; for tests that check the fight, not the picture (#637)
 // Returns the debug hook (game), the window, the sandbox (context), the canvas and ctx.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
