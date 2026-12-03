@@ -1782,6 +1782,9 @@ class Fighter {
     if (st < T2) this.vx = this.facing * m.lunge * 1.4 / T2;
     else this.vx = approach(this.vx, 0, 500 * dt);
     this.vz = approach(this.vz, 0, 300 * dt);
+    // The lunge stops at its ledge's ends, as the casts' leftover speed does (#383, #505), or it
+    // carries the fighter off the end in mid-strike (#629)
+    this.keepOnLedge(this.standingLedge(), dt);
   }
 
   // Nearest enemy in front (for moves like rapid punches and the rising uppercut that don't use skeleton hit detection)
@@ -2731,7 +2734,9 @@ class Fighter {
     this.clearMove();
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
     let Lv = o.launch;
-    if (!Lv && !o.hold && (this.aloft() || Math.random() < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
+    // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
+    // flinch would stand it on its feet in one frame (#629)
+    if (!Lv && !o.hold && (this.aloft() || tumbling || Math.random() < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
       Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : (m.up ? 620 : 200 + rand(0, 240)) };
     }
     const big = o.big || (Lv && Math.hypot(Lv.vx, Lv.va) > 650);
@@ -2760,9 +2765,10 @@ class Fighter {
     }
     // One on a fighter splatted against a wall leaves it pinned there, and one that shatters the
     // ice round a body held in it by its hip sets it tumbling from there, so neither body is
-    // stood by its feet and jumps in one frame (#584)
+    // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
+    // that ice the same way (#629)
     if (o.hold && this.state === 'splat') { this.rot = spin; return; }
-    if (o.hold && wasFrozen && this.iceHip) {
+    if (wasFrozen && this.iceHip) {
       this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin;
       return;
     }
