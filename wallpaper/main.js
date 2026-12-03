@@ -452,6 +452,20 @@ function ragPlatform(o, k) {
     }
   }
 }
+// A ragdoll made from body b, standing or lying on a ledge, starts with each point inside the
+// ledge that rests just under the line a point lands on put on that line, as the floor puts a
+// point under it. The joints have the feet on the top, 1.5 under the line, and the lying pose
+// rests a hand 6.6 below the top, so ragPlatform, which lands only a point that comes down
+// onto the line from above, would let them fall through until a bone held them (issue #641).
+// A point deeper in the ledge is left to pass up through it (#217, #527).
+function ragOnLedge(r, b) {
+  const s = ledgeOf(b);
+  if (!s) return;
+  for (const k in r.pts) {
+    const o = r.pts[k], top = s.y - (k === 'head' ? L.head : 1.5);
+    if (o.x >= s.x0 && o.x <= s.x1 && o.y > top && o.y <= top + 9) { o.py -= o.y - top; o.y = top; }
+  }
+}
 // A ragdoll lying on a platform does not hang through it. A bone across a platform's end, with
 // its end on the platform side on or above the top, is pushed off the corner. While any point
 // of the body rests on the top, a point under the platform with a bone up to the top, or one
@@ -3089,7 +3103,7 @@ class Fighter {
 
   ko(vx, vy) {
     this.clearMove(); this.setState('ko');
-    this.rag = makeRag(this.W, vx, vy); stats.ko++; sfx('ko', this.x);
+    this.rag = makeRag(this.W, vx, vy); ragOnLedge(this.rag, this); stats.ko++; sfx('ko', this.x);
     this.resetLook();
     lastKO = this;
   }
