@@ -2781,11 +2781,24 @@ class Fighter {
       const lie = -fk(DOWN).hip.y;
       let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc;
       for (let n = 0; n < 80; n++) {
-        const q = surfaceUnder(hx1, e.z, feet);
-        land = groundY(e.z) - topY(q, e.z);
+        let q = surfaceUnder(hx1, e.z, feet);
         // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
         // from the hip again on landing can round to just past it, over the floor (#634)
         if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie, 0.5) + af * lie;
+        // A ledge shorter than the hip is from the feet (a side ledge at large figure sizes on a
+        // portrait screen) holds no lying hip: the body lands on the surface below, beside the
+        // ledge, with its feet just past the end in front or its hip just past the end behind,
+        // whichever is nearer and inside the walls (issue #633)
+        if (!isFloor(q) && !fits(q, hx1)) {
+          const [a, b] = span(q), front = af > 0 ? b : a, back = af > 0 ? a : b;
+          const ok = [front + af * (lie + 4), back - af * 4].filter(x => x >= 40 && x <= worldW - 40);
+          if (ok.length) {
+            hx1 = ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m));
+            q = surfaceUnder(hx1, e.z, feet);
+            if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie, 0.5) + af * lie;
+          }
+        }
+        land = groundY(e.z) - topY(q, e.z);
         hy1 = groundY(e.z) - land - 5;
         // The arc over the thrower's head, lower on a short screen: the health bar can be
         // about 70 above the spinning hip, and stays on screen
@@ -3020,13 +3033,11 @@ class Fighter {
     // end along the whole ledge, with the hip over it and the head past the other end as
     // little as can be, or null when that end would put the body in a side wall
     const fromEnd = s => {
-      const [J] = poses(s), d = (J.head.x > this.x ? x0 : x1) - this.x;
-      for (const P of poses(s)) {
-        if (P.hip.x + d < x0 || P.hip.x + d > x1) return null;
-        for (const k in P) {
-          const m = k === 'head' ? L.head : 4;
-          if (P[k].x + d < m || P[k].x + d > worldW - m) return null;
-        }
+      const P = poses(s), [J] = P, d = (J.head.x > this.x ? x0 : x1) - this.x;
+      for (const N of P) if (N.hip.x + d < x0 || N.hip.x + d > x1) return null;
+      for (const k in J) {
+        const m = k === 'head' ? L.head : 4;
+        if (J[k].x + d < m || J[k].x + d > worldW - m) return null;
       }
       return d;
     };
@@ -3041,6 +3052,46 @@ class Fighter {
         return;
       }
       if (d !== null) { this.x += d; return; }
+    }
+    // A ledge as long as the lying hip is from the feet can still hold it, once the body is
+    // lying: a step where neither fits yet (turning as it falls, a resize) leaves it be (#529)
+    const [J] = poses(fs);
+    if (x1 - x0 >= Math.abs(J.hip.x - this.x)) return;
+    this.offLedge(x0, x1, poses, turn);
+  }
+
+  // On a ledge shorter than a lying body's hip is from its feet (a side ledge at large figure
+  // sizes on a portrait screen) no way of lying along it keeps the hip over it (issue #633): the
+  // body slides off the end and falls lying to the surface below. It goes past the nearer end
+  // where it fits inside the walls lying away from the ledge, so its hip does not come down
+  // through it; a body lying or getting up falls again, already lying
+  offLedge(x0, x1, poses, turn) {
+    const fs = this.fallSign, rot = this.rot;
+    const ends = this.x - x0 < x1 - this.x ? [-1, 1] : [1, -1];
+    let best = null;
+    for (const side of ends) for (const s of turn ? [fs, -fs] : [fs]) {
+      const P = poses(s);
+      // The least slide that takes x, the hip, shoulders and head past this end, lying away from
+      // the ledge, and the most the walls allow
+      let d = side > 0 ? x1 + 1 - this.x : x0 - 1 - this.x, lim = side > 0 ? Infinity : -Infinity;
+      for (const J of P) for (const k in J) {
+        const m = k === 'head' ? L.head : 4;
+        if (k === 'hip' || k === 'sh' || k === 'head') d = side > 0 ? Math.max(d, x1 + 1 - J[k].x) : Math.min(d, x0 - 1 - J[k].x);
+        lim = side > 0 ? Math.min(lim, worldW - m - J[k].x) : Math.max(lim, m - J[k].x);
+      }
+      // Short of room at the wall, it slides only as far as the walls let it, if that still takes
+      // x and the hip past the end: its head may then come down beside the ledge's other end
+      if (side > 0 ? d > lim : d < lim) d = lim;
+      const past = x => (side > 0 ? x > x1 + 0.5 : x < x0 - 0.5);
+      if (past(this.x + d) && P.every(J => past(J.hip.x + d)) && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, s };
+    }
+    // No room past either end inside the walls: x only leaves the ledge, past the nearer end
+    if (!best) best = { d: ends[0] > 0 ? x1 + 1 - this.x : x0 - 1 - this.x, s: fs };
+    if (best.s !== fs) { this.fallSign = -fs; this.rot = -rot; }
+    this.x += best.d;
+    if (this.state !== 'fall') {
+      this.from = clonePose(this.pose);
+      this.setState('fall'); this.dur = 0.2; this.st = this.dur;
     }
   }
 

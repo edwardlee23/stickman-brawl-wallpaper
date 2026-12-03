@@ -90,7 +90,7 @@ export const KNOWN = {
   landing: '#630',  // A tumbling body that lands lying snaps flat in one frame: its hip drops up to a body length
   climb: null,      // #631, fixed: a hit on a wall runner turned sideways on its wall stood it upright in one frame
   wall: '#632',     // A body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leans its head past it
-  short: '#633',    // A side ledge shorter than a lying body's hip is from its feet (under 50) holds no lying hip
+  short: null,      // #633, fixed: a side ledge shorter than a lying body's hip is from its feet held no lying hip
   throw: null,      // #634, fixed: a throw onto a ledge's end could land the feet just past the end, lying on air
   flip: '#635',     // A body falling on a ledge can turn its fall the other way and back, its head past the end
 };
@@ -337,7 +337,6 @@ export const INVARIANTS = [
         if (KNOWN.flip && f.state === 'fall' && f.fallSign !== prev.get(f).fallSign) continue;
         const p = S.platformAt(f.x, game.groundY(f.z) - f.alt);
         if (!p) continue;
-        if (KNOWN.short && p.x1 - p.x0 < 50) continue;
         // A ledge shorter than a lying body (a side ledge in a portrait world) holds the hip only (#529)
         const keys = p.x1 - p.x0 < 100 ? ['hip'] : ['hip', 'head'];
         for (const k of keys) {
@@ -426,8 +425,6 @@ export const INVARIANTS = [
         [...displaced.keys()].some((f) => Math.abs(f.x - x) < 2 || Math.abs(displaced.get(f) - x) < 2);
       for (const o of fresh) {
         if (o.type === 'crack' && o.kind === 'ground') {
-          // A throw lands the hip a lying body's length from its feet, past a ledge shorter than that
-          if (KNOWN.short && game.platforms.some((p) => p.x1 - p.x0 < 50 && Math.abs(o.y - p.y) <= TOL.mark && o.x > p.x0 - 50 && o.x < p.x1 + 50)) continue;
           if (!on(o.x, o.y)) out.push('a floor crack at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' on no surface');
         } else if (o.type === 'debris') {
           for (const b of o.bits) {
