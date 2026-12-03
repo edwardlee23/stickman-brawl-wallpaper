@@ -54,7 +54,7 @@ export const SHOTS = [
     props: { slowmofinish: v(true), reducemotion: v(false) }, shows: { ko: true } },
   { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3.5, props: { roundrules: v('king') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
-  { name: 'items', seed: 6, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
+  { name: 'items', seed: 12, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'boomerang' } },
   { name: 'platforms', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { platforms: v(true) } },
   { name: 'music', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 4, music: true,
