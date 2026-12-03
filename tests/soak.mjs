@@ -1,0 +1,511 @@
+// A seeded soak test (issue #629): runs simulated fights over a matrix of settings and checks,
+// after every step, physical rules that hold for every move, each written once against the
+// fighter, ragdoll, item and effect lists. Most bugs the per-issue tests caught broke one of
+// these rules in one move or setting; the sibling case in the next move broke the same rule.
+//
+// A stressor adds, at random moments, the hits, grabs and launches the fight itself makes
+// (from a fighter that could make them), so states the fight reaches only once an hour come up
+// within seconds: a hold hit on a body splatted against a wall, a reap of a fighter rising
+// beside a ledge.
+//
+// A failure names the case, the seed, the step and the time, so it replays with
+//   node scripts/soak.mjs --case <name> --seed <n>
+// tests/soak.test.mjs runs a fast subset in npm run check; scripts/soak.mjs runs the full
+// matrix (nightly, .github/workflows/soak.yml).
+import { loadMain } from './load-main.mjs';
+
+export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'super', 'magic', 'ninjutsu'];
+export const RULES = ['normal', 'king', 'ladder', 'survival'];
+export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280] };
+
+// Seconds of game time a step covers: the substep frame() takes at 60 fps and 100% speed
+export const DT = 1 / 60;
+
+// Tolerances, in world units
+export const TOL = {
+  surface: 0.5,     // A fighter lying or getting up is on a surface: aloft() allows half a unit
+  mark: 1,          // A landing ring, a floor crack or a chip is on a surface
+  ledgeEnd: 2,      // A lying body's hip and head are over its ledge
+  sink: 4,          // A joint of a body the fight lifts onto the floor is no deeper below it: a lying head rests 3 into it
+  ledgeSink: 8,     // A joint over a ledge is no deeper below its top: the lying pose rests a hand 6.6 below it
+  screen: 1,        // A head or a joint is inside the walls, and below the top of the screen
+  jump: 99,         // One body length (torso, neck, head and leg): the hip moves no farther in a step past its speed
+  flinch: 20,       // A flinch on the feet moves the hip no farther past its speed (pose changes reach about 19)
+  stuck: 12,        // Seconds a fighter may hold one state and spot (outside waiting and the banner)
+};
+
+const LYING = new Set(['fall', 'down', 'getup']);
+// States the fight moves a body in without its feet: held by the hip, thrown, knocked out
+const HELD = new Set(['launched', 'splat', 'thrown']);
+// Moves that leave a spot and appear at another in one step, by design
+const BLINK = new Set(['teleport', 'substitute', 'smoke']);
+// Moves that leave the surface by design: leaps, and runs to a wall or a target (the clones' rush)
+const LEAPS = new Set(['wallrun', 'slam', 'rising', 'dive', 'teleport', 'clones']);
+
+// The hip's move from the last step to this one past what the body's speed carries it, or null
+// where there is nothing to compare: a new fighter, a teleport, smoke escape or substitution
+function hipStep(f, p) {
+  if (!p || !p.J || !f.W || p.state === 'wait' || f.state === 'wait') return null;
+  if ((f.move && BLINK.has(f.move.type)) || (p.move && BLINK.has(p.move.type))) return null;
+  const J = f.rag ? f.rag.pts : f.W;
+  const carry = Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
+  return Math.hypot(J.hip.x - p.J.hip.x, J.hip.y - p.J.hip.y) - carry;
+}
+const moveOf = (p) => (p.move ? p.move.id : '-');
+// Breaks the current code still has, each filed as a bug: the checks skip them until the fix
+// lands, and the fix sets its entry to null. scripts/soak.mjs --known checks them too.
+export const KNOWN = {
+  landing: '#630',  // A tumbling body that lands lying snaps flat in one frame: its hip drops up to a body length
+  climb: '#631',    // A hit on a wall runner turned sideways on its wall stands it upright in one frame
+  wall: '#632',     // A body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leans its head past it
+  short: '#633',    // A side ledge shorter than a lying body's hip is from its feet (under 50) holds no lying hip
+  throw: '#634',    // A throw onto a ledge's end can land the feet just past the end, lying on air
+  flip: '#635',     // A body falling on a ledge can turn its fall the other way and back, its head past the end
+};
+
+const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
+  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT };';
+
+// Every case of the full matrix: each axis varied alone from a base fight, plus the corners
+// where axes meet (many fighters on ledges, items in a portrait world, ...)
+export function matrix() {
+  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null };
+  const cases = [];
+  const add = (o) => {
+    const c = { ...base, ...o };
+    c.name = caseName(c);
+    if (!cases.some((d) => d.name === c.name)) cases.push(c);
+  };
+  for (const count of [2, 8, 16]) for (const platforms of [true, false]) for (const items of [true, false]) add({ count, platforms, items });
+  for (const s of STYLES) for (const platforms of [true, false]) add({ styles: [s], platforms });
+  for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
+  for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
+  add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });
+  for (const change of ['resize', 'settings']) for (const size of Object.keys(SIZES)) add({ change, size });
+  return cases;
+}
+
+// The fast subset npm run check runs: cases picked to cover every axis at least once (ledges,
+// items, each figure size and world shape, the round rules, teams, a resize and a settings change),
+// with the base fight and the crowded one, which between them break each rule above when a fix
+// for one of #505, #529, #540, #584 or #585 is reverted
+export const FAST = {
+  seconds: 60,
+  cases: [
+    '8f ledges items all 100% landscape normal ffa steady',
+    '16f ledges items all 100% landscape normal ffa steady',
+    '2f flat noitems all 100% landscape normal ffa steady',
+    '8f ledges items all 100% portrait normal ffa steady',
+    '8f flat items all 200% 5:4 normal ffa steady',
+    '8f ledges items all 50% landscape normal ffa steady',
+    '8f ledges items all 100% landscape king teams steady',
+    '8f flat items all 100% landscape ladder ffa steady',
+    '8f ledges items all 100% landscape survival ffa steady',
+    '8f ledges items all 100% landscape normal ffa resize',
+    '8f ledges items all 100% 5:4 normal ffa settings',
+    '8f flat items judo 100% landscape normal ffa steady',
+    '8f flat items all 100% portrait normal ffa steady',
+  ],
+};
+
+export function caseName(c) {
+  return [
+    c.count + 'f', c.platforms ? 'ledges' : 'flat', c.items ? 'items' : 'noitems',
+    c.styles === 'all' ? 'all' : c.styles.join('+'), c.scale + '%', c.size, c.rules, c.mode, c.change || 'steady',
+  ].join(' ');
+}
+
+function load(c, seed, patch) {
+  const listeners = {};
+  const [width, height] = SIZES[c.size];
+  const properties = {
+    fightercount: { value: c.count }, gamemode: { value: c.mode }, roundrules: { value: c.rules },
+    figurescale: { value: c.scale }, platforms: { value: c.platforms }, items: { value: c.items },
+  };
+  for (const s of STYLES) properties['style' + s] = { value: c.styles === 'all' || c.styles.includes(s) };
+  const { game, window, context } = loadMain({
+    search: '?count=' + c.count + '&mode=' + c.mode, width, height, seed, expose: EXPOSE, properties, patch,
+    window: { addEventListener: (t, f) => (listeners[t] ||= []).push(f) },
+  });
+  const resize = (w, h) => { window.innerWidth = w; window.innerHeight = h; for (const f of listeners.resize || []) f(); };
+  game.window = window;
+  return { game, window, context, S: window.__soak, resize };
+}
+
+// A random number for the stressor and the mid-fight change, apart from the fight's own
+// Math.random, so they do not shift the fight's sequence
+function stream(seed) {
+  let s = (seed * 2654435761) >>> 0;
+  return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+
+// ---------- Stressor ----------
+// One of the fight's own actions, made by a fighter that could make it: a strike (plain, a hold
+// hit as the barrage and the clones make, a freeze as the ice makes, a launch), a grab with the
+// reach and height the grab's own check allows, or a launch as the click blast makes
+function stress(game, rnd) {
+  const all = game.fighters.filter((f) => f.alive && f.state !== 'wait' && f.W);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const enemies = (a) => all.filter((e) => e !== a && (game.cfg.mode !== 'teams' || e.team !== a.team) && e.hittable);
+  if (all.length < 2) return null;
+  const a = pick(all), es = enemies(a);
+  if (!es.length) return null;
+  const k = rnd();
+  if (k < 0.25) return act(game, a, es, rnd, pick);
+  if (k < 0.6) {
+    const e = pick(es);
+    // Moves that deal damage themselves; the reactive ones (shield, smoke, ...) have none to deal
+    const m = pick([...game.MOVES.filter((m) => !m.grab), ...game.SUPER, ...game.MAGIC, ...game.NINJA].filter((m) => m.dmg > 0));
+    const o = pick([{}, {}, { hold: true }, { hold: true }, { freeze: 0.5 + rnd() }, { big: true },
+      { launch: { vx: a.facing * (200 + 500 * rnd()), va: 200 + 500 * rnd() } }, { launch: { vx: a.facing * 900, va: 100 } }]);
+    // A stand-in for the attacker, facing the victim, as a shot or a clone strikes with
+    const by = { facing: Math.sign(e.x - a.x) || a.facing, owner: a };
+    e.takeHit(by, m, pick(['head', 'body', 'leg']), e.bodyPoint(), o);
+    return 'hit ' + m.id + ' ' + JSON.stringify(o) + ' on #' + e.id + ' (' + e.state + ')';
+  }
+  if (k < 0.85) {
+    const m = pick(game.MOVES.filter((m) => m.grab));
+    // The grab's own check (checkHit): an enemy within reach, 14 in depth and 30 in height
+    const near = es.filter((e) => Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
+    // A grabber starts its grab on its feet, from standing (it would be in the grab's own move)
+    if (!near.length || a.state !== 'idle' || a.aloft()) return null;
+    const e = pick(near);
+    a.facing = Math.sign(e.x - a.x) || a.facing;
+    const was = a.move;
+    a.move = m;
+    a.applyGrab(e);
+    a.move = was;
+    return 'grab ' + m.id + ' by #' + a.id + ' on #' + e.id;
+  }
+  const e = pick(es);
+  e.clearMove();
+  e.launch((rnd() < 0.5 ? -1 : 1) * (260 + 540 * rnd()), (220 + 480 * rnd()) * (0.3 + 1.2 * rnd()));
+  return 'launch #' + e.id;
+}
+
+// A fighter standing idle (walking, say, toward a ledge's end) acts now, as the fight has it act:
+// it starts the move the fight would pick against an enemy, or answers an attack it was warned
+// of with a shield or a smoke escape, as warn() does
+function act(game, a, es, rnd, pick) {
+  if (a.state !== 'idle' || a.aloft() || !es.length) return null;
+  const e = pick(es), S = game.window.__soak, k = rnd();
+  if (k < 0.25 && game.cfg.styles.magic) {
+    a.facing = Math.sign(e.x - a.x) || a.facing;
+    a.startMove(game.MOVE_BY.shield, true);
+    a.md.from = e; a.md.hold = S.SHIELD_UP;
+    return 'shield by #' + a.id;
+  }
+  if (k < 0.4 && game.cfg.styles.ninjutsu) {
+    a.startMove(game.MOVE_BY.smoke, true);
+    a.md.from = e.x; a.md.hold = S.SMOKE_OUT;
+    return 'smoke by #' + a.id;
+  }
+  const m = game.pickMove(a, e, Math.abs(e.x - a.x));
+  if (!m) return null;
+  a.target = e; a.facing = Math.sign(e.x - a.x) || a.facing;
+  a.startMove(m);
+  return m.id + ' by #' + a.id + ' at #' + e.id;
+}
+
+// Where the rules break most, the fight's own actions come more often than they would: at the
+// ends of a ledge (#383, #505), a fighter walking off one, as it does to chase a target below
+// (chaseSurface), acts there; and at the edge of a grab's height window (#46, #585), a fighter on
+// its feet grabs an enemy in the air beside it, as a grabber on a ledge does one jumping past
+function hotspots(game, rnd) {
+  const S = game.window.__soak;
+  const enemies = (a) => game.fighters.filter((e) => e !== a && e.alive && e.state !== 'wait' && (game.cfg.mode !== 'teams' || e.team !== a.team) && e.hittable);
+  for (const a of game.fighters) {
+    if (a.state !== 'idle' || a.aloft() || rnd() > 0.3) continue;
+    const m = game.MOVES.filter((m) => m.grab)[Math.floor(rnd() * 4)];
+    const e = enemies(a).find((e) => e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
+    if (!e) continue;
+    a.facing = Math.sign(e.x - a.x) || a.facing;
+    a.move = m;
+    a.applyGrab(e);
+    a.move = null;
+    return 'grab ' + m.id + ' by #' + a.id + ' on #' + e.id + ' in the air';
+  }
+  for (const a of game.fighters) {
+    if (a.state !== 'idle' || a.alt <= 0 || a.aloft() || Math.abs(a.vx) < 30 || rnd() > 0.5) continue;
+    const p = S.platformAt(a.x, game.groundY(a.z) - a.alt);
+    if (!p || (a.vx > 0 ? p.x1 - a.x : a.x - p.x0) > 6) continue;
+    const es = enemies(a);
+    const pick = (l) => l[Math.floor(rnd() * l.length)];
+    const what = act(game, a, es, rnd, pick);
+    if (what) return what + ' at a ledge end';
+  }
+  return null;
+}
+
+// ---------- Invariants ----------
+// Each takes the step's view and returns a list of failures, as strings
+const onSurface = (S, platforms, x, y, tol) =>
+  (y >= S.floorTop - tol && y <= S.floorTop + S.DEPTH + tol) ||
+  platforms.some((p) => Math.abs(y - p.y) <= tol && x >= p.x0 - tol && x <= p.x1 + tol);
+
+export const INVARIANTS = [
+  {
+    id: 'lying-on-air',
+    about: 'A fighter lying or getting up lies on the floor or a ledge, not above it',
+    check({ fighters, displaced, thrownOff }) {
+      const out = [];
+      for (const f of fighters) {
+        if (f.state !== 'down' && f.state !== 'getup') continue;
+        // A resize or Floating platforms moved its ledge from under it: it drops lying
+        if (displaced.has(f)) continue;
+        if (KNOWN.throw && thrownOff.has(f)) continue;
+        const gap = f.alt - f.surfaceAlt();
+        if (gap > TOL.surface) out.push('#' + f.id + ' ' + f.state + ' ' + gap.toFixed(1) + ' above the surface');
+      }
+      return out;
+    },
+  },
+  {
+    id: 'lying-past-ledge',
+    about: "A body falling, lying or getting up on a ledge keeps its hip and head over the ledge's span",
+    check({ fighters, game, S, prev }) {
+      const out = [];
+      for (const f of fighters) {
+        if (!LYING.has(f.state) || f.alt <= 0 || !f.W) continue;
+        // Knocked down after its joints were taken this step (a grab, a hit): the next step lays it along
+        if (!prev.get(f) || !LYING.has(prev.get(f).state)) continue;
+        if (KNOWN.flip && f.state === 'fall' && f.fallSign !== prev.get(f).fallSign) continue;
+        const p = S.platformAt(f.x, game.groundY(f.z) - f.alt);
+        if (!p) continue;
+        if (KNOWN.short && p.x1 - p.x0 < 50) continue;
+        // A ledge shorter than a lying body (a side ledge in a portrait world) holds the hip only (#529)
+        const keys = p.x1 - p.x0 < 100 ? ['hip'] : ['hip', 'head'];
+        for (const k of keys) {
+          const j = f.W[k];
+          const past = Math.max(p.x0 - j.x, j.x - p.x1);
+          if (past > TOL.ledgeEnd) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + past.toFixed(1) + ' past the ledge ' + p.x0.toFixed(0) + '..' + p.x1.toFixed(0));
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'move-off-ledge',
+    about: 'A move started on a ledge does not carry its fighter off the end into mid-air while it runs',
+    check({ fighters, prev, still }) {
+      const out = [];
+      if (still) return out;
+      for (const f of fighters) {
+        const p = prev.get(f);
+        if (!p || f.state !== 'attack' || p.state !== 'attack' || f.move !== p.move || !f.move) continue;
+        // A leap leaves its ledge on purpose, and a wall run runs off it to its wall
+        if (LEAPS.has(f.move.type)) continue;
+        // On a ledge last step, standing; in the air now, dropping, with no jump of its own
+        if (p.alt > 0 && !p.aloft && f.aloft() && f.va <= 0 && f.alt < p.alt) {
+          out.push('#' + f.id + ' ' + f.move.id + ' walked off a ledge at x ' + f.x.toFixed(1));
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'sunk',
+    about: 'No joint of a body on a ledge hangs below the ledge top inside its span, and no body the fight lifts onto the floor sinks below it',
+    check({ fighters, game, S, prev }) {
+      const out = [];
+      for (const f of fighters) {
+        if (!f.W || f.state === 'wait') continue;
+        const L = game.L, floor = game.groundY(f.z);
+        if (f.rag) {
+          // A ragdoll starts from the joints it was made from; the floor holds it from its first step on
+          if (!prev.get(f) || !prev.get(f).rag) continue;
+          for (const [k, o] of Object.entries(f.rag.pts)) {
+            const d = o.y - (floor - (k === 'head' ? L.head : 1.5));
+            if (d > TOL.sink) out.push('#' + f.id + ' ragdoll ' + k + ' ' + d.toFixed(1) + ' below the floor');
+          }
+          continue;
+        }
+        // Held by the hip or turned on its side, the body is lifted onto the surface under it (#496, #534)
+        const lifted = HELD.has(f.state) && f.state !== 'thrown' || f.state === 'getup' || (f.state === 'frozen' && f.iceHip);
+        // A thrown body follows its arc, held by the hip, which clears the ledges itself (#528)
+        const ledge = f.alt > 0 && !f.aloft() && f.state !== 'thrown' ? S.platformAt(f.x, floor - f.alt) : null;
+        for (const [k, j] of Object.entries(f.W)) {
+          const r = k === 'head' ? L.head : 0;
+          if (lifted && !ledge && j.y + r - floor > TOL.sink) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - floor).toFixed(1) + ' below the floor');
+          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y > TOL.ledgeSink) {
+            out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - ledge.y).toFixed(1) + ' below the top of its ledge');
+          }
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'marks-on-air',
+    about: 'A floor crack and a chip that comes to rest are on the floor or a ledge top',
+    check({ fresh, game, S, moved, displaced }) {
+      const out = [];
+      // A body thrown or falling as a resize or Floating platforms moved the ledges lands where they
+      // were, or where the resize put it
+      const on = (x, y) => onSurface(S, game.platforms, x, y, TOL.mark) || (moved && onSurface(S, moved, x, y, TOL.mark)) ||
+        [...displaced.keys()].some((f) => Math.abs(f.x - x) < 2 || Math.abs(displaced.get(f) - x) < 2);
+      for (const o of fresh) {
+        if (o.type === 'crack' && o.kind === 'ground') {
+          // A throw lands the hip a lying body's length from its feet, past a ledge shorter than that
+          if (KNOWN.short && game.platforms.some((p) => p.x1 - p.x0 < 50 && Math.abs(o.y - p.y) <= TOL.mark && o.x > p.x0 - 50 && o.x < p.x1 + 50)) continue;
+          if (!on(o.x, o.y)) out.push('a floor crack at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' on no surface');
+        } else if (o.type === 'debris') {
+          for (const b of o.bits) {
+            const x = Math.min(Math.max(o.x + b.vx * b.tl, 0), game.worldW), y = o.y + b.vy * b.tl + S.DEBRIS_G * b.tl * b.tl;
+            if (!on(x, y)) out.push('a chip comes to rest at ' + x.toFixed(1) + ', ' + y.toFixed(1) + ' on no surface');
+          }
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'off-screen',
+    about: 'No hip of a body, no head or shoulders of a body lying, splatted or knocked out, and no item at rest, is past a side wall or above the top of the screen',
+    check({ fighters, game, S, prev }) {
+      const out = [];
+      const W = game.worldW, t = TOL.screen;
+      for (const f of fighters) {
+        if (!f.W || f.state === 'wait') continue;
+        const p = prev.get(f);
+        // Knocked down or out after its joints were taken this step: the next step brings it inside
+        if ((f.rag && (!p || !p.rag)) || (LYING.has(f.state) && (!p || !LYING.has(p.state)))) continue;
+        const J = f.rag ? f.rag.pts : f.W;
+        // A standing, leaping or tumbling body at a wall leans its head and shoulders past it
+        const keys = KNOWN.wall && !f.rag && !LYING.has(f.state) && f.state !== 'splat' ? ['hip'] : ['head', 'sh', 'hip'];
+        for (const k of keys) {
+          // A head is off screen once it is wholly past the wall: its centre one head radius past
+          const j = J[k], r = k === 'head' ? -game.L.head : 0;
+          if (j.x - r < -t || j.x + r > W + t) out.push('#' + f.id + ' ' + (f.rag ? 'ragdoll' : f.state) + ' ' + moveOf(f) + ' ' + k + ' at x ' + j.x.toFixed(1));
+          if (j.y - r < -t) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' at y ' + j.y.toFixed(1));
+        }
+      }
+      for (const it of game.items) {
+        if (!it.rest) continue;
+        const y = game.groundY(it.z) - it.alt;
+        if (it.x < -t || it.x > W + t || y < -t || y > S.worldH + t) out.push('a ' + it.kind + ' at rest at ' + it.x.toFixed(1) + ', ' + y.toFixed(1));
+      }
+      return out;
+    },
+  },
+  {
+    id: 'jump',
+    about: 'No body moves farther in one step than one body length past what its speed explains, outside a teleport, smoke escape or substitution',
+    check({ fighters, prev, still }) {
+      const out = [];
+      if (still) return out;
+      for (const f of fighters) {
+        const p = prev.get(f), d = hipStep(f, p);
+        if (d === null) continue;
+        if (KNOWN.landing && f.state === 'down' && !LYING.has(p.state)) continue;
+        if (d > TOL.jump) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
+      }
+      return out;
+    },
+  },
+  {
+    id: 'flinch-jump',
+    about: 'A hit that leaves its target flinching on its feet moves its body no farther than the push explains',
+    check({ fighters, prev, still }) {
+      const out = [];
+      if (still) return out;
+      for (const f of fighters) {
+        const p = prev.get(f);
+        if (f.state !== 'hit' || !p) continue;
+        if (KNOWN.climb && p.move && p.move.type === 'wallrun') continue;
+        const d = hipStep(f, p);
+        if (d !== null && d > TOL.flinch) out.push('#' + f.id + ' ' + p.state + '->hit ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
+      }
+      return out;
+    },
+  },
+];
+
+// The stuck check spans many steps, so it keeps its own record of each fighter
+function stuckCheck(fighters, S, memo, time) {
+  const out = [];
+  for (const f of fighters) {
+    if (!f.alive || f.state === 'wait' || S.roundOver) { memo.delete(f); continue; }
+    const m = memo.get(f);
+    const moved = !m || m.state !== f.state || Math.hypot(f.x - m.x, f.alt - m.alt, f.z - m.z) > 2;
+    if (moved) { memo.set(f, { state: f.state, x: f.x, z: f.z, alt: f.alt, t: time }); continue; }
+    if (time - m.t > TOL.stuck && !m.told) {
+      m.told = true;
+      out.push('#' + f.id + ' held ' + f.state + ' at x ' + f.x.toFixed(1) + ', alt ' + f.alt.toFixed(1) + ' for ' + (time - m.t).toFixed(1) + ' s');
+    }
+  }
+  return out;
+}
+INVARIANTS.push({ id: 'stuck', about: 'No fighter holds one state and spot for ' + TOL.stuck + ' s while not waiting or knocked out' });
+
+// Runs case c from seed for the given seconds of game time and returns every failure, as
+// { id, step, time, what, last }: last is the stressor's last action before it. With
+// stressRate 0 the fight runs untouched.
+export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20, trace, patch } = {}) {
+  const { game, S, resize, window } = load(c, seed, patch);
+  const rnd = stream(seed);
+  const fails = [];
+  const seen = new WeakSet(Array.from(game.fx));
+  // displaced: each body a mid-fight change moved its ledge from under, with where a throw under way lands it
+  const prev = new Map(), memo = new Map(), displaced = new Map(), thrownOff = new Set();
+  let moved = null;   // The ledges before the last mid-fight change, for 1.5 s after it
+  const [w0, h0] = SIZES[c.size];
+  const steps = Math.round(seconds / DT);
+  let last = null, fighters = game.fighters;
+  for (let i = 0; i < steps && fails.length < max; i++) {
+    let still = false;
+    // A mid-fight change at a third and two thirds of the way: a resize, or settings that do
+    // not start a new round (Floating platforms, Items, a style)
+    if (c.change && (i === Math.floor(steps / 3) || i === Math.floor(2 * steps / 3))) {
+      still = true;
+      for (const f of game.fighters) if ((LYING.has(f.state) || f.state === 'thrown') && f.alt > 0) displaced.set(f, f.x);
+      moved = { ledges: game.platforms.map((p) => ({ ...p })), until: i + 90 };
+      if (c.change === 'resize') {
+        const k = i === Math.floor(steps / 3);
+        resize(k ? Math.round(w0 * 0.7) : w0, k ? Math.round(h0 * 1.1) : h0);
+      } else {
+        const on = i !== Math.floor(steps / 3);
+        window.wallpaperPropertyListener.applyUserProperties({ platforms: { value: on ? c.platforms : !c.platforms }, items: { value: on ? c.items : !c.items }, stylemagic: { value: on } });
+      }
+    }
+    if (stressRate > 0 && rnd() < stressRate * DT) last = stress(game, rnd) ?? last;
+    if (stressRate > 0 && game.platforms.length) last = hotspots(game, rnd) ?? last;
+    game.update(DT);
+    // A new round puts new fighters at their marks: nothing is compared across it
+    if (game.fighters !== fighters) { fighters = game.fighters; prev.clear(); memo.clear(); displaced.clear(); thrownOff.clear(); still = true; }
+    const fresh = [];
+    for (const o of game.fx) if (!seen.has(o)) { seen.add(o); fresh.push(o); }
+    for (const f of [...displaced.keys()]) {
+      if (!LYING.has(f.state) && f.state !== 'thrown') displaced.delete(f);
+      else if (f.th) displaced.set(f, f.th.hx1);
+    }
+    for (const f of fighters) {
+      const p = prev.get(f);
+      if (p && p.state === 'thrown' && f.state === 'down') thrownOff.add(f);
+      else if (!LYING.has(f.state)) thrownOff.delete(f);
+    }
+    if (moved && i > moved.until) moved = null;
+    const view = { game, S, fighters, prev, fresh, still, displaced, thrownOff, moved: moved && moved.ledges };
+    const time = (i + 1) * DT;
+    if (trace) trace(view, i + 1);
+    for (const inv of INVARIANTS) {
+      if (!inv.check || (only && !only.includes(inv.id))) continue;
+      for (const what of inv.check(view)) fails.push({ id: inv.id, step: i + 1, time, what, last });
+    }
+    if (!only || only.includes('stuck')) for (const what of stuckCheck(fighters, S, memo, time)) fails.push({ id: 'stuck', step: i + 1, time, what, last });
+    prev.clear();
+    for (const f of fighters) {
+      const J = f.rag ? f.rag.pts : f.W;
+      prev.set(f, {
+        state: f.state, move: f.move, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign,
+        J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,
+      });
+    }
+  }
+  return fails;
+}
+
+// One line naming a failure, so it can be replayed
+export const describe = (c, seed, f) =>
+  '[' + f.id + '] ' + c.name + ', seed ' + seed + ', step ' + f.step + ' (t ' + f.time.toFixed(2) + ' s): ' + f.what +
+  (f.last ? '; last stressor action: ' + f.last : '');

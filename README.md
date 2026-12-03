@@ -219,7 +219,9 @@ been clicked once.
 
 There is no build step: `wallpaper/index.html` loads `wallpaper/main.js`
 directly. See [AGENTS.md](AGENTS.md) for the commands and rules, and
-[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. `npm run check`
+runs the tests, with a fast part of the soak test; `node scripts/soak.mjs` runs
+the soak test's full matrix, as the nightly workflow does.
 
 ## License
 
