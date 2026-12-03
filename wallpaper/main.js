@@ -659,7 +659,7 @@ function clash(a, b, Ha, Hb) {
   const M = mid(Ha, Hb);
   for (const f of [a, b]) {
     f.hitDone = true; f.chain = null; f.combo = 0; f.clearMove();
-    f.state = 'hit'; f.st = 0; f.dur = CLASH_STAGGER; f.vx = -f.facing * 220; f.dash = 0;
+    f.setState('hit'); f.dur = CLASH_STAGGER; f.vx = -f.facing * 220;
     if (!f.aloft()) dust(f.x, groundY(f.z) - f.alt, 3, -f.facing, 0.8);
   }
   addFx({ type: 'ring', x: M.x, y: M.y, r0: 4, r1: 46, dur: 0.3, w: 3 });
@@ -1172,12 +1172,52 @@ const LAG = { w: 22, z: 0.45, max: { head: 3, hand: 5 }, amax: 3000 };
 const LAG_PARENT = { head: 'sh', hF: 'eF', hB: 'eB' };
 // The pose keys of the limb that leads each joint a strike can land with
 const LEAD_LIMB = { hF: ['aF', 'eF'], hB: ['aB', 'eB'], eF: ['aF'], eB: ['aB'], fF: ['lF', 'kF'], fB: ['lB', 'kB'], kF: ['lF'], kB: ['lB'] };
+// ---------- State changes (#628) ----------
+// Every change of a fighter's state goes through Fighter.setState, which starts the new state as
+// STATE_ENTER says, and every end of a move goes through Fighter.clearMove, which resets what
+// MOVE_FIELDS lists. Each field set for one state or move is reset in one place here, so it does
+// not carry into the next: an afterimage trail, a dash or its speed (#30, #169, #246, #342, #502,
+// #586), a special's look cut short (#3, #120, #170, #353), a turn of the body (#347, #389).
+// tests/soak.mjs (state-fields) checks after every step of its fights that none is left over,
+// and tests/state-table.test.mjs that it notices each entry here taken away.
+//
+// The fields a move sets for its look and its motion, back to these when the move ends, whatever
+// ends it: its own end (endMove), a hit, a knockdown, a throw, a clash or a parry cutting it
+// short, the next strike of a combo or a follow-up starting, or any other change of state. A hit
+// that sets a tumbling body tumbling on keeps its spin (takeHit, #347, #389)
+const MOVE_FIELDS = { move: null, md: null, spin: false, hover: false, ghost: false, invis: false, alpha: 1, rot: 0, aura: 0, trailOn: false };
+// Kept when a move runs to its end: its glow fades out over half a second (update()) instead of
+// going out at once; a move cut short drops it at once
+const MOVE_END_KEEPS = new Set(['aura']);
+// A dash and its afterimages run on the feet and in the air (a jump keeps the dash it starts
+// from); entering any other state ends them (#169, #342, #586), stopping the dash's speed first
+// where the state keeps the speed it had (startMove, warn)
+const DASH_ENDS = { dash: 0, trailOn: false };
+// What entering each state sets. On purpose, some fields carry on:
+// - launched: launch() turns the afterimages on after entering it, for a launch that is not quiet
+// - ko: the afterimages stay on through the knockout's flight, slow motion included (update())
+// - a hold hit on a tumbling body keeps it launched, with its spin and trail (takeHit, #535)
+// - a combo's next strike keeps its reeling target in its flinch, stretched (chainOn, #465)
+// - hit stop (freeze) pauses the fight without changing any state
+const STATE_ENTER = {
+  // Upright, as a body thawing from ice spun in a tumble (#389); landing ends an air dash's
+  // afterimages (onLand)
+  idle: { rot: 0, trailOn: false },
+  air: { rot: 0 },
+  attack: DASH_ENDS, block: DASH_ENDS, hit: DASH_ENDS, frozen: DASH_ENDS, launched: DASH_ENDS,
+  thrown: DASH_ENDS, fall: DASH_ENDS,
+  splat: { trailOn: false },          // A wall stops the tumble's afterimages
+  down: { trailOn: false },           // So does a landing that does not bounce
+  getup: {},
+  ko: { dash: 0, trailOn: true },
+  wait: {},
+};
 class Fighter {
   constructor(id, x, z, team, hue) {
     Object.assign(this, { id, x, z, team, hue });
     this.maxHp = 100;                     // Full health; a king has double
     this.hp = 100; this.facing = 1; this.vx = 0; this.vz = 0; this.alt = 0; this.va = 0;
-    this.state = 'idle'; this.st = 0; this.dur = 0; this.time = rand(0, 10);
+    this.setState('idle'); this.dur = 0; this.time = rand(0, 10);
     this.pose = clonePose(GUARD); this.from = null; this.move = null; this.md = null; this.nextMove = null;
     this.target = null; this.retarget = 0; this.cool = rand(0.4, 1.4); this.evade = 0; this.dash = 0;
     this.rot = 0; this.rotV = 0; this.fallSign = -1; this.walk = 0; this.spin = false; this.hover = false;
@@ -1191,6 +1231,13 @@ class Fighter {
     this.reachT = 0;                      // Seconds the queued move has been out of reach
     this.standoff = 0; this.standoffD = 0; this.circle = 1;   // Spacing: seconds left, distance held, way round in depth
     this.V = null; this.resetLook();      // The drawn joints, and the spring offset they are drawn with
+  }
+  // Every change of state goes through here (#628): it ends a move left running, and starts the
+  // new state as STATE_ENTER says
+  setState(next) {
+    if (this.move && next !== 'attack') this.clearMove();
+    Object.assign(this, STATE_ENTER[next]);
+    this.state = next; this.st = 0;
   }
   get alive() { return this.state !== 'ko'; }
   get hittable() {
@@ -1349,12 +1396,12 @@ class Fighter {
       case 'hit': {
         const u = clamp((this.st / this.dur - 0.3) / 0.7, 0, 1);
         lerpPose(FLINCH, GUARD, ease(u), this.pose);
-        if (this.st >= this.dur) this.state = this.aloft() ? 'air' : 'idle';
+        if (this.st >= this.dur) this.setState(this.aloft() ? 'air' : 'idle');
         break;
       }
       case 'block':
         lerpPose(this.pose, BLOCK, Math.min(1, dt * 20), this.pose);
-        if (this.st >= this.dur) this.state = 'idle';
+        if (this.st >= this.dur) this.setState('idle');
         break;
       case 'fall': {
         const u = Math.min(1, this.st / this.dur);
@@ -1364,19 +1411,19 @@ class Fighter {
         // before the fall ends, so the quake is on the surface it lands on, not in the air (#585)
         if (u >= 1 && !this.aloft()) {
           quake(this.x, groundY(this.z) - this.alt, 50, groundY(this.z));
-          this.state = 'down'; this.st = 0; this.downDur = rand(0.7, 1.4);
+          this.setState('down'); this.downDur = rand(0.7, 1.4);
           if (this.hp <= 0) this.koPending = true;
         }
         break;
       }
       case 'down':
-        if (this.st >= this.downDur) { this.state = 'getup'; this.st = 0; }
+        if (this.st >= this.downDur) this.setState('getup');
         break;
       case 'frozen':
         // Held in its pose inside the ice; it still falls if frozen in the air
         if (this.st >= this.dur) {
           // It breaks out upright: a spin kept through the ice (#389) ends with it
-          this.state = this.aloft() ? 'air' : 'idle'; this.st = 0; this.cool = rand(0.1, 0.3); this.rot = 0; this.rotV = 0;
+          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3); this.rotV = 0;
           spawnSparks(this.x, groundY(this.z) - this.alt - 40, ELEMENT.ice, 10);
           sfx('freeze', this.x, 0.5);
         }
@@ -1389,7 +1436,7 @@ class Fighter {
         else lerpPose(CROUCH, GUARD, ease((u - 0.5) * 2), this.pose);
         // The juggle count starts over now, not at the next updIdle(): a fighter updated later in
         // this step may launch it first (#433)
-        if (u >= 1) { this.rot = 0; this.state = 'idle'; this.cool = rand(0.2, 0.6); this.juggle = 0; }
+        if (u >= 1) { this.setState('idle'); this.cool = rand(0.2, 0.6); this.juggle = 0; }
         break;
       }
       case 'thrown': {
@@ -1403,7 +1450,7 @@ class Fighter {
           impact(th.hx, groundY(this.z) - this.alt - 6, true);
           this.rot = -Math.PI / 2; this.fallSign = -1;
           this.x = clamp(th.hx1 + this.facing * th.lie, 14, worldW - 14);
-          this.th = null; this.state = 'down'; this.st = 0; this.downDur = rand(0.9, 1.5);
+          this.th = null; this.setState('down'); this.downDur = rand(0.9, 1.5);
           if (this.hp <= 0) this.koPending = true;
         }
         return;
@@ -1469,7 +1516,7 @@ class Fighter {
     this.dashed = false; this.dj = false;
     spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 5, true);
     dust(this.x, groundY(this.z) - this.alt, 4);
-    if (this.state === 'air') { this.state = 'idle'; this.st = 0; this.trailOn = false; }
+    if (this.state === 'air') this.setState('idle');
     // A wall run ends on landing after its leap; its run goes on, as from the middle ledge it
     // drops to a side ledge or the floor on the way to the wall (#346)
     else if (this.state === 'attack' && this.move.type === 'wallrun' && this.md.ph !== 'run') this.endMove();
@@ -1477,7 +1524,7 @@ class Fighter {
 
   updIdle(dt) {
     const tp = Object.assign(TMP, GUARD);
-    if (this.aloft()) { this.state = 'air'; return; }
+    if (this.aloft()) { this.setState('air'); return; }
     // Back on its feet by any path (getup, a thaw, a hold hit, a special's landing): the
     // juggle count and the air dash and double jump start over
     this.juggle = 0; this.dashed = false; this.dj = false;
@@ -1563,7 +1610,7 @@ class Fighter {
       // this depth, so a target on the same ledge is level whatever its depth (#386)
       if (rand(0, 1) < dt * (altSeen(this, t) - this.alt > 60 ? 1.2 : 0.22)) {
         this.va = rand(480, 640); this.alt += 1; this.vx = this.facing * rand(100, 260);
-        this.state = 'air'; this.st = 0; this.cool = rand(0.1, 0.35);
+        this.setState('air'); this.cool = rand(0.1, 0.35);
         return;
       }
       const altOK = m.type ? specialFits(this, m, t) : Math.abs(t.alt - this.alt) < 35;
@@ -1638,7 +1685,7 @@ class Fighter {
       // The target is higher: get under its platform, then jump high enough to clear its top
       if (this.x > theirs.x0 - 30 && this.x < theirs.x1 + 30 && rand(0, 1) < dt * 4) {
         this.va = Math.sqrt(2 * G * (feet - theirs.y + 30)); this.alt += 1;
-        this.vx = sgn(t.x - this.x) * 120; this.state = 'air'; this.st = 0;
+        this.vx = sgn(t.x - this.x) * 120; this.setState('air');
         return true;
       }
       goal = clamp(t.x, theirs.x0 + 10, theirs.x1 - 10);
@@ -1663,12 +1710,12 @@ class Fighter {
   startMove(m, surprise, chained) {
     if (!chained) this.combo = 0;
     this.chain = null;
-    this.state = 'attack'; this.st = 0; this.move = m; this.nextMove = null; this.reachT = 0; this.hover = false;
-    this.hitDone = false; this.prevHP = null; this.from = clonePose(this.pose);
     // A move ends a dash, as a block does (#169), so the dash speed and afterimages do not
-    // carry a shield, a smoke escape or the move's own pose along (#342)
+    // carry a shield, a smoke escape or the move's own pose along (#342); the move before it ends
     if (this.dash > 0) this.vx = 0;
-    this.dash = 0; this.trailOn = false;
+    if (this.move) this.clearMove();
+    this.setState('attack'); this.move = m; this.nextMove = null; this.reachT = 0;
+    this.hitDone = false; this.prevHP = null; this.from = clonePose(this.pose);
     this.md = { ph: INIT_PHASE[m.type], next: 0.05, fired: 0 };
     stats.att[m.id] = (stats.att[m.id] || 0) + 1;
     if (m.staff && this.held) this.held.n--;
@@ -1708,10 +1755,9 @@ class Fighter {
       const fly = this.move.speed ? Math.abs(e.x - this.x) / this.move.speed : this.move.type === 'beam' ? BEAM_WARN : 0;
       const r = rand(0, 1), guard = !grab && !unguardable;
       if (guard && r < 0.25) {
-        e.state = 'block'; e.st = 0; e.dur = (this.move.wind || 0.3) + (this.move.act || 0.4) + rand(0.05, 0.2) + fly;
         // A block ends a dash, so its speed and afterimages do not carry the blocker on (#169)
         if (e.dash > 0) e.vx = 0;
-        e.dash = 0; e.trailOn = false;
+        e.setState('block'); e.dur = (this.move.wind || 0.3) + (this.move.act || 0.4) + rand(0.05, 0.2) + fly;
         e.facing = sgn(this.x - e.x);
       } else if (r >= 0.25 && r < 0.37) {
         e.evade = 0.3; e.vx = sgn(e.x - this.x) * rand(160, 230);
@@ -1766,9 +1812,8 @@ class Fighter {
   endMove() {
     this.poofClones();
     if (this.move && !this.move.type && !this.hitDone) { stats.whiff++; sfx('whiff', this.x); }
-    this.state = this.aloft() ? 'air' : 'idle'; this.st = 0;
-    this.move = null; this.md = null; this.spin = false; this.hover = false; this.ghost = false;
-    this.rot = 0; this.trailOn = false; this.invis = false; this.alpha = 1; this.vz = 0;
+    this.clearMove(true);
+    this.setState(this.aloft() ? 'air' : 'idle'); this.vz = 0;
     this.cool = rand(0.15, 0.7) * musicDelay();
   }
 
@@ -2307,7 +2352,7 @@ class Fighter {
     sfx('poof', this.x);
     this.subFrom = null; stats.subs++;
     this.clearMove();
-    this.state = 'idle'; this.vx = 0; this.vz = 0;
+    this.setState('idle'); this.vx = 0; this.vz = 0;
     this.appearBehind(att);
     // The attack that follows goes for the attacker, whoever this fighter was after before
     this.target = att; this.retarget = rand(1.2, 3);
@@ -2586,8 +2631,8 @@ class Fighter {
     spawnSparks(H.x, H.y, '#ffffff', 10);
     sfx('block', H.x, 1.4); hitStop(0.06);
     att.clearMove(); att.chain = null; att.combo = 0;
-    att.state = 'hit'; att.st = 0; att.dur = PARRY_STAGGER; att.vx = -att.facing * 90;
-    this.state = 'idle'; this.st = 0;
+    att.setState('hit'); att.dur = PARRY_STAGGER; att.vx = -att.facing * 90;
+    this.setState('idle');
     const dist = Math.abs(att.x - this.x);
     // The staggered attacker slides back and leans away, so a counter reaches past where it will
     // be when the strike lands, halfway through its active time, by a margin of 10 (#583)
@@ -2677,7 +2722,7 @@ class Fighter {
         if (!hits || nx === hx1) break;
         hx1 = nx;
       }
-      e.facing = -af; e.state = 'thrown'; e.st = 0; e.from = clonePose(e.pose); e.alt = land;
+      e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
       e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie };
     } else {
       e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
@@ -2693,12 +2738,12 @@ class Fighter {
     md.clones = null;
   }
 
-  // Drops the current move and every visual state a special leaves behind
-  // (afterimage fists, fade, invisibility, aura, trail, body rotation).
-  clearMove() {
+  // Drops the current move and every visual state a special leaves behind (afterimage fists,
+  // fade, invisibility, aura, trail, body rotation), as MOVE_FIELDS lists them. ran: the move ran
+  // to its end (endMove), which keeps what MOVE_END_KEEPS lists
+  clearMove(ran) {
     this.poofClones();
-    this.move = null; this.md = null; this.spin = false; this.hover = false; this.ghost = false;
-    this.invis = false; this.alpha = 1; this.aura = 0; this.rot = 0; this.trailOn = false;
+    for (const k in MOVE_FIELDS) if (!ran || !MOVE_END_KEEPS.has(k)) this[k] = MOVE_FIELDS[k];
   }
 
   // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
@@ -2761,7 +2806,7 @@ class Fighter {
     if (o.freeze && !wasFrozen) {
       // A body tumbling or splatted, held by its hip, is held by it in the ice too, so it does not jump (#534)
       this.iceHip = this.state === 'launched' || this.state === 'splat';
-      this.state = 'frozen'; this.st = 0; this.dur = o.freeze;
+      this.setState('frozen'); this.dur = o.freeze;
       this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin;
       return;
     }
@@ -2782,7 +2827,7 @@ class Fighter {
       this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin;
       return;
     }
-    this.state = 'hit'; this.st = 0; this.dash = 0; this.trailOn = false;
+    this.setState('hit');
     if (o.hold) {
       this.dur = 0.22; this.vx = dir * 20;
       if (this.aloft()) this.va = Math.max(this.va, 90);
@@ -2795,8 +2840,8 @@ class Fighter {
   }
 
   launch(vx, va, quiet) {
-    this.state = 'launched'; this.st = 0; this.vx = vx; this.va = va;
-    this.alt = Math.max(this.alt, 2); this.hover = false; this.move = null; this.spin = false;
+    this.setState('launched'); this.vx = vx; this.va = va;
+    this.alt = Math.max(this.alt, 2);
     if (!quiet) { this.juggle++; stats.launches++; }
     this.rotV = sgn(vx) * this.facing * -rand(7, 13);
     this.trailOn = !quiet;
@@ -2919,10 +2964,10 @@ class Fighter {
         debris(side < 0 ? 0 : worldW, wy, 10, -side, groundY(this.z));
         addFx({ type: 'ring', x: side < 0 ? 0 : worldW, y: wy, r0: 4, r1: 60, dur: 0.3, w: 3 });
         shake = Math.max(shake, 10); hitStop(0.07);
-        this.state = 'splat'; this.st = 0; this.vx = 0; this.va = 0; this.splatSide = side;
+        this.setState('splat'); this.vx = 0; this.va = 0; this.splatSide = side;
         // Back first and upright, facing away from the wall, so the whole body stays on screen
         // and a knockout here leaves a ragdoll already inside the walls (issue #223)
-        this.facing = -side; this.rot = 0; this.trailOn = false; stats.splats++;
+        this.facing = -side; this.rot = 0; stats.splats++;
         this.offWall(SPLAT); this.offWall();
         if (this.hp <= 0) this.koPending = true;
         return;
@@ -2942,14 +2987,13 @@ class Fighter {
         this.va = -this.va * 0.42; this.vx *= 0.6; this.rotV *= 0.7;
         quake(this.x, gy, 80, groundY(this.z));
       } else {
-        this.trailOn = false;
         const r = ((this.rot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const fs = r < Math.PI ? 1 : -1;
         this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
         // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
         const ledge = base > 0 ? platformAt(this.x, gy) : null;
         this.x = clamp(this.x - fs * this.facing * 44, Math.max(14, ledge ? ledge.x0 : 0), Math.min(worldW - 14, ledge ? ledge.x1 : worldW));
-        this.vx = 0; this.va = 0; this.state = 'down'; this.st = 0; this.downDur = rand(0.6, 1.2);
+        this.vx = 0; this.va = 0; this.setState('down'); this.downDur = rand(0.6, 1.2);
         spawnSparks(this.x, gy, 'rgba(200,200,200,0.6)', 8, true);
         if (this.hp <= 0) this.koPending = true;
       }
@@ -2957,13 +3001,12 @@ class Fighter {
   }
 
   knockDown(dir, dur) {
-    this.state = 'fall'; this.st = 0; this.dur = dur; this.from = clonePose(this.pose);
+    this.clearMove(); this.setState('fall'); this.dur = dur; this.from = clonePose(this.pose);
     this.fallSign = this.facing === -dir ? -1 : 1;     // Facing the attacker means falling backward
-    this.clearMove();
   }
 
   ko(vx, vy) {
-    this.state = 'ko'; this.st = 0; this.clearMove(); this.trailOn = true;
+    this.clearMove(); this.setState('ko');
     this.rag = makeRag(this.W, vx, vy); stats.ko++; sfx('ko', this.x);
     this.resetLook();
     lastKO = this;
@@ -3069,7 +3112,7 @@ function applyRoundRules(prev, decided) {
     a.x = worldW * 0.4; b.x = worldW * 0.6; a.facing = 1; b.facing = -1;
     // The rest wait at the sides, alternating left and right, facing the middle
     const rest = order.slice(2);
-    for (const f of rest) { f.state = 'wait'; ladderQueue.push(f); }
+    for (const f of rest) { f.setState('wait'); ladderQueue.push(f); }
     layoutWaiting(rest.filter((f, j) => j % 2 === 0), rest.filter((f, j) => j % 2));
   }
 }
@@ -3107,7 +3150,7 @@ function ladderStepIn() {
   while (active < 2 && ladderQueue.length) {
     const f = ladderQueue.shift();
     if (!f.alive || f.state !== 'wait') continue;
-    f.state = 'idle'; f.st = 0; f.cool = rand(0.3, 0.8); f.target = null; f.retarget = 0;
+    f.setState('idle'); f.cool = rand(0.3, 0.8); f.target = null; f.retarget = 0;
     active++;
     roundTime = 0;   // Each bout gets the full time before the round times out
   }
