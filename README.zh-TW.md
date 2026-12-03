@@ -179,7 +179,8 @@
 ## 開發
 
 沒有建置步驟：`wallpaper/index.html` 直接載入 `wallpaper/main.js`。指令與規則見
-[AGENTS.md](AGENTS.md)，開 pull request 前請先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+[AGENTS.md](AGENTS.md)，開 pull request 前請先看 [CONTRIBUTING.md](CONTRIBUTING.md)。`npm run check`
+執行測試，含 soak 測試的快速部分；`node scripts/soak.mjs` 執行 soak 測試的完整矩陣，與每晚的 workflow 相同。
 
 ## 授權
 

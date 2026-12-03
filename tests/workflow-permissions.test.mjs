@@ -77,6 +77,17 @@ test('CI reads the repository and nothing more (#428)', () => {
   assert.doesNotMatch(ci, /write/);
 });
 
+test('the nightly soak reads the repository and nothing more (#629)', () => {
+  const soak = read('soak.yml');
+  const perms = topBlock(soak, 'permissions');
+  assert.equal(perms.inline, '');
+  assert.equal(perms.body, 'contents: read');
+  assert.doesNotMatch(soak, /write/);
+  // Each action pinned to a commit, as in ci.yml
+  for (const m of soak.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1] + ' is not pinned to a commit');
+  assert.match(soak, /^ {4}- cron: /m, 'the soak runs on a schedule');
+});
+
 test('every checkout leaves no credentials behind (#133, #428)', () => {
   let checkouts = 0;
   for (const [name, text] of workflows) {
