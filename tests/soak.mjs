@@ -51,6 +51,33 @@ function hipStep(f, p) {
   const carry = Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
   return Math.hypot(J.hip.x - p.J.hip.x, J.hip.y - p.J.hip.y) - carry;
 }
+// Moves that leave afterimages of their own (the rising strike, the dive, the slam, the teleport,
+// the wall run), and moves that hide their fighter (the teleport, the smoke escape)
+const TRAIL_MOVES = new Set(['rising', 'dive', 'slam', 'teleport', 'wallrun']);
+const UNSEEN_MOVES = new Set(['teleport', 'smoke']);
+// States on the feet or in the air, where a dash runs; and the guard states, which stand upright
+const FOOTWORK = new Set(['idle', 'air']);
+const UPRIGHT = new Set(['idle', 'air', 'block', 'hit']);
+// States a special's glow fades out in: on the feet, in the air, in a move, behind a block
+const GLOW = new Set(['idle', 'air', 'attack', 'block']);
+// The fields of fighter f that a state or move before the current one left behind (#628)
+export function carried(f) {
+  const out = [], s = f.state, att = s === 'attack', type = f.move && f.move.type;
+  if (!att) {
+    if (f.move) out.push('move ' + f.move.id);
+    if (f.md) out.push('md');
+    for (const k of ['spin', 'hover', 'ghost']) if (f[k]) out.push(k);
+    if (f.alpha !== 1) out.push('alpha ' + f.alpha.toFixed(2));
+  }
+  if (f.invis && !(att && UNSEEN_MOVES.has(type))) out.push('invis');
+  if (f.dash > 0 && !FOOTWORK.has(s)) out.push('dash');
+  if (f.trailOn && !(f.dash > 0 && FOOTWORK.has(s)) && !(att && TRAIL_MOVES.has(type)) && s !== 'launched' && s !== 'ko') out.push('trailOn');
+  if (f.rot !== 0 && UPRIGHT.has(s)) out.push('rot ' + f.rot.toFixed(2));
+  // A fall turns the body from upright to lying, toward fallSign
+  if (s === 'fall' && (Math.abs(f.rot) > Math.PI / 2 + 1e-9 || f.rot * f.fallSign < 0)) out.push('rot ' + f.rot.toFixed(2) + ' in a fall');
+  if (f.aura > 0 && !GLOW.has(s)) out.push('aura');
+  return out;
+}
 const moveOf = (p) => (p.move ? p.move.id : '-');
 // Breaks the current code still has, each filed as a bug: the checks skip them until the fix
 // lands, and the fix sets its entry to null. scripts/soak.mjs --known checks them too.
@@ -208,13 +235,32 @@ function act(game, a, es, rnd, pick) {
   return m.id + ' by #' + a.id + ' at #' + e.id;
 }
 
-// Where the rules break most, the fight's own actions come more often than they would: at the
+// Where the rules break most, the fight's own actions come more often than they would: a
+// knockout of a teleport's target while its fighter is unseen; at the
 // ends of a ledge (#383, #505), a fighter walking off one, as it does to chase a target below
 // (chaseSurface), acts there; and at the edge of a grab's height window (#46, #585), a fighter on
 // its feet grabs an enemy in the air beside it, as a grabber on a ledge does one jumping past
 function hotspots(game, rnd) {
   const S = game.window.__soak;
   const enemies = (a) => game.fighters.filter((e) => e !== a && e.alive && e.state !== 'wait' && (game.cfg.mode !== 'teams' || e.team !== a.team) && e.hittable);
+  // A teleport whose target goes down while its fighter is unseen ends where it vanished (#260):
+  // another fighter's finishing blow knocks the target out then
+  for (const a of game.fighters) {
+    const t = a.target;
+    if (!a.invis || !a.move || a.move.type !== 'teleport' || !t || !t.alive || !t.hittable || rnd() > 0.2) continue;
+    const by = game.fighters.find((b) => b !== t && b !== a && b.alive && b.state !== 'wait') || a;
+    t.takeHit({ facing: Math.sign(t.x - by.x) || 1, owner: by }, game.MOVES[0], 'head', t.bodyPoint(), { dmg: 1e4 });
+    return 'knock out #' + t.id + ', the target of #' + a.id + "'s teleport";
+  }
+  // A body tumbling high in the air, frozen for as short as the stressor freezes (0.5 s), thaws
+  // before it lands, with the spin it was frozen with
+  for (const e of game.fighters) {
+    if (e.state !== 'launched' || e.alt < 200 || rnd() > 0.05) continue;
+    const by = game.fighters.find((b) => b !== e && b.alive && b.state !== 'wait');
+    if (!by) continue;
+    e.takeHit({ facing: Math.sign(e.x - by.x) || 1, owner: by }, game.MAGIC.find((m) => m.type === 'ice') || game.MOVES[0], 'body', e.bodyPoint(), { freeze: 0.5 });
+    return 'freeze #' + e.id + ' tumbling high';
+  }
   for (const a of game.fighters) {
     if (a.state !== 'idle' || a.aloft() || rnd() > 0.3) continue;
     const m = game.MOVES.filter((m) => m.grab)[Math.floor(rnd() * 4)];
@@ -245,6 +291,20 @@ const onSurface = (S, platforms, x, y, tol) =>
   platforms.some((p) => Math.abs(y - p.y) <= tol && x >= p.x0 - tol && x <= p.x1 + tol);
 
 export const INVARIANTS = [
+  {
+    id: 'state-fields',
+    about: 'A field one state or move sets does not carry into the next (#628): a move and its look only in attack, afterimages only while dashing, in a move that leaves them, tumbling or knocked out, a dash only on the feet or in the air, no turn of the body on guard',
+    check({ fighters, prev }) {
+      const out = [];
+      for (const f of fighters) {
+        const bad = carried(f), p = prev.get(f);
+        // Landing ends an air dash's afterimages, though the dash runs on
+        if (p && p.state === 'air' && f.state === 'idle' && f.trailOn) bad.push('trailOn after landing');
+        if (bad.length) out.push('#' + f.id + ' ' + (p ? p.state : '?') + '->' + f.state + ' ' + moveOf(p || f) + ' keeps ' + bad.join(', '));
+      }
+      return out;
+    },
+  },
   {
     id: 'lying-on-air',
     about: 'A fighter lying or getting up lies on the floor or a ledge, not above it',
