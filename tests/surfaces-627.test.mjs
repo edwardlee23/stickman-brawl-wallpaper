@@ -174,8 +174,7 @@ for (const { scale, shape, size } of CONFIGS) {
       }
 
       // A ragdoll falling onto the spot from just above it comes to rest on a surface. (One made
-      // from a body standing on a ledge starts with its feet on the top, under the line a point
-      // lands on, and a foot can hang through the ledge: #641, left out here.)
+      // from a body standing or lying on a ledge is checked in tests/ragdoll-on-ledge-641.test.mjs.)
       for (const dir of [-1, 1]) {
         put(a, x0, { alt: altAt(x0) + 3 });
         const r = S.makeRag(a.joints(), dir * 80, -40);
