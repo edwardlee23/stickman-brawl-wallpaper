@@ -16,7 +16,7 @@ step; Wallpaper Engine loads `wallpaper/index.html`, which loads
 ```bash
 npm ci            # installs nothing today, but keeps CI and local runs alike
 npm run check     # syntax check of wallpaper/main.js, then the tests in tests/
-node scripts/soak.mjs   # the soak test's full matrix (about 10 minutes)
+node scripts/soak.mjs   # the soak test's full matrix (about 5 minutes)
 ```
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
