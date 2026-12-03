@@ -43,10 +43,13 @@ const BLINK = new Set(['teleport', 'substitute', 'smoke']);
 const LEAPS = new Set(['wallrun', 'slam', 'rising', 'dive', 'teleport', 'clones']);
 
 // The hip's move from the last step to this one past what the body's speed carries it, or null
-// where there is nothing to compare: a new fighter, a teleport, smoke escape or substitution
-function hipStep(f, p) {
+// where there is nothing to compare: a new fighter, a teleport, smoke escape or substitution.
+// A substitution whose move a hit ended in the same step shows only by the log it left this
+// step where the body stood (fresh: the effects added this step)
+function hipStep(f, p, fresh) {
   if (!p || !p.J || !f.W || p.state === 'wait' || f.state === 'wait') return null;
   if ((f.move && BLINK.has(f.move.type)) || (p.move && BLINK.has(p.move.type))) return null;
+  if (fresh.some((o) => o.type === 'log' && Math.abs(o.x - p.x) < 0.5)) return null;
   const J = f.rag ? f.rag.pts : f.W;
   const carry = Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
   return Math.hypot(J.hip.x - p.J.hip.x, J.hip.y - p.J.hip.y) - carry;
@@ -83,7 +86,7 @@ const moveOf = (p) => (p.move ? p.move.id : '-');
 // lands, and the fix sets its entry to null. scripts/soak.mjs --known checks them too.
 export const KNOWN = {
   landing: '#630',  // A tumbling body that lands lying snaps flat in one frame: its hip drops up to a body length
-  climb: '#631',    // A hit on a wall runner turned sideways on its wall stands it upright in one frame
+  climb: null,      // #631, fixed: a hit on a wall runner turned sideways on its wall stood it upright in one frame
   wall: '#632',     // A body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leans its head past it
   short: '#633',    // A side ledge shorter than a lying body's hip is from its feet (under 50) holds no lying hip
   throw: '#634',    // A throw onto a ledge's end can land the feet just past the end, lying on air
@@ -452,11 +455,11 @@ export const INVARIANTS = [
   {
     id: 'jump',
     about: 'No body moves farther in one step than one body length past what its speed explains, outside a teleport, smoke escape or substitution',
-    check({ fighters, prev, still }) {
+    check({ fighters, prev, still, fresh }) {
       const out = [];
       if (still) return out;
       for (const f of fighters) {
-        const p = prev.get(f), d = hipStep(f, p);
+        const p = prev.get(f), d = hipStep(f, p, fresh);
         if (d === null) continue;
         if (KNOWN.landing && f.state === 'down' && !LYING.has(p.state)) continue;
         if (d > TOL.jump) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
@@ -467,14 +470,13 @@ export const INVARIANTS = [
   {
     id: 'flinch-jump',
     about: 'A hit that leaves its target flinching on its feet moves its body no farther than the push explains',
-    check({ fighters, prev, still }) {
+    check({ fighters, prev, still, fresh }) {
       const out = [];
       if (still) return out;
       for (const f of fighters) {
         const p = prev.get(f);
         if (f.state !== 'hit' || !p) continue;
-        if (KNOWN.climb && p.move && p.move.type === 'wallrun') continue;
-        const d = hipStep(f, p);
+        const d = hipStep(f, p, fresh);
         if (d !== null && d > TOL.flinch) out.push('#' + f.id + ' ' + p.state + '->hit ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
       }
       return out;
@@ -558,7 +560,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
-        state: f.state, move: f.move, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign,
+        state: f.state, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign,
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,
       });
     }

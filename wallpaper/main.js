@@ -2853,8 +2853,12 @@ class Fighter {
     const wasFrozen = this.state === 'frozen';
     if (wasFrozen) shatterIce(H);
     // A hit that launches or freezes a tumbling fighter keeps its spin; only a special's own
-    // rotation is dropped (#347, #389)
-    const spin = this.move ? 0 : this.rot, tumbling = this.state === 'launched', trail = this.trailOn;
+    // rotation is dropped (#347, #389). A wall runner turned sideways in its climb keeps its turn
+    // too, and is held by its hip from where it was, so it does not stand upright in one frame (#631)
+    const climb = this.state === 'attack' && this.move && this.move.type === 'wallrun' && this.md.ph === 'climb';
+    const spin = this.move && !climb ? 0 : this.rot, tumbling = this.state === 'launched', trail = this.trailOn;
+    const J0 = climb ? this.joints() : null;
+    const keep = () => { if (J0) this.holdAt(J0.hip); };
     this.clearMove();
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
     let Lv = o.launch;
@@ -2874,12 +2878,12 @@ class Fighter {
     }
     if (o.freeze && !wasFrozen) {
       // A body tumbling or splatted, held by its hip, is held by it in the ice too, so it does not jump (#534)
-      this.iceHip = this.state === 'launched' || this.state === 'splat';
+      this.iceHip = this.state === 'launched' || this.state === 'splat' || climb;
       this.setState('frozen'); this.dur = o.freeze;
-      this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin;
+      this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin; keep();
       return;
     }
-    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; return; }
+    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; keep(); return; }
     // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
     // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
     // does not snap upright in one frame (#535)
@@ -2892,8 +2896,8 @@ class Fighter {
     // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
     // that ice the same way (#629)
     if (o.hold && this.state === 'splat') { this.rot = spin; return; }
-    if (wasFrozen && this.iceHip) {
-      this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin;
+    if ((wasFrozen && this.iceHip) || climb) {
+      this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin; keep();
       return;
     }
     this.setState('hit');
@@ -2906,6 +2910,16 @@ class Fighter {
     this.vx = dir * ((m.push || 30) + dmg * 2) * 2.2;
     // A hard push slides the feet back over the floor, kicking up dust
     if (!this.aloft() && Math.abs(this.vx) > 150) dust(this.x, groundY(this.z) - this.alt, 3, dir, 0.8);
+  }
+
+  // Moves the body so its hip is at H, as it was before a change of state that holds it another
+  // way (by its feet, by its hip); the floor lift of place() can take part of a move up, so it
+  // settles in a few passes
+  holdAt(H) {
+    for (let i = 0; i < 3; i++) {
+      const J = this.joints();
+      this.x += H.x - J.hip.x; this.alt -= H.y - J.hip.y;
+    }
   }
 
   launch(vx, va, quiet) {

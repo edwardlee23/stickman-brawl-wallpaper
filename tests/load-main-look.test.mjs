@@ -27,7 +27,7 @@ function trace(search, seed, look, properties, frames) {
 
 for (const [search, seed, properties, frames] of [
   ['?count=6&mode=ffa', 1, { platforms: { value: true }, items: { value: true } }, false],
-  ['?count=8&mode=teams', 2, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'king' } }, false],
+  ['?count=8&mode=teams', 5, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'king' } }, false],
   ['?count=8&mode=ffa', 3, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'ladder' } }, true],
 ]) {
   test(`a seeded fight (${search}, seed ${seed}${frames ? ', drawn frame by frame' : ''}) runs the same with look: false (#637)`, () => {
