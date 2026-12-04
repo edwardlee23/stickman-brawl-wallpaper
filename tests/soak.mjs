@@ -89,7 +89,7 @@ const moveOf = (p) => (p.move ? p.move.id : '-');
 export const KNOWN = {
   landing: '#630',  // A tumbling body that lands lying snaps flat in one frame: its hip drops up to a body length
   climb: null,      // #631, fixed: a hit on a wall runner turned sideways on its wall stood it upright in one frame
-  wall: '#632',     // A body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leans its head past it
+  wall: null,       // #632, fixed: a body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leaned its head past it
   short: null,      // #633, fixed: a side ledge shorter than a lying body's hip is from its feet held no lying hip
   throw: null,      // #634, fixed: a throw onto a ledge's end could land the feet just past the end, lying on air
   flip: null,       // #635, fixed: a body falling on a ledge turned its fall the other way and back, its head past the end
@@ -447,9 +447,7 @@ export const INVARIANTS = [
         // Knocked down or out after its joints were taken this step: the next step brings it inside
         if ((f.rag && (!p || !p.rag)) || (LYING.has(f.state) && (!p || !LYING.has(p.state)))) continue;
         const J = f.rag ? f.rag.pts : f.W;
-        // A standing, leaping or tumbling body at a wall leans its head and shoulders past it
-        const keys = KNOWN.wall && !f.rag && !LYING.has(f.state) && f.state !== 'splat' ? ['hip'] : ['head', 'sh', 'hip'];
-        for (const k of keys) {
+        for (const k of ['head', 'sh', 'hip']) {
           // A head is off screen once it is wholly past the wall: its centre one head radius past
           const j = J[k], r = k === 'head' ? -game.L.head : 0;
           if (j.x - r < -t || j.x + r > W + t) out.push('#' + f.id + ' ' + (f.rag ? 'ragdoll' : f.state) + ' ' + moveOf(f) + ' ' + k + ' at x ' + j.x.toFixed(1));
