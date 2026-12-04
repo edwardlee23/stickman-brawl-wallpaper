@@ -87,6 +87,8 @@ let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SE
 
 // ---------- Skeleton ----------
 const L = { torso: 34, neck: 5, head: 8, uarm: 17, farm: 17, thigh: 22, shin: 22 };
+// The farthest a head or a shoulder reaches from the point a body is held by (issue #632)
+const REACH = L.torso + L.neck + L.head + L.thigh + L.shin;
 // Angles are in local coordinates facing right: arms and legs are 0 pointing down, positive rotates forward; the torso is 0 pointing up, positive leans forward.
 // Elbows and knees bend relative to the previous segment. B = back hand/foot, F = front hand/foot.
 const KEYS = ['t', 'aB', 'eB', 'aF', 'eF', 'lB', 'kB', 'lF', 'kF'];
@@ -562,6 +564,7 @@ function resize() {
     // A body lying or getting up reaches past its x: brought whole inside the walls, as each
     // step does (update()), so a paused frame does not draw its head past a narrower wall
     if (LYING.has(f.state)) f.inWalls();
+    else if (!f.rag && f.state !== 'splat' && f.state !== 'wait') f.headInWalls();
     // A thrown fighter is drawn along the throw's path, so that moves the same way (issue #388)
     if (f.state === 'thrown' && f.th) {
       for (const k of ['hx0', 'hx1', 'hx']) f.th[k] = placeOn(FLOOR, ladder && oldW > 0 ? f.th[k] * worldW / oldW : f.th[k]);
@@ -2458,7 +2461,10 @@ class Fighter {
       const p = Object.assign(TMP, RUN);
       p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
       lerpPose(this.pose, p, Math.min(1, dt * 20), this.pose);
-      if ((md.dir < 0 && this.x <= 16) || (md.dir > 0 && this.x >= worldW - 16)) {
+      // At the wall once the feet are, or the head and shoulders a run leans forward: those are
+      // held inside the wall (#632), which at large figure sizes keeps the feet from reaching it
+      const J = this.joints(), lead = md.dir > 0 ? Math.max(J.head.x, J.sh.x) - worldW : -Math.min(J.head.x, J.sh.x);
+      if ((md.dir < 0 && this.x <= 16) || (md.dir > 0 && this.x >= worldW - 16) || lead > -1) {
         md.ph = 'climb'; md.t0 = this.st; md.dur = rand(0.35, 0.75);
         // A ledge between the wall and a target below its top would catch a leap that comes down
         // over it, so the climb stops with the feet 10 below the lowest such top and the leap
@@ -3000,6 +3006,28 @@ class Fighter {
       if (off(d2)) this.facing = -this.facing; else d = d2;
     }
     this.x += d;
+  }
+
+  // How far x must move for the head's centre and the shoulders of joints J to be inside the
+  // side walls. The head may lean out to its centre, as a body pressed to a wall does
+  wallLean(J = this.joints()) {
+    let lo = 0, hi = 0;
+    for (const k of ['head', 'sh']) { lo = Math.max(lo, -J[k].x); hi = Math.max(hi, J[k].x - worldW); }
+    return lo - hi;
+  }
+
+  // Moves a body standing, leaping, striking, thrown, tumbling or frozen out from a side wall
+  // until its head's centre and its shoulders are inside it: only x is held inside the walls, so
+  // at one a lean, a kick, a throw or a tumble put the whole head past it (issue #632). A thrown
+  // body is drawn along the throw's path, so that moves instead; one on a ledge stays on it
+  headInWalls() {
+    const ax = this.state === 'thrown' ? this.th.hx : this.x;
+    if (ax > REACH && ax < worldW - REACH) return;
+    const d = this.wallLean();
+    if (!d) return;
+    if (this.state === 'thrown') { this.th.hx += d; return; }
+    const ledge = this.aloft() ? null : ledgeOf(this);
+    this.x = ledge ? placeOn(ledge, this.x + d) : this.x + d;
   }
 
   // Keeps a body falling, lying or getting up on a ledge lying along it: a lying body reaches
@@ -3689,6 +3717,7 @@ function update(dt, real = dt) {
     // Here, once for every way into these states (a fall, a landing from a launch or a throw),
     // and before the joints are taken, so a ragdoll made from them starts where the body lay
     if (LYING.has(f.state)) f.inWalls();
+    else if (!f.rag && f.state !== 'splat' && f.state !== 'wait') f.headInWalls();
     f.stepLook(dt);
     f.W = f.rag ? f.rag.pts : f.joints();
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();
