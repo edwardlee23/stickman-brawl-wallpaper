@@ -583,7 +583,9 @@ function resize() {
   }
   // The joints drawn are taken once a step; a frame drawn before the next one (paused, or
   // in a hit stop) would show the bodies where they stood before the resize (issue #388)
-  for (const f of fighters) if (f.W) { f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
+  // A body settling from a landing (#630) lies where it lands at once: its eased joints are in
+  // the world as it was before the resize
+  for (const f of fighters) if (f.W) { f.settle = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
   // A crack in the right wall moves with that wall, or it floats mid-screen (issue #388), and so
@@ -607,6 +609,8 @@ const HIT_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block', 'launched',
 const SOLID = new Set(['idle', 'attack', 'hit', 'block', 'frozen']);
 // States in which a fighter lies or turns between lying and standing, kept inside the walls (issue #244)
 const LYING = new Set(['fall', 'down', 'getup']);
+// Seconds a body that lands lying from a tumble takes to settle onto the floor (settled(), #630)
+const SETTLE = 0.15;
 const SUB_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States a substitution can be made from
 const isEnemy = (a, b) => a !== b && (cfg.mode === 'teams' ? a.team !== b.team : true);
 
@@ -1319,6 +1323,7 @@ class Fighter {
     this.flash = 0; this.hitDone = false; this.prevHP = null; this.juggle = 0; this.dashed = false; this.dj = false;
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
     this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
+    this.settle = null;                   // The hip a landing settles from (settled(), #630)
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
     this.smear = [];   // Where a strike's lead limb was over its last SMEAR_AGE seconds (updSmear)
@@ -1444,7 +1449,48 @@ class Fighter {
       const qx = J[k].x + o.x - P.x, qy = J[k].y + o.y - P.y, s = r / (Math.hypot(qx, qy) || 1);
       J[k] = { x: P.x + qx * s, y: P.y + qy * s };
     }
-    return this.place(J);
+    return this.settled(this.place(J), this.lookPose());
+  }
+
+  // The joints of a body that has just landed lying from a tumble, in place of its lying joints
+  // J (in pose), eased from how it tumbled to how it lies over SETTLE seconds: the landing turns
+  // it onto its side, sets the lying pose and slides it along the floor at once, which moved the
+  // hip up to a body length in one step (#630). Its pose, its turn and its hip ease from the
+  // tumble's to the lying ones, and it is lifted onto its surface as a tumbling body is, kept
+  // inside the side walls, and its hip and head over its ledge. Only the joints the step keeps,
+  // and draws, settle: the rest of the fight (the walls, the ledges, a getup) works from the lying ones
+  settled(J, pose = this.pose) {
+    const from = this.settle && this.state === 'down' && this.st < SETTLE ? this.settle : null;
+    if (!from) return J;
+    const u = this.st / SETTLE, K = fk(lerpPose(from.pose, pose, u, {}));
+    const a = this.rot + from.turn * (1 - u), c = Math.cos(a), s = Math.sin(a), fac = this.drawFacing();
+    const hx = from.x + (J.hip.x - from.x) * u, hy = from.y + (J.hip.y - from.y) * u, S = {};
+    for (const k in K) {
+      const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
+      S[k] = { x: hx + fac * (lx * c - ly * s), y: hy + lx * s + ly * c };
+    }
+    // Lifted as place() lifts a tumbling body, never higher than the body lies, and moved inside
+    // the walls as inWalls() keeps a lying body: a tumbling body can lean past one (#632)
+    const fy = groundY(this.z) - this.surfaceAlt();
+    let lift = 0, lo = -Infinity, hi = Infinity;
+    for (const k in S) {
+      lift = Math.max(lift, S[k].y - Math.max(fy - (k === 'head' ? L.head : 1.5), J[k].y));
+      const m = k === 'head' ? L.head : 4;
+      lo = Math.max(lo, m - S[k].x); hi = Math.min(hi, worldW - m - S[k].x);
+    }
+    const ledge = ledgeOf(this);
+    if (!isFloor(ledge)) {
+      const [x0, x1] = span(ledge);
+      for (const k of ['hip', 'head']) {
+        // A joint lying at the ledge's very end can be a hair past it: held over the ledge too
+        if (J[k].x < x0 - 1 || J[k].x > x1 + 1) continue;
+        const l = Math.max(lo, Math.min(x0, J[k].x) - S[k].x), h = Math.min(hi, Math.max(x1, J[k].x) - S[k].x);
+        if (l <= h) { lo = l; hi = h; }
+      }
+    }
+    const dx = lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2;
+    for (const k in S) { S[k].x += dx; S[k].y -= lift; }
+    return S;
   }
 
   joints(pose = this.pose) {
@@ -1481,6 +1527,7 @@ class Fighter {
 
   update(dt) {
     this.st += dt; this.time += dt;
+    if (this.settle && (this.state !== 'down' || this.st >= SETTLE)) this.settle = null;
     if (this.flash > 0) this.flash -= dt;
     this.aura = Math.max(0, this.aura - dt * 2);
     if (this.subFrom && (this.subT -= dt) <= 0) this.subFrom = null;
@@ -3173,6 +3220,9 @@ class Fighter {
       } else {
         const r = ((this.rot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const fs = r < Math.PI ? 1 : -1;
+        // Where its hip tumbled, how it was turned and its pose, which it settles from onto the
+        // floor (settled(), #630)
+        this.settle = this.W ? { x: this.W.hip.x, y: this.W.hip.y, turn: r - (fs > 0 ? 1 : 3) * Math.PI / 2, pose: clonePose(this.pose) } : null;
         this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
         // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
         this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);
@@ -3719,7 +3769,7 @@ function update(dt, real = dt) {
     if (LYING.has(f.state)) f.inWalls();
     else if (!f.rag && f.state !== 'splat' && f.state !== 'wait') f.headInWalls();
     f.stepLook(dt);
-    f.W = f.rag ? f.rag.pts : f.joints();
+    f.W = f.rag ? f.rag.pts : f.settled(f.joints());
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();
     updSmear(f);
     if (f.koPending) { f.koPending = false; f.ko(0, -40); f.W = f.V = f.rag.pts; }

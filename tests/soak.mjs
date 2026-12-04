@@ -87,7 +87,7 @@ const moveOf = (p) => (p.move ? p.move.id : '-');
 // Breaks the current code still has, each filed as a bug: the checks skip them until the fix
 // lands, and the fix sets its entry to null. scripts/soak.mjs --known checks them too.
 export const KNOWN = {
-  landing: '#630',  // A tumbling body that lands lying snaps flat in one frame: its hip drops up to a body length
+  landing: null,    // #630, fixed: a tumbling body that landed lying snapped flat in one frame
   climb: null,      // #631, fixed: a hit on a wall runner turned sideways on its wall stood it upright in one frame
   wall: null,       // #632, fixed: a body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leaned its head past it
   short: null,      // #633, fixed: a side ledge shorter than a lying body's hip is from its feet held no lying hip
@@ -471,7 +471,6 @@ export const INVARIANTS = [
       for (const f of fighters) {
         const p = prev.get(f), d = hipStep(f, p, fresh);
         if (d === null) continue;
-        if (KNOWN.landing && f.state === 'down' && !LYING.has(p.state)) continue;
         if (d > TOL.jump) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
       }
       return out;
