@@ -36,3 +36,27 @@ test('#629: a plain hit on a body frozen while held by its hip, at rest on the f
   const d = worst(J0, b.joints());
   assert.ok(d < 5, `a joint moved ${d.toFixed(1)} in the frame of the hit (state ${b.state})`);
 });
+
+test('a body frozen in the air in a dive comes down in the ice and is hit without its hip moving in one frame', () => {
+  const { game } = loadMain({ random: 0.5 });
+  const [a, b] = game.fighters;
+  Object.assign(a, { x: 300, z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: 1, state: 'idle', st: 0, hp: 1000, cool: 99, retarget: 99, target: b });
+  Object.assign(b, { x: 600, z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: -1, state: 'idle', st: 0, hp: 1000, cool: 99, retarget: 99, target: a });
+  a.W = a.joints(); b.W = b.joints();
+  a.startMove(game.MOVE_BY.dive, true);
+  for (let i = 0; i < 240 && !(a.md && a.md.ph === 'dive'); i++) { a.update(DT); a.W = a.joints(); }
+  assert.equal(a.md && a.md.ph, 'dive', 'the dive never started');
+  a.update(DT); a.W = a.joints();
+  a.takeHit(b, game.MOVE_BY.jab, 'body', a.bodyPoint(), { freeze: 1.5, dmg: 0.1 });
+  assert.equal(a.state, 'frozen');
+  for (let i = 0; i < 240 && a.aloft(); i++) { a.update(DT); a.W = a.joints(); }
+  assert.equal(a.state, 'frozen');
+  assert.ok(!a.aloft(), 'still in the air');
+  // Stood by its feet in the dive's pose, a hold hit set it flinching on them, its hip up to 20
+  // higher in one frame: the soak test found it (#626). The flinch's pose is taken in the next step.
+  const H = a.joints().hip;
+  a.takeHit(b, game.MOVE_BY.teep, 'body', a.bodyPoint(), { hold: true });
+  a.update(DT); a.W = a.joints();
+  const d = Math.hypot(a.W.hip.x - H.x, a.W.hip.y - H.y) - Math.hypot(a.vx, a.va) * DT;
+  assert.ok(d < 5, `the hip moved ${d.toFixed(1)} past its speed (state ${a.state})`);
+});

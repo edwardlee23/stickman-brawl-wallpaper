@@ -62,7 +62,7 @@ for (const [id, az, ez] of [['beam', 100, 110], ['fireball', 110, 116], ['beam',
 }
 
 test('lightning does not fit a target on the floor walking in under a ledge (#421)', () => {
-  const { game, window } = load({ props: { platforms: { value: true } }, expose: 'window.__fits = specialFits;' });
+  const { game, window } = load({ props: { platforms: { value: true } }, expose: 'window.__fits = reachable;' });
   const [a, t] = game.fighters, lightning = game.MOVE_BY.lightning;
   // The ledge farthest right; the target walks toward it from 20 short of its left end
   const p = game.platforms.reduce((q, r) => (r.x0 > q.x0 ? r : q));

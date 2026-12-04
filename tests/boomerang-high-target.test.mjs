@@ -2,7 +2,8 @@
 // thrown at a target high in the air stays on the screen and comes back at every figure size
 // (issue #348). The throw aims at the target's body, up to 1 rad upward, and flies about 300 px
 // out; on the short world of a large figure size that line left the top of the screen, where
-// the boomerang burst and its thrower lost it.
+// the boomerang burst and its thrower lost it. A target that high is out of the boomerang's reach,
+// so the fighter no longer throws at it of its own accord (#626): the test throws it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -11,7 +12,8 @@ const FIG_TOP = 110;   // As in main.js: the jump ceiling is groundY(z) - FIG_TO
 
 function load(size) {
   // A fixed Math.random of 0.99 turns off the random jumps, dashes and blocks
-  const { game } = loadMain({ random: 0.99, properties: { figurescale: { value: size } } });
+  const { game, window } = loadMain({ random: 0.99, properties: { figurescale: { value: size } }, expose: 'window.__B = BOOMERANG;' });
+  game.B = window.__B;
   game.cfg.items = true;
   // With no move style on, the thrower picks no move of its own, so it throws as soon as it can
   for (const k in game.cfg.styles) game.cfg.styles[k] = false;
@@ -34,6 +36,7 @@ function throwHigh(size, gap) {
         state: 'hit', st: 0, dur: 99, hp: 100, cool: 99, target: a });
       e.W = e.joints();
     }
+    if (!s && a.state !== 'attack') { a.facing = 1; a.startMove(game.B, true); }
     game.update(1 / 60);
     if (!s) {
       s = game.shots.find(q => q.kind === 'boomerang');

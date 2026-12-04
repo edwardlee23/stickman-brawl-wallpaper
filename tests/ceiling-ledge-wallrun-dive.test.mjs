@@ -12,7 +12,7 @@ const DT = 1 / 60;
 
 function load(seed, scale) {
   return loadMain({
-    seed, expose: 'window.__in = { specialFits };',
+    seed, expose: 'window.__in = { reachable };',
     properties: { platforms: { value: true }, figurescale: { value: scale } },
   });
 }
@@ -29,7 +29,7 @@ function sameLedge(seed, scale, id, fa, fe) {
   const hold = () => Object.assign(e, { x: p.x0 + w * fe, z, alt, va: 0, vx: 0, vz: 0, facing: -1, state: 'idle', st: 0, hp: 1000, cool: 99, retarget: 99, target: a });
   hold();
   for (const f of game.fighters) f.W = f.joints();
-  const m = byId(game, id), fits = window.__in.specialFits(a, m, e);
+  const m = byId(game, id), fits = window.__in.reachable(a, m, e);
   a.startMove(m);
   for (let t = 0; t < 4 && a.state === 'attack'; t += DT) {
     a.update(DT);

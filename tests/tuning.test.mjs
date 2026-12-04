@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, mulberry32 } from './load-main.mjs';
 // Code run at the end of main.js that also exposes the internals these tests drive or read
-const EXPOSE = 'window.__in = { hitStop, quake, hitTest, altFits, makeRag, stepRag, RAG_H, platformAlt, seekItem, L,\n' +
+const EXPOSE = 'window.__in = { hitStop, quake, hitTest, reachable, MOVE_BY, makeRag, stepRag, RAG_H, platformAlt, seekItem, L,\n' +
   '  get freeze() { return freeze; }, get shake() { return shake; } };';
 
 // Loads the wallpaper with a seeded Math.random (mulberry32, see #161). Returns its debug
@@ -123,14 +123,14 @@ test('a strike 5 px off a thigh or 4 px off a shin hits the leg', () => {
   assert.equal(at(16, 30), null, 'hit 6 px off the shin');
 });
 
-test('a same-level special fits only a target less than 35 px above or below', () => {
+test('the barrage fits only a target less than 45 px above or below, as its punches land (#626)', () => {
   const { inner } = load('?count=2');
-  const m = { sameAlt: true };
-  assert.equal(inner.altFits({ alt: 0 }, m, { alt: 34 }), true);
-  assert.equal(inner.altFits({ alt: 0 }, m, { alt: 36 }), false);
-  assert.equal(inner.altFits({ alt: 34 }, m, { alt: 0 }), true);
-  assert.equal(inner.altFits({ alt: 36 }, m, { alt: 0 }), false);
-  assert.equal(inner.altFits({ alt: 60 }, m, { alt: 0 }), false);
+  const m = inner.MOVE_BY.barrage, at = alt => ({ x: 500, z: 60, alt });
+  assert.equal(inner.reachable(at(0), m, at(44)), true);
+  assert.equal(inner.reachable(at(0), m, at(46)), false);
+  assert.equal(inner.reachable(at(44), m, at(0)), true);
+  assert.equal(inner.reachable(at(46), m, at(0)), false);
+  assert.equal(inner.reachable(at(60), m, at(0)), false);
 });
 
 test('a fighter in the air falls at 1400 px/s²', () => {

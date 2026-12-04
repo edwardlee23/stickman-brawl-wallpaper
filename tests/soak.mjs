@@ -45,13 +45,14 @@ const LEAPS = new Set(['wallrun', 'slam', 'rising', 'dive', 'teleport', 'clones'
 // The hip's move from the last step to this one past what the body's speed carries it, or null
 // where there is nothing to compare: a new fighter, a teleport, smoke escape or substitution.
 // A substitution whose move a hit ended in the same step shows only by the log it left this
-// step where the body stood (fresh: the effects added this step)
-function hipStep(f, p, fresh) {
+// step where the body stood (fresh: the effects added this step), which its speed may have carried
+// on from where it was the step before: walking at 110, 1.8 on (#626)
+export function hipStep(f, p, fresh) {
   if (!p || !p.J || !f.W || p.state === 'wait' || f.state === 'wait') return null;
   if ((f.move && BLINK.has(f.move.type)) || (p.move && BLINK.has(p.move.type))) return null;
-  if (fresh.some((o) => o.type === 'log' && Math.abs(o.x - p.x) < 0.5)) return null;
-  const J = f.rag ? f.rag.pts : f.W;
   const carry = Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
+  if (fresh.some((o) => o.type === 'log' && Math.abs(o.x - p.x) < 0.5 + carry)) return null;
+  const J = f.rag ? f.rag.pts : f.W;
   return Math.hypot(J.hip.x - p.J.hip.x, J.hip.y - p.J.hip.y) - carry;
 }
 // Moves that leave afterimages of their own (the rising strike, the dive, the slam, the teleport,
@@ -477,6 +478,9 @@ export const INVARIANTS = [
       for (const f of fighters) {
         const p = prev.get(f);
         if (f.state !== 'hit' || !p) continue;
+        // The ice round a body held by its hip broke by itself this step, before the hit, and
+        // stood the body on its feet, by design (#389): the jump rule judges that move (#626)
+        if (p.iceOut) continue;
         const d = hipStep(f, p, fresh);
         if (d !== null && d > TOL.flinch) out.push('#' + f.id + ' ' + p.state + '->hit ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
       }
@@ -557,6 +561,8 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
         state: f.state, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign,
+        // Ice round a body held by its hip that breaks by itself in the next step
+        iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,
       });
     }
