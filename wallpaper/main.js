@@ -3022,12 +3022,15 @@ class Fighter {
       return [J, N];
     };
     // The slide that brings the hip and head over the ledge lying the way s says, or null when
-    // the ledge is too short for that or x would leave it
+    // the ledge is too short for that or x would leave it. Too short is when the two poses
+    // together reach wider than the ledge: a slide that brings one end in would push the other
+    // out, and the next step would slide it back (issue #635)
     const need = s => {
-      let lo = 0, hi = 0;
+      let lo = -Infinity, hi = -Infinity;
       for (const J of poses(s)) for (const j of [J.hip, J.head]) { lo = Math.max(lo, x0 - j.x); hi = Math.max(hi, j.x - x1); }
-      const d = lo - hi, x = this.x + d;
-      return lo > 0 && hi > 0 || x < x0 || x > x1 ? null : d;
+      if (lo > -hi) return null;
+      const d = lo > 0 ? lo : hi > 0 ? -hi : 0, x = this.x + d;
+      return x < x0 || x > x1 ? null : d;
     };
     // On a portrait screen a side ledge is shorter than a lying body: it lies from the ledge's
     // end along the whole ledge, with the hip over it and the head past the other end as

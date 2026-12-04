@@ -92,7 +92,7 @@ export const KNOWN = {
   wall: '#632',     // A body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leans its head past it
   short: null,      // #633, fixed: a side ledge shorter than a lying body's hip is from its feet held no lying hip
   throw: null,      // #634, fixed: a throw onto a ledge's end could land the feet just past the end, lying on air
-  flip: '#635',     // A body falling on a ledge can turn its fall the other way and back, its head past the end
+  flip: null,       // #635, fixed: a body falling on a ledge turned its fall the other way and back, its head past the end
 };
 
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
@@ -334,7 +334,6 @@ export const INVARIANTS = [
         if (!LYING.has(f.state) || f.alt <= 0 || !f.W) continue;
         // Knocked down after its joints were taken this step (a grab, a hit): the next step lays it along
         if (!prev.get(f) || !LYING.has(prev.get(f).state)) continue;
-        if (KNOWN.flip && f.state === 'fall' && f.fallSign !== prev.get(f).fallSign) continue;
         const p = S.platformAt(f.x, game.groundY(f.z) - f.alt);
         if (!p) continue;
         // A ledge shorter than a lying body (a side ledge in a portrait world) holds the hip only (#529)
