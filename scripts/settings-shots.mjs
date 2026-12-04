@@ -30,7 +30,7 @@ export const SHOTS = [
     tiles: [{ props: { figurescale: v(50) } }, { props: { figurescale: v(200) } }] },
   { name: 'styles-super', seed: 16, query: '?count=4&mode=ffa', skip: 8, secs: 5, props: { ...ALL_STYLES_OFF, stylesuper: v(true) },
     shows: { moves: ['blast', 'wallrun', 'slam'] } },
-  { name: 'styles-magic', seed: 9, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true) },
+  { name: 'styles-magic', seed: 14, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true) },
     shows: { moves: ['fireball', 'lightning', 'ice', 'shield'], fx: ['bolt'] } },
   { name: 'styles-ninjutsu', seed: 1, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, styleninjutsu: v(true) },
     shows: { moves: ['shuriken', 'clones', 'smoke'] } },
