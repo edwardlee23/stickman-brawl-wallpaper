@@ -3046,7 +3046,9 @@ class Fighter {
   // A body lying on a ledge that this would push off its end lies the other way round instead,
   // pointing away from the near wall: on a narrow screen the gap between a side ledge and the
   // wall is shorter than a lying body, which would otherwise fall to the floor lying (issue #384)
-  inWalls() {
+  // A body falling beside a ledge can be pushed over the ledge's end with its feet at the top:
+  // alongLedge() found no ledge under x before the push, so it runs again (issue #653)
+  inWalls(again = true) {
     this.alongLedge();
     const shift = () => {
       const J = this.joints();
@@ -3066,6 +3068,7 @@ class Fighter {
       if (off(d2)) this.facing = -this.facing; else d = d2;
     }
     this.x += d;
+    if (again && d && !ledge && ledgeOf(this)) this.inWalls(false);
   }
 
   // How far x must move for the head's centre and the shoulders of joints J to be inside the
