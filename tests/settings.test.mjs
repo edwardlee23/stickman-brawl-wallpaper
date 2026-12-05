@@ -82,6 +82,7 @@ const EXPECT = {
   backgroundcolor: ['1 0 0.5', (g, v, l) => { assert.equal(g.cfg.bg, weColor(v)); assert.equal(l.body.style.background, weColor(v)); }],
   linecolor: ['0.2 0.4 0.6', (g, v) => assert.equal(g.cfg.line, weColor(v))],
   platforms: [true, (g, v) => assert.equal(g.cfg.platforms, v)],
+  props: [true, (g, v) => assert.equal(g.cfg.props, v)],
   items: [true, (g, v) => assert.equal(g.cfg.items, v)],
   roundrules: ['king', (g, v) => assert.equal(g.cfg.rules, v)],
   clickblast: [true, (g, v) => assert.equal(g.cfg.clickBlast, v)],

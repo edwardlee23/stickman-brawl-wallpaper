@@ -21,14 +21,15 @@ node scripts/soak.mjs   # the soak test's full matrix (about 5 minutes)
 ```
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
-settings (fighter count, Floating platforms, Items, each style, figure size,
-window shape, round rules, teams, a resize and a settings change mid-fight),
-with a stressor that adds the fight's own hits, grabs and launches, and checks
-physical rules after every step: no body lying on air or past a ledge's end,
-no move walking off a ledge, no joint sunk into a surface, no crack on air, no
-body off screen, no jump or flinch moving a body farther than its speed
-explains, no fighter stuck. `npm run check` runs a fast subset
-(`tests/soak.test.mjs`, one seed, a minute each); the nightly workflow
+settings (fighter count, Floating platforms, Items, Props, each style, figure
+size, window shape, round rules, teams, a resize and a settings change
+mid-fight), with a stressor that adds the fight's own hits, grabs and launches,
+and checks physical rules after every step: no body lying on air or past a
+ledge's end, no move walking off a ledge, no joint sunk into a surface, no
+crack on air, no body off screen, no jump or flinch moving a body farther than
+its speed explains, no fighter stuck, no body inside a prop (#625).
+`npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
+each); the nightly workflow
 `.github/workflows/soak.yml` runs the full matrix, seeds 1 to 3, two minutes
 each. A failure prints its case, seed and step; replay it with
 `node scripts/soak.mjs --case "<case>" --seed <n>` (`--seconds`, `--stress 0`

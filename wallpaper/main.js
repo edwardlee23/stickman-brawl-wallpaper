@@ -28,6 +28,7 @@ const cfg = {
   clickBlast: false,    // a click on the wallpaper launches the fighters near it
   rules: 'normal',      // Round rules: 'normal' | 'king' | 'ladder' | 'survival' | 'tournament'
   platforms: false,     // floating platforms, off by default
+  props: false,         // breakable crates and barrels, off by default
   styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, sumo: true, super: true, magic: true, ninjutsu: true },
 };
 // ---------- Helpers ----------
@@ -594,7 +595,7 @@ function resize() {
   const oldW = worldW;
   worldW = SW / S; worldH = SH / S;
   floorTop = worldH * 0.74 - DEPTH / 2;
-  layoutPlatforms();
+  layoutPlatforms(); placeProps();
   // Fighters placed before the first real size stood on a 0-wide floor; spread them over this one
   if (!laidOut) { laidOut = true; if (fighters.length) { newRound(); return; } }
   // Under Ladder rules the bout keeps its place across the screen and the waiting rows are laid
@@ -1983,6 +1984,7 @@ class Fighter {
         seekItem(this, dt);
       }
       // Not while dodging or dashing either, which would turn the dodge into a walk back (#381)
+      avoidProps(this, dt);   // Round a prop in the way (#625)
       if (this.evade <= 0 && this.dash <= 0 && this.chaseSurface(t, dt)) return;
       // Jump at random; jump more often when the opponent is airborne. Its height is seen from
       // this depth, so a target on the same ledge is level whatever its depth (#386)
@@ -2323,6 +2325,8 @@ class Fighter {
           e.takeHit(this, m, 'body', e.bodyPoint(), { launch: { vx: d.x * 780, va: -d.y * 780 + 220 }, big: true });
         }
       }
+      // It breaks every prop along it (#625)
+      for (let ph; props.length && (ph = propOnPath(md.O, md.E, this.z, md.w)); ) breakProp(ph.p, this.facing);
       if (ft >= BEAM_FIRE) { md.ph = 'rec'; md.t0 = this.st; md.w = 0; }
     } else {
       lerpPose(this.pose, GUARD, Math.min(1, dt * 8), this.pose);
@@ -3548,6 +3552,7 @@ function newRound(decided = false) {
     fighters.push(f);
   }
   applyRoundRules(prev, decided);
+  layoutProps();   // Broken props come back (#625)
 }
 // The win banner is built from the winner each frame, so a name, Unique colors or Line color
 // changed while it shows is seen at once, as on the name tags and the score (issue #391)
@@ -3829,6 +3834,9 @@ function updateShots(dt) {
       boom = true; crack(s.x, gy, 'ground', 25);
       if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
     }
+    // A prop in the way stops the shot; a fireball or an energy blast breaks it (#625)
+    const ph = boom || !props.length ? null : propOnPath(P0, s, s.z);
+    if (ph) { s.x = ph.x; s.y = ph.y; boom = true; hitProp(ph.p, !s.kind || s.kind === 'fire' ? 2 : 1, sgn(s.vx)); }
     // The trail's chance is per second, not per step, so it is as dense at any step (#593)
     if (s.kind === 'fire' && fxRand(0, 1) < 0.6 * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
     if (!boom) {
@@ -3882,6 +3890,7 @@ MOVE_BY.boomerang = BOOMERANG;
 function spawnItem(kind, x, z = rand(0, DEPTH), alt = groundY(z) + 20) {
   // rest: lying on the floor or a platform top, and no longer falling
   const it = { kind, x: clamp(x, 40, worldW - 40), z, alt, va: 0, t: rand(0, 10), rest: alt <= 0 };
+  if (props.length) clearOfProps(it);
   items.push(it);
   return it;
 }
@@ -4124,6 +4133,197 @@ Object.assign(window.__stickmanBrawl, { L, fk, MOVE_BY, STAFF_MOVE, STAFF_STRIKE
   ragCorners, updateShots, updateItems, steerBoomerang, LOOK, GUARD, WALK, walkPose, FOLLOW, LAG, VICTORIES, victoryOf, TAUNTS });
 Object.defineProperty(window.__stickmanBrawl, 'worldW', { get: () => worldW });
 
+// ---------- Props (issue #625) ----------
+// Optional breakable scenery (the Props setting, off by default): crates and barrels that stand
+// on the floor and, with Floating platforms on, on a wide ledge. A prop stands at depth z with its
+// base on its surface's top (y, a screen height) and fills a box w wide and h tall, PROP_D deep to
+// either side of z. Fighters on their feet step round one in depth: one walking at a prop turns
+// aside before it gets there (avoidProps), and one that comes to stand inside one anyway (a
+// landing, a push, a teleport) is moved out to its front or back (standClear), so no move leaves a
+// fighter in a prop. A body thrown, knocked flying, falling, lying or knocked out into one breaks
+// it (bodiesBreakProps), and so does a fireball, an energy blast or an energy beam; a shuriken, an
+// ice shard or a boomerang stops at one and cracks it, and a second breaks it. An item dropping
+// over one lands clear of it. Every round lays them out again. All of it runs only while there are
+// props, and the layout draws from fightRand only with the setting on, so with it off the fight a
+// seed gives, and every picture of it, is what it was.
+const props = [];
+const PROP_D = 9;                 // Half a prop's depth
+const PROP_STAND = PROP_D + 7;    // How near in depth to a prop's middle a standing fighter comes
+const PROP_PUSH = 180;            // How fast, in depth, a fighter inside a prop is moved out
+const PROP_SIZE = { crate: { w: 30, h: 28 }, barrel: { w: 24, h: 32 } };
+const PROP_DARK = '#5a3d22';      // The outline, as the substitution's log has
+// States a body breaks a prop in: held by the hip, falling, lying, getting up, knocked out
+const BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
+// The screen height of prop p's base: the top of the surface it stands on
+const propBase = p => topY(p.s, p.z);
+// A prop of kind on surface s (li: its index among the ledges, or -1 on the floor) at x, depth z.
+// u keeps its place along the surface, for a resize
+function addProp(kind, s, li, x, z) {
+  const [a, b] = span(s), size = PROP_SIZE[kind];
+  props.push({ kind, s, li, u: (x - a) / (b - a), x, z, y: topY(s, z), w: size.w, h: size.h, hp: 2 });
+}
+// Lays the props of a new round out: two or three on the floor, and one on each wide ledge more
+// often than not, apart from each other and clear of where fighters and items are
+let propsLaid = false;   // Whether the props were last laid out with the setting on
+function layoutProps() {
+  props.length = 0; propsLaid = cfg.props;
+  if (!cfg.props || !(worldW > 0)) return;
+  const clear = (s, x, z) => !props.some(p => p.s === s && Math.abs(p.x - x) < 80) &&
+    !fighters.some(f => surfaceOf(f) === s && Math.abs(f.x - x) < 20 && Math.abs(f.z - z) < PROP_STAND) &&
+    !items.some(it => Math.abs(it.x - x) < 30);
+  const n = worldW >= 700 ? 3 : 2;
+  for (let tries = 0; tries < 40 && props.length < n; tries++) {
+    const x = rand(0.15, 0.85) * worldW, z = rand(PROP_STAND, DEPTH - PROP_STAND), kind = rand(0, 1) < 0.5 ? 'crate' : 'barrel';
+    if (clear(FLOOR, x, z)) addProp(kind, FLOOR, -1, x, z);
+  }
+  ledges().forEach((s, li) => {
+    const [a, b] = span(s);
+    if (b - a < 120 || rand(0, 1) < 0.4) return;
+    const x = rand(a + 40, b - 40), z = rand(PROP_STAND, DEPTH - PROP_STAND), kind = rand(0, 1) < 0.5 ? 'crate' : 'barrel';
+    if (clear(s, x, z)) addProp(kind, s, li, x, z);
+  });
+}
+// After a resize or a change of the ledges: each prop keeps its place along its surface, and one
+// whose ledge went goes with it, as a crack in it does (#541)
+function placeProps() {
+  const ls = ledges();
+  for (let i = props.length - 1; i >= 0; i--) {
+    const p = props[i];
+    if (p.li >= 0) {
+      if (!ls[p.li]) { props.splice(i, 1); continue; }
+      p.s = ls[p.li];
+    }
+    const [a, b] = span(p.s);
+    p.x = a + p.u * (b - a); p.y = topY(p.s, p.z);
+  }
+}
+// Planks of a broken prop flung from x, y toward dir (0: both ways), landing as debris chips do
+function planks(x, y, n, dir, fy) {
+  const bits = [];
+  for (let i = 0; i < n; i++) {
+    const vx = (dir || (i % 2 ? 1 : -1)) * fxRand(30, 170) * (i % 3 ? 1 : -0.5), vy = -fxRand(80, 240);
+    bits.push({ vx, vy, tl: chipLand(x, y, vx, vy, fy), len: fxRand(7, 13), spin: fxRand(-10, 10) });
+  }
+  addFx({ type: 'planks', x, y, bits, dur: 1.6 });
+}
+function breakProp(p, dir) {
+  const i = props.indexOf(p);
+  if (i < 0) return;
+  props.splice(i, 1);
+  const base = propBase(p), y = base - p.h / 2, fy = groundY(p.z);
+  planks(p.x, y, p.kind === 'crate' ? 6 : 5, dir, fy);
+  debris(p.x, y, 5, 0, fy);
+  dust(p.x, base, 5, 0, 0.8);
+  sfx('boom', p.x, 0.5);
+  stats.props = (stats.props || 0) + 1;
+}
+// A hit of dmg on prop p (it has 2): a crack, or the break
+function hitProp(p, dmg, dir) {
+  p.hp -= dmg;
+  if (p.hp <= 0) { breakProp(p, dir); return; }
+  const base = propBase(p);
+  spawnSparks(p.x - dir * p.w / 2, base - p.h / 2, 'rgba(200,160,110,0.8)', 5);
+  sfx('block', p.x, 0.5);
+}
+// Where the segment from A to B, at depth z, first enters a prop (each side pad farther out), as
+// { x, y, p }, or null. A prop stops what passes within PROP_D + 4 of its middle in depth, less
+// than PROP_STAND, so a fighter standing beside one shoots past it.
+function propOnPath(A, B, z, pad = 0) {
+  let best = null, bt = Infinity;
+  for (const p of props) {
+    if (Math.abs(z - p.z) >= PROP_D + 4) continue;
+    const base = propBase(p);
+    let t0 = 0, t1 = 1;
+    for (const [a, d, lo, hi] of [[A.x, B.x - A.x, p.x - p.w / 2 - pad, p.x + p.w / 2 + pad], [A.y, B.y - A.y, base - p.h - pad, base + pad]]) {
+      if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) t0 = 2; continue; }
+      const u0 = (lo - a) / d, u1 = (hi - a) / d;
+      t0 = Math.max(t0, Math.min(u0, u1)); t1 = Math.min(t1, Math.max(u0, u1));
+    }
+    if (t0 <= t1 && t0 < bt) { bt = t0; best = { x: A.x + (B.x - A.x) * t0, y: A.y + (B.y - A.y) * t0, p }; }
+  }
+  return best;
+}
+// Fighters on their feet (and those waiting their turn) are moved out of any prop on the surface
+// they stand on, in depth, to the side of its middle they are on; one on a ledge keeps its feet on
+// the top. The props stand at least PROP_STAND from the front and back of the floor, so there is
+// room on either side.
+function standClear(dt) {
+  for (const f of fighters) {
+    if (BREAKING.has(f.state) || f.invis || f.aloft()) continue;
+    const s = surfaceOf(f);
+    for (const p of props) {
+      if (p.s !== s || Math.abs(f.x - p.x) >= p.w / 2 + 5 || Math.abs(f.z - p.z) >= PROP_STAND) continue;
+      const dz = clamp(p.z + (f.z >= p.z ? 1 : -1) * PROP_STAND - f.z, -PROP_PUSH * dt, PROP_PUSH * dt);
+      f.z += dz;
+      if (!isFloor(s)) f.alt += dz;
+    }
+  }
+}
+// A fighter walking (or dashing) at a prop on its surface turns aside in depth before it gets
+// there, to the side of the prop's middle it is on, so it walks round the prop
+function avoidProps(f, dt) {
+  if (!props.length || Math.abs(f.vx) < 20) return;
+  const s = surfaceOf(f), dir = sgn(f.vx);
+  for (const p of props) {
+    const ahead = (p.x - f.x) * dir;
+    if (p.s !== s || ahead < -p.w / 2 - 5 || ahead > p.w / 2 + 10 + Math.abs(f.vx) * 0.3 || Math.abs(f.z - p.z) >= PROP_STAND) continue;
+    f.vz = approach(f.vz, (f.z >= p.z ? 1 : -1) * 110, 1500 * dt);
+  }
+}
+// A body thrown, tumbling, falling, lying or knocked out with a joint in a prop breaks it
+function bodiesBreakProps() {
+  for (const f of fighters) {
+    if (!f.W || f.invis || !BREAKING.has(f.state)) continue;
+    for (let i = props.length - 1; i >= 0; i--) {
+      const p = props[i];
+      if (Math.abs(f.z - p.z) >= PROP_D + 6) continue;
+      const base = propBase(p);
+      for (const k in f.W) {
+        const j = f.W[k], r = k === 'head' ? L.head : 1;
+        if (j.x + r <= p.x - p.w / 2 || j.x - r >= p.x + p.w / 2 || j.y + r <= base - p.h || j.y - r >= base) continue;
+        const h = f.rag && f.rag.pts.hip;
+        breakProp(p, sgn(h ? h.x - h.px : f.vx || p.x - f.x));
+        if (f.state === 'launched') f.vx *= 0.7;   // The crate takes some of the flight
+        break;
+      }
+    }
+  }
+}
+// An item dropping over a prop is moved in depth to land clear of it
+function clearOfProps(it) {
+  for (const p of props) {
+    if (Math.abs(it.x - p.x) < p.w / 2 + 8 && Math.abs(it.z - p.z) < PROP_D + 4) it.z = p.z + (it.z >= p.z ? 1 : -1) * (PROP_D + 4);
+  }
+}
+// A crate (a frame of planks and a brace) or a barrel (bulging staves and two hoops), in wood with
+// a dark outline, which reads on a dark or a light backdrop and on every theme; a cracked one shows it
+function drawProp(p) {
+  const b = propBase(p), l = p.x - p.w / 2, t = b - p.h;
+  ctx.globalAlpha = 0.12; ctx.fillStyle = cfg.line;
+  ctx.beginPath(); ctx.ellipse(p.x, b, p.w * 0.6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1; ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 1.4; ctx.lineJoin = 'round';
+  if (p.kind === 'crate') {
+    ctx.fillRect(l, t, p.w, p.h); ctx.strokeRect(l, t, p.w, p.h);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(l + 3, t + 3, p.w - 6, p.h - 6);
+    path({ x: l + 3, y: b - 3 }, { x: l + p.w - 3, y: t + 3 });
+  } else {
+    const k = p.w * 0.12;
+    ctx.beginPath(); ctx.moveTo(l + k, t); ctx.lineTo(l + p.w - k, t);
+    ctx.quadraticCurveTo(l + p.w + k, t + p.h / 2, l + p.w - k, b);
+    ctx.lineTo(l + k, b); ctx.quadraticCurveTo(l - k, t + p.h / 2, l + k, t); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 1.6;
+    for (const v of [0.25, 0.75]) path({ x: l + 1, y: t + p.h * v }, { x: l + p.w - 1, y: t + p.h * v });
+  }
+  if (p.hp < 2) {
+    ctx.lineWidth = 1.2;
+    path({ x: p.x - 2, y: t + 2 }, { x: p.x + 3, y: t + p.h * 0.35 }, { x: p.x - 1, y: t + p.h * 0.55 }, { x: p.x + 4, y: t + p.h * 0.8 });
+  }
+  ctx.lineJoin = 'miter';
+}
+Object.assign(window.__stickmanBrawl, { props, breakProp, layoutProps });
+
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
 const SMEAR_AGE = 0.07;   // Seconds of the sweep a smear covers
@@ -4169,6 +4369,7 @@ function update(dt, real = dt) {
       }
     }
   }
+  if (props.length) standClear(dt);
   for (const f of fighters) {
     // Here, once for every way into these states (a fall, a landing from a launch or a throw),
     // and before the joints are taken, so a ragdoll made from them starts where the body lay
@@ -4196,6 +4397,7 @@ function update(dt, real = dt) {
       if (f.trail[i].life <= 0) f.trail.splice(i, 1);
     }
   }
+  if (props.length) bodiesBreakProps();
   for (const f of fighters) f.checkHit();
   updateShots(dt);
   updateItems(dt);
@@ -4508,6 +4710,17 @@ function drawFx(o, layer) {
       const x = clamp(o.x + b.vx * t, 0, worldW), y = o.y + b.vy * t + DEBRIS_G * t * t;
       ctx.save(); ctx.translate(x, y); ctx.rotate(b.spin * t);
       ctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s);
+      ctx.restore();
+    }
+  } else if (o.type === 'planks' && layer === 1) {
+    // A broken prop's planks tumble, land flat as debris chips do, and fade (#625)
+    ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
+    ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 0.8;
+    for (const b of o.bits) {
+      const t = Math.min(o.t, b.tl);
+      const x = clamp(o.x + b.vx * t, 0, worldW), y = o.y + b.vy * t + DEBRIS_G * t * t;
+      ctx.save(); ctx.translate(x, y - 1.5); ctx.rotate(o.t < b.tl ? b.spin * t : 0);
+      ctx.fillRect(-b.len / 2, -1.5, b.len, 3); ctx.strokeRect(-b.len / 2, -1.5, b.len, 3);
       ctx.restore();
     }
   } else if (o.type === 'puff' && layer === 1) {
@@ -4829,7 +5042,14 @@ function drawScene() {
   }
   ctx.globalAlpha = 1;
   // A held item is drawn with its holder, so a fighter in front covers it (issue #251)
-  for (const f of list) { drawFighter(f); drawHeld(f); }
+  // Props stand among the living by depth, so a fighter in front of one covers it (#625)
+  const ps = props.length > 1 ? props.slice().sort((a, b) => a.z - b.z) : props;
+  let pi = 0;
+  for (const f of list) {
+    while (f.alive && pi < ps.length && ps[pi].z <= f.z) drawProp(ps[pi++]);
+    drawFighter(f); drawHeld(f);
+  }
+  while (pi < ps.length) drawProp(ps[pi++]);
 
   ctx.save();
   ctx.globalCompositeOperation = glowOp;
@@ -5050,7 +5270,7 @@ function snapFighter(f) {
 }
 function recordReplay() {
   replay.buf.push({ fighters: fighters.map(snapFighter), shots: shots.map(s => ({ ...s })), sparks: sparks.map(s => ({ ...s })),
-    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), shake });
+    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), props: props.map(p => ({ ...p })), shake });
   if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
   if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; }
 }
@@ -5087,7 +5307,7 @@ function renderReplay() {
   const n = replay.buf.length, i = clamp(Math.floor(replay.pos), 0, n - 1), u = replay.pos - i;
   const A = replay.buf[i], B = replay.buf[Math.min(i + 1, n - 1)];
   const bodies = u > 1e-9 && B !== A ? A.fighters.map((f, k) => lerpSnap(f, B.fighters[k], u)) : A.fighters;
-  const lists = [[shots, A.shots], [sparks, A.sparks], [fx, A.fx], [items, A.items]].map(([live, rec]) => [live, live.splice(0, live.length, ...rec)]);
+  const lists = [[shots, A.shots], [sparks, A.sparks], [fx, A.fx], [items, A.items], [props, A.props]].map(([live, rec]) => [live, live.splice(0, live.length, ...rec)]);
   const liveFighters = fighters, liveShake = shake;
   fighters = bodies; shake = A.shake;
   try { drawScene(); }
@@ -5118,7 +5338,9 @@ window.wallpaperPropertyListener = {
     if (p.gamemode) { cfg.mode = p.gamemode.value; reset = true; }
     if (p.roundrules) { cfg.rules = p.roundrules.value; reset = true; }
     if (p.gamespeed) cfg.speed = p.gamespeed.value / 100;
-    if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); }
+    if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); placeProps(); }
+    // Turned on mid-round, the props are laid out at once; sent again unchanged, the broken ones stay broken
+    if (p.props) { cfg.props = p.props.value; if (cfg.props !== propsLaid) layoutProps(); }
     if (p.figurescale) { cfg.scale = p.figurescale.value / 100; resize(); reset = true; }
     if (p.showhealth) cfg.showHP = p.showhealth.value;
     if (p.colorful) cfg.colorful = p.colorful.value;

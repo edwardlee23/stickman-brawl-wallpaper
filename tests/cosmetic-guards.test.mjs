@@ -131,19 +131,21 @@ const DESIGNED = [
   "sfx('freeze', H.x)", "sfx('ko', this.x)", "sfx('win', worldW / 2)",
   "sfx('toss', this.x)", "sfx('shield', it.x, 0.4)", "sfx('hitBig', M.x, 0.8)", "sfx('block', H.x, 1.4)",
   "sfx('boom', x, 0.35)",   // The sumo stomp (#622)
+  // A prop breaking, and a prop a small shot cracks (#625)
+  "sfx('boom', p.x, 0.5)", "sfx('block', p.x, 0.5)",
 ];
 
 test('sound: main.js still makes every sound call it was designed with', () => {
   assert.deepEqual(SFX_CALLS.map(c => c.call).sort(), [...DESIGNED].sort());
 });
 
-// Fights with every style, items and platforms on until every call site in main.js has
+// Fights with every style, items, platforms and props on until every call site in main.js has
 // played, trying more seeds if one fight misses a rare site
 test('sound: every sfx() call site in main.js plays in an eight-fighter fight', () => {
   const sites = new Set();
   for (let seed = 1; seed <= 4 && SFX_CALLS.some(c => !sites.has(c.line)); seed++) {
     const l = load('?count=8&mode=ffa', seed);
-    l.we.applyUserProperties({ soundeffects: { value: true }, items: { value: true }, platforms: { value: true } });
+    l.we.applyUserProperties({ soundeffects: { value: true }, items: { value: true }, platforms: { value: true }, props: { value: true } });
     for (let t = 0; t < 300 && SFX_CALLS.some(c => !l.sites.has(c.line)); t += 10) run(l.game, 10);
     for (const n of l.sites) sites.add(n);
   }

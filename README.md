@@ -202,6 +202,19 @@ there does not count toward the two at a time. It is off by default.
 
 ![Fighters jumping between three floating ledges](docs/images/platforms.gif)
 
+### Props
+
+"Props (breakable crates and barrels)" (off by default) stands two or three
+wooden crates and barrels on the floor and, with "Floating platforms" on, one
+on most wide ledges. Fighters step round them, to the front or the back, but a
+fighter thrown, knocked flying or knocked out into one smashes it to planks.
+A fireball or an energy blast stops at a prop and breaks it, as an energy beam
+breaks every prop it passes; a shuriken, an ice shard or a boomerang stops at
+one and cracks it, and the next one breaks it. An item that drops over a prop
+lands beside it. Broken props come back at the start of each round.
+
+![Crates and barrels on the floor and on the ledges, one smashed in the fight](docs/images/props.gif)
+
 ### Sound effects
 
 "Sound effects" plays short comic sounds for hits, blocks, specials,
