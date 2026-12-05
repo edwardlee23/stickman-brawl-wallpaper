@@ -50,13 +50,15 @@ export const fixedClock = () => `(() => {
 // The page's query string: the given one with the seed added, which main.js seeds its fight with
 export const pageQuery = (query, seed) => query + (query.includes('?') ? '&' : '?') + 'seed=' + (seed >>> 0);
 
-// query replaces the demo's query string; init is more code run before main.js, after the clock
-export async function openPage(browser, seed, { query = QUERY, init = '' } = {}) {
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+// query replaces the demo's query string; init is more code run before main.js, after the clock;
+// size is the window's { width, height }; source changes main.js's text as served (the benchmark
+// times update and render with it), never the file
+export async function openPage(browser, seed, { query = QUERY, init = '', size = { width: WIDTH, height: HEIGHT }, source = s => s } = {}) {
+  const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
   await page.addInitScript(fixedClock() + init);
   await page.route('**/main.js', route => route.fulfill({
     contentType: 'text/javascript',
-    body: exposeFighters(fs.readFileSync(path.join(ROOT, 'wallpaper', 'main.js'), 'utf8')),
+    body: exposeFighters(source(fs.readFileSync(path.join(ROOT, 'wallpaper', 'main.js'), 'utf8'))),
   }));
   await page.goto(pathToFileURL(path.join(ROOT, 'wallpaper', 'index.html')).href + pageQuery(query, seed));
   await page.waitForFunction(() => typeof window.__fighters === 'function');

@@ -1396,6 +1396,25 @@ function musicGlow() { return cfg.reduceMotion ? 0 : musicDrive(true); }
 // of 4/3), scaled with the world: canvas blur is in device pixels and does not follow the
 // transform, so a fixed one shrank against the figure on a high-DPI, larger or zoomed screen (issue #545)
 const glowBlur = px => px * 0.75 * dpr * S * view.z;
+// Clips the canvas, until the next restore(), from its top left corner to the whole device pixel
+// past the world point (x, y) grown by pad (what is drawn reaches past the points it is given: a
+// line's half width, an arc's radius) and by how far a glow of glowBlur(px) spreads; (x, y) is
+// the bottom right corner of what is drawn. Chrome draws a shadow under a compositing mode other
+// than source-over (glowOp) through a layer as large as the clip, and blends all of it:
+// unclipped, the whole canvas, about 5 ms a stroke at 1080p when drawn in software (issue #621).
+// The layer must still start at the top left corner: one that starts anywhere else rasterizes a
+// shape's anti-aliased edge a little differently, and the picture would change. From there, the
+// same pixels come out as unclipped. A blur of b device pixels reaches under 0.9 b + 2 (Skia's
+// Gaussian, three sigmas), and glowBlur(px) is 0.75 px world units, so 1.5 px is more than
+// enough. The clip is set in device pixels, then the world transform render() set (view) is put
+// back as it was.
+function glowClip(x, y, pad, px) {
+  const m = pad + px * 1.5 + 2, k = dpr * S * view.z, ex = view.x * dpr, ey = view.y * dpr;
+  const right = Math.ceil(k * (x + m) + ex), bottom = Math.ceil(k * (y + m) + ey);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath(); ctx.rect(0, 0, Math.max(0, right), Math.max(0, bottom)); ctx.clip();
+  ctx.setTransform(k, 0, 0, k, ex, ey);
+}
 window.__stickmanBrawl.music = music;
 if (typeof window.wallpaperRegisterAudioListener === 'function') window.wallpaperRegisterAudioListener(musicListener);
 
@@ -4131,6 +4150,10 @@ function lightBackdrop() {
 function drawAura(f, col) {
   const J = f.V || f.W;
   ctx.save();
+  // The wisps stray up to 16 to a side of a joint and 6 below it (below), each 2 wide
+  let x1 = -Infinity, y1 = -Infinity;
+  for (const k of JOINTS) { x1 = Math.max(x1, J[k].x); y1 = Math.max(y1, J[k].y); }
+  glowClip(x1, y1, 18, 12);
   ctx.globalCompositeOperation = glowOp;
   ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = glowBlur(12);
   // Places come from drawRand and the fighter's clock, so a paused redraw draws the same wisps
@@ -4215,7 +4238,7 @@ function drawFighter(f) {
   if (m && f.md && m.type === 'shield' && f.md.ph === 'up') {
     // A curved barrier in front of the open palm
     const c = mid(J.sh, J.hip), fac = f.facing, flick = 0.85 + Math.sin(f.time * 30) * 0.1;
-    ctx.save(); ctx.globalCompositeOperation = glowOp;
+    ctx.save(); glowClip(c.x, c.y, 42, 12); ctx.globalCompositeOperation = glowOp;
     ctx.shadowColor = col; ctx.shadowBlur = glowBlur(12); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.5;
     ctx.beginPath();
     if (fac > 0) ctx.arc(c.x - 6, c.y, 34, -1, 1); else ctx.arc(c.x + 6, c.y, 34, Math.PI - 1, Math.PI + 1);
@@ -4246,6 +4269,8 @@ function drawFighter(f) {
       g.addColorStop(0, glowCore(col)); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.8, 0, Math.PI * 2); ctx.fill();
     } else if (md.ph === 'fire' && md.w > 0 && md.O) {
+      // Its widest line is 2.8 w across and its end 2.8 w in radius
+      glowClip(Math.max(md.O.x, md.E.x), Math.max(md.O.y, md.E.y), 3 * md.w, 25);
       ctx.shadowColor = col; ctx.shadowBlur = glowBlur(25);
       ctx.strokeStyle = col; ctx.globalAlpha = 0.35; ctx.lineWidth = md.w * 2.8; path(md.O, md.E);
       ctx.globalAlpha = 0.85; ctx.lineWidth = md.w * 1.7; path(md.O, md.E);
@@ -4317,7 +4342,9 @@ function drawFx(o, layer) {
     ctx.beginPath(); ctx.ellipse(o.x, o.y, 24, 5, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = 0.15 * p; ctx.fillStyle = o.col; ctx.fill();
   } else if (o.type === 'bolt' && layer === 1) {
-    ctx.save(); ctx.globalCompositeOperation = glowOp; ctx.lineJoin = 'round';
+    let x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of o.pts) { x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    ctx.save(); glowClip(x1, y1, 4, 18); ctx.globalCompositeOperation = glowOp; ctx.lineJoin = 'round';
     ctx.shadowColor = o.col; ctx.shadowBlur = glowBlur(18);
     for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
       ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
@@ -4527,6 +4554,38 @@ function drawBackground(ox, oy) {
   ctx.drawImage(bg.canvas, 0, 0, SW, SH);
 }
 window.__stickmanBrawl.bg = bg;
+// A shot in flight, with its glow; render() sets the compositing mode and clips it
+function drawShot(s) {
+  ctx.shadowColor = s.col; ctx.shadowBlur = glowBlur(14);
+  if (s.kind === 'ice') {
+    // A thin diamond pointing where it flies
+    const a = Math.atan2(s.vy, s.vx), c = Math.cos(a), sn = Math.sin(a);
+    const pt = (f, w) => ({ x: s.x + c * f - sn * w, y: s.y + sn * f + c * w });
+    ctx.fillStyle = s.col; ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    for (const p of [pt(9, 0), pt(-2, 3), pt(-12, 0), pt(-2, -3)]) ctx.lineTo(p.x, p.y);
+    ctx.closePath(); ctx.fill();
+    return;
+  }
+  if (s.kind === 'boomerang') { ctx.strokeStyle = s.col; ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); return; }
+  if (s.kind === 'star') {
+    // A spinning four-pointed star
+    const a0 = s.life * 25;
+    ctx.fillStyle = s.col; ctx.globalAlpha = 0.95; ctx.shadowBlur = glowBlur(6);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = a0 + i * Math.PI / 4, r = i % 2 ? 2 : 6.5;
+      ctx.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill();
+    return;
+  }
+  const r = s.kind === 'fire' ? 11 + Math.sin(s.life * 40) * 1.5 : 7;
+  ctx.fillStyle = s.col; ctx.globalAlpha = 0.6;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = s.kind === 'fire' ? '#ffe28a' : glowCore(s.col); ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r / 2, 0, Math.PI * 2); ctx.fill();
+}
 function render() {
   if (replay.phase === 'play' && replay.buf.length) renderReplay();
   else drawScene();
@@ -4582,35 +4641,12 @@ function drawScene() {
   ctx.save();
   ctx.globalCompositeOperation = glowOp;
   for (const s of shots) {
-    ctx.shadowColor = s.col; ctx.shadowBlur = glowBlur(14);
-    if (s.kind === 'ice') {
-      // A thin diamond pointing where it flies
-      const a = Math.atan2(s.vy, s.vx), c = Math.cos(a), sn = Math.sin(a);
-      const pt = (f, w) => ({ x: s.x + c * f - sn * w, y: s.y + sn * f + c * w });
-      ctx.fillStyle = s.col; ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      for (const p of [pt(9, 0), pt(-2, 3), pt(-12, 0), pt(-2, -3)]) ctx.lineTo(p.x, p.y);
-      ctx.closePath(); ctx.fill();
-      continue;
-    }
-    if (s.kind === 'boomerang') { ctx.strokeStyle = s.col; ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); continue; }
-    if (s.kind === 'star') {
-      // A spinning four-pointed star
-      const a0 = s.life * 25;
-      ctx.fillStyle = s.col; ctx.globalAlpha = 0.95; ctx.shadowBlur = glowBlur(6);
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = a0 + i * Math.PI / 4, r = i % 2 ? 2 : 6.5;
-        ctx.lineTo(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r);
-      }
-      ctx.closePath(); ctx.fill();
-      continue;
-    }
-    const r = s.kind === 'fire' ? 11 + Math.sin(s.life * 40) * 1.5 : 7;
-    ctx.fillStyle = s.col; ctx.globalAlpha = 0.6;
-    ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = s.kind === 'fire' ? '#ffe28a' : glowCore(s.col); ctx.globalAlpha = 1;
-    ctx.beginPath(); ctx.arc(s.x, s.y, r / 2, 0, Math.PI * 2); ctx.fill();
+    // Each shot is clipped to its own box (glowClip; the largest, a fireball, is 12.5 in
+    // radius). The boomerang draws with the alpha the shot before it left, so that carries over.
+    ctx.save(); glowClip(s.x, s.y, 14, 14);
+    drawShot(s);
+    const alpha = ctx.globalAlpha;
+    ctx.restore(); ctx.globalAlpha = alpha;
   }
   ctx.restore();
 
@@ -4663,6 +4699,16 @@ function drawScene() {
 // real is capped at 0.2 s, so 300% needs at most 36 steps.
 const STEP = 1 / 60;
 let paused = false, last = performance.now(), next = 0, acc = 0;
+// The fight is held (paused) while Wallpaper Engine pauses the wallpaper (setPaused) or while
+// the page is hidden, as a browser tab in the background is: nothing is stepped or drawn and
+// sound is suspended. Chrome also stops a hidden page's frames, but not every browser does
+// (issue #621).
+let wePaused = false, hidden = document.visibilityState === 'hidden';
+paused = hidden;   // A page opened in a background tab starts held
+function holdFight() { paused = wePaused || hidden; soundSetPaused(paused); }
+if (typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => { hidden = document.visibilityState === 'hidden'; holdFight(); });
+}
 // Where the things drawn between steps stood before the last step: [object, key, value, ...]
 const before = [];
 const copyJoints = J => { const o = {}; for (const k in J) o[k] = { x: J[k].x, y: J[k].y }; return o; };
@@ -4910,7 +4956,7 @@ window.wallpaperPropertyListener = {
     redraw = true;   // A paused frame draws once to show the change (issue #307)
   },
   applyGeneralProperties(p) { if (p.fps !== undefined) cfg.fps = p.fps; },
-  setPaused(v) { paused = v; soundSetPaused(v); },
+  setPaused(v) { wePaused = v; holdFight(); },
 };
 
 window.addEventListener('resize', resize);
