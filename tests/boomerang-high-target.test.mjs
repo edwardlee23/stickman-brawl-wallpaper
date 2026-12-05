@@ -62,3 +62,39 @@ test('a boomerang thrown at a target at its jump ceiling stays on screen and is 
     }
   }
 });
+
+// a, on the floor holding a boomerang, with e held still gap away at alt; steps up to a second and
+// returns whether a threw it of its own accord, and whether a boomerang thrown at e (by a, or
+// thrown for it) hit e
+function pick(gap, alt) {
+  const game = load(100);
+  const [a, e] = game.fighters;
+  Object.assign(a, { x: 150, z: 50, alt: 0, vx: 0, vz: 0, facing: 1, state: 'idle', cool: 0, retarget: 99, target: e, hp: 100 });
+  Object.assign(e, { x: 150 + gap, z: 50, alt, va: 0, vx: 0, vz: 0, facing: -1, state: 'hit', st: 0, dur: 99, hp: 100, cool: 99,
+    hover: alt > 0, target: a });
+  a.W = a.joints(); e.W = e.joints();
+  a.held = { kind: 'boomerang' };
+  let threw = false;
+  for (let i = 0; i < 60 && !threw; i++) {
+    game.update(1 / 60);
+    threw = a.state === 'attack' && a.move === game.B;
+  }
+  if (!threw) a.startMove(game.B, true);
+  let hit = false;
+  for (let i = 0; i < 180 && !hit; i++) {
+    Object.assign(e, { x: 150 + gap, alt, va: 0, vx: 0 });
+    if (e.state !== 'hit') { e.setState('hit'); e.dur = 99; }
+    game.update(1 / 60);
+    hit = e.hp < 100;
+  }
+  return { threw, hit };
+}
+
+test('a held boomerang is thrown at a target its flight reaches, and not at one high above it (#626)', () => {
+  // On the floor, 150 away: its flight passes through the body, and it is thrown
+  assert.deepEqual(pick(150, 0), { threw: true, hit: true });
+  // At the jump ceiling, 90 away: its flight, slowing to a stop and turning back, passes under
+  // the body, so it is not thrown; thrown anyway, it misses
+  const g = load(100), top = g.groundY(50) - FIG_TOP;
+  assert.deepEqual(pick(90, top), { threw: false, hit: false });
+});

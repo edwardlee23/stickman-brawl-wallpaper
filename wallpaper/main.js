@@ -1096,16 +1096,23 @@ const WARN_PAD = 25;   // How far from a beam's line or a shot's flight a body s
 const SHOT_MOVE = { fire: 'fireball', ice: 'ice', star: 'shuriken', boomerang: 'boomerang' };
 const REACH = {
   // sweepHit's depth, and the height a strike lands at: a body more than 35 above or below is
-  // out of reach of a fist or foot swung at its own height (#536)
+  // out of reach of a fist or foot swung at its own height (#536). One band for picking,
+  // warning, chaining, a clash and the hit itself (sweepHit), which before #626 alone took any
+  // body the fist met: the feet of a fighter jumping over, a few hits in a hundred, which no
+  // strike is picked or warned for
   strike: { depth: 16, alt: 35 },
+  // checkHit's grab: within 14 in depth and 30 in height. A warning of a throw reaches as far
+  // (#626), where it took the strikes' 16 and 35 before
   grab: { depth: 14, alt: 30 },
-  // The punches land on the nearest body in front, within reach, then the finisher's
+  // The punches land on the nearest body in front, within reach, then the finisher's (frontEnemy,
+  // 45 above or below): picked as far, where the pick took 35 before #626
   barrage: { depth: 16, alt: 45, reach: 48, fin: 56 },
   // It jumps at jump after delay, drifting forward at drift, and lands on the nearest body in
-  // front within reach and within band of its height as it rises
+  // front within reach and within band of its height as it rises: from 70 below, as its hit has
+  // always landed. The pick kept to 35 below before #626 (#393), short of where it lands
   rising: { depth: 16, band: 70, reach: 46, jump: 720, drift: 150, delay: 0.1, fits: risingFits },
-  // The real fighter rushes in to stop short of its target and strikes it only, within reach; the
-  // clones stand at its height (#345, #382, #415)
+  // The real fighter rushes in to stop short of its target and strikes it only, within reach and
+  // 45 above or below, as u_clones has it (#345, #382, #415): picked as far, 35 before #626
   clones: { depth: 16, alt: 45, reach: 60, stop: 26, only: true, fits: clonesFit },
   // Jumps at jump, drifting toward the target at carry of its distance (at most drift), until rising
   // slower than turn or cap above where it started; then dives at speed, aimed aimUp above the
@@ -1146,8 +1153,8 @@ function fkOf(pose) {
   return FK.get(pose);
 }
 // Where joint k of pose is (both hands' middle for null) for fighter f where it stands, facing
-// dir: the hand a shot leaves. An energy blast fires its first shot before its arm is out, so its
-// shots leave from here, as the reach model takes them (#626).
+// dir: the hand a shot leaves, as the reach model takes it. An energy blast fires from here, with
+// its pose set to the aim's in the step it fires, so its hand is drawn there too (#626).
 function poseJoint(f, pose, k, dir = f.facing) {
   const J = fkOf(pose), h = k ? J[k] : mid(J.hF, J.hB);
   return { x: f.x + dir * h.x, y: groundY(f.z) - f.alt + h.y };
@@ -1862,7 +1869,10 @@ class Fighter {
       // Spacing: now and then, waiting with the target in reach of a martial-arts strike, back
       // off to hold it just out of reach, circling in depth, then rush in and strike (standoff).
       // Not with a throw queued, which closes in to grab, nor at a height the strike cannot reach,
-      // as a target on a ledge overhead (#536)
+      // as a target on a ledge overhead (#536). Asked as reachable, the height once walked in:
+      // the standoff circles in depth before its rush, and two fighters on one ledge at different
+      // depths are level (#350); the strike itself starts only once inReach holds at the height
+      // the hit measures (#626)
       if (this.standoff <= 0 && this.cool > 0 && t.hittable && !m.type && !m.grab && dist <= m.range[1] + 40 &&
         reachable(this, m, t) && rand(0, 1) < dt * STANDOFF_RATE) {
         this.standoff = rand(0.6, 1.4); this.standoffD = m.range[1] + rand(35, 70);
@@ -2273,11 +2283,14 @@ class Fighter {
     this.vx = approach(this.vx, 0, 600 * dt);
     const k = Math.floor(this.st / gap);
     if (k < N) {
-      // Each shot from the hand of its aim, the two taking turns
-      const [pose, hand] = R.aims[k % 2];
-      lerpPose(this.pose, pose, Math.min(1, dt * 30), this.pose);
+      // Each shot from the hand of its aim, the two taking turns. The arm is out as its shot leaves:
+      // the pose is the aim's in the step a shot fires, so the shot leaves from where the hand is
+      // drawn, as the reach model takes it; eased out from the guard, the first shot left about 15
+      // ahead of the hand (#626)
+      const [pose, hand] = R.aims[k % 2], fire = k >= md.fired && this.W;
+      lerpPose(this.pose, pose, fire ? 1 : Math.min(1, dt * 30), this.pose);
       this.aura = 0.6;
-      if (k >= md.fired && this.W) {
+      if (fire) {
         md.fired = k + 1;
         const H = poseJoint(this, pose, hand);
         let a = 0;
