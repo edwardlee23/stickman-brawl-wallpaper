@@ -199,8 +199,9 @@ test('specials are weighted 1.6 times their move weight against martial-arts mov
   const N = 4000;
   let n = 0;
   for (let i = 0; i < N; i++) if (spec.has(game.pickMove(a, b))) n++;
-  // Specials take about 55% of the picks here with their weight times 1.6, and about 45% without it
-  assert.ok(n / N > 0.5, 'specials picked ' + (n / N * 100).toFixed(1) + '% of the time');
+  // Specials take about 45% of the picks here with their weight times 1.6, and about 34% without it
+  // (the six martial-arts styles' moves take the rest)
+  assert.ok(n / N > 0.4, 'specials picked ' + (n / N * 100).toFixed(1) + '% of the time');
 });
 
 // ---------- Window ----------

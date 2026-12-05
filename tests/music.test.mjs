@@ -93,7 +93,7 @@ test('project.json turns on audio processing and keeps React to music off by def
   const p = project.general.properties;
   assert.equal(p.audioreactive.type, 'bool');
   assert.equal(p.audioreactive.value, false);
-  assert.equal(p.audioreactive.order, 27);
-  assert.equal(p.audiostrength.order, 28);
+  assert.equal(p.audioreactive.order, 28);
+  assert.equal(p.audiostrength.order, 29);
   assert.equal(p.audiostrength.condition, 'audioreactive.value');
 });

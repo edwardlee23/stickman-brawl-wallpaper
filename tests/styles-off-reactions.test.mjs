@@ -22,7 +22,7 @@ function duel(d, styles) {
   return { game, a, b, state };
 }
 const move = (game, id) => game.MOVES.find(m => m.id === id);
-const MARTIAL = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling'];
+const MARTIAL = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo'];
 // Rolls from 0 to just under 1
 const ROLLS = [...Array(100).keys()].map(i => i / 100).concat(0.999);
 

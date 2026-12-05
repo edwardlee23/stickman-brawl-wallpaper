@@ -28,7 +28,7 @@ const cfg = {
   clickBlast: false,    // a click on the wallpaper launches the fighters near it
   rules: 'normal',      // Round rules: 'normal' | 'king' | 'ladder' | 'survival' | 'tournament'
   platforms: false,     // floating platforms, off by default
-  styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, super: true, magic: true, ninjutsu: true },
+  styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, sumo: true, super: true, magic: true, ninjutsu: true },
 };
 // ---------- Helpers ----------
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -237,6 +237,28 @@ const MOVES = [
   { id: 'suplex', style: 'wrestling', grab: 'over', reach: 22, wind: 0.16, act: 0.25, rec: 0.4, dmg: 15, lunge: 8, w: 1.5,
     W: { t: 0.3, aF: 1.4, eF: 0.5, aB: 1.4, eB: 0.5, lF: 0.5, kF: -0.8, lB: -0.4, kB: -0.6 }, A: { t: -1.25, aF: 2.6, eF: 0.6, aB: 2.7, eB: 0.5, lF: 0.5, kF: -0.8, lB: -0.4, kB: -0.6 },
     F: { t: -1.4, aF: 2.85, eF: 0.5, aB: 2.95, eB: 0.4, lF: 0.5, kF: -0.8, lB: -0.4, kB: -0.6 } },
+  // Sumo (#622): heavy and low. Open-hand thrusts and slaps (tsuppari, harite) chain into slap
+  // barrages; the two-handed shove (oshidashi) and the charge (tachiai) drive a body knocked off
+  // its feet out flat toward the wall or off its ledge (ring, a ring-out); the stomp (shiko)
+  // shakes the floor; the belt throw (uwatenage) swings the body out the way the thrower faces
+  { id: 'tsuppari', style: 'sumo', hit: 'hF', wind: 0.07, act: 0.08, rec: 0.12, dmg: 4, push: 45, lunge: 10, w: 4,
+    W: { t: 0.3, aF: 1.0, eF: 1.9, aB: 0.9, eB: 1.8, lF: 0.6, kF: -0.9, lB: -0.6, kB: -0.7 }, A: { t: 0.45, aF: 1.5, eF: 0.05, aB: 0.9, eB: 2.0, lF: 0.65, kF: -0.8, lB: -0.7, kB: -0.5 },
+    F: { t: 0.6, aF: 1.75, eF: 0, aB: 0.75, eB: 2.2, lF: 0.75, kF: -0.7, lB: -0.85, kB: -0.35 } },
+  { id: 'harite', style: 'sumo', hit: 'hB', wind: 0.09, act: 0.09, rec: 0.16, dmg: 6, push: 40, lunge: 10, kd: 0.05, w: 3,
+    W: { t: 0.15, aB: 0.6, eB: 1.6, aF: 1.1, eF: 1.8, lF: 0.6, kF: -0.9, lB: -0.6, kB: -0.7 }, A: { t: 0.5, aB: 1.6, eB: 0.1, aF: 0.9, eF: 2.0, lF: 0.65, kF: -0.8, lB: -0.7, kB: -0.5 },
+    F: { t: 0.75, aB: 1.95, eB: 0, aF: 0.7, eF: 2.2, lF: 0.75, kF: -0.7, lB: -0.9, kB: -0.3 } },
+  { id: 'oshidashi', style: 'sumo', hit: 'hF', wind: 0.14, act: 0.12, rec: 0.26, dmg: 7, push: 110, lunge: 18, kd: 0.35, ring: true, w: 3,
+    W: { t: 0.2, aF: 1.0, eF: 2.2, aB: 1.0, eB: 2.2, lF: 0.6, kF: -1.0, lB: -0.6, kB: -0.8 }, A: { t: 0.55, aF: 1.45, eF: 0.1, aB: 1.4, eB: 0.15, lF: 0.6, kF: -0.6, lB: -0.9, kB: -0.2 },
+    F: { t: 0.75, aF: 1.65, eF: 0, aB: 1.6, eB: 0.05, lF: 0.6, kF: -0.45, lB: -1.1, kB: -0.05 } },
+  { id: 'tachiai', style: 'sumo', hit: 'eF', wind: 0.2, act: 0.16, rec: 0.3, dmg: 11, push: 120, lunge: 42, kd: 0.3, ring: true, w: 2,
+    W: { t: 0.8, aF: 0.2, eF: 1.6, aB: 0.4, eB: 1.6, lF: 1.0, kF: -1.9, lB: -0.4, kB: -1.4 }, A: { t: 0.7, aF: 1.6, eF: 2.0, aB: 1.2, eB: 1.9, lF: 0.5, kF: -0.4, lB: -1.0, kB: -0.1 },
+    F: { t: 0.6, aF: 1.9, eF: 2.0, aB: 1.4, eB: 1.9, lF: 0.45, kF: -0.3, lB: -1.2, kB: -0.1 } },
+  { id: 'shiko', style: 'sumo', hit: 'fF', wind: 0.24, act: 0.1, rec: 0.3, dmg: 9, push: 30, lunge: 6, kd: 0.3, down: 1, stomp: true, w: 1.5,
+    W: { t: -0.25, lF: 2.0, kF: -0.4, lB: -0.2, kB: -0.3, aF: 1.3, eF: 0.3, aB: 0.4, eB: 1.0 }, A: { t: 0.35, lF: 0.85, kF: -0.4, lB: -0.6, kB: -0.8, aF: 0.9, eF: 0.8, aB: 0.5, eB: 1.2 },
+    F: { t: 0.55, lF: 0.8, kF: -0.7, lB: -0.7, kB: -1.0, aF: 0.7, eF: 1.1, aB: 0.35, eB: 1.3 } },
+  { id: 'uwatenage', style: 'sumo', grab: 'belt', reach: 24, wind: 0.16, act: 0.25, rec: 0.35, dmg: 13, lunge: 10, w: 2,
+    W: { t: 0.35, aF: 1.4, eF: 0.6, aB: 1.3, eB: 0.7, lF: 0.6, kF: -1.0, lB: -0.6, kB: -0.8 }, A: { t: 0.2, aF: 0.4, eF: 1.0, aB: 2.0, eB: 0.8, lF: 0.9, kF: -1.3, lB: -0.9, kB: -0.6 },
+    F: { t: 0.1, aF: 0.2, eF: 1.1, aB: 2.2, eB: 0.7, lF: 1.0, kF: -1.4, lB: -1.0, kB: -0.6 } },
 ];
 // Comic specials (each has its own update function)
 const SUPER = [
@@ -520,13 +542,19 @@ function ragCorners(r) {
     // foot or its hip under it, which ragPlatform never lands, as they did not come down onto the
     // line from above. Once such a point stops rising, with a bone to a point lying on the line,
     // it is lifted toward the line a little each pass, so the body folds up onto the top instead
-    // of hanging through it (issue #647)
+    // of hanging through it (issue #647). So is one whose bone runs to a point held up just over
+    // the line by points lying on it, as a shoulder between a lying head and hip is, with the arm
+    // hanging from it through the top
     if (on) {
       const line = k => q.y - (k === 'head' ? L.head : 1.5);
       const lies = k => inside(P[k]) && Math.abs(P[k].y - line(k)) <= 0.5;
+      const rests = new Set(Object.keys(P).filter(lies));
+      for (const [a, b] of r.bones) for (const [k, n] of [[a, b], [b, a]]) {
+        if (rests.has(n) && !rests.has(k) && inside(P[k]) && P[k].y <= line(k) + 0.5) rests.add(k);
+      }
       for (const [a, b] of r.bones) for (const [k, n] of [[a, b], [b, a]]) {
         const o = P[k];
-        if (lies(n) && inside(o) && o.y > line(k) + 0.5 && o.y - o.py > -0.5) { const m = Math.min(o.y - line(k), 1); o.y -= m; o.py -= m; }
+        if (rests.has(n) && inside(o) && o.y > line(k) + 0.5 && o.y - o.py > -0.5) { const m = Math.min(o.y - line(k), 1); o.y -= m; o.py -= m; }
       }
     }
   }
@@ -803,6 +831,13 @@ function clash(a, b, Ha, Hb) {
 // off balance for PARRY_STAGGER s while the blocker strikes back. Strikes meet when an enemy
 // warned of one answers it with its own (warn, MEET_CHANCE)
 const CLASH_DIST = 16, CLASH_STAGGER = 0.3, PARRY_CHANCE = 0.35, PARRY_STAGGER = 0.4;
+// A ring-out (#622): a body a shove or charge knocks off its feet goes out flat, thrown up at
+// RING_VA instead of 200 to 440, so it slides out toward the wall or off its ledge; the belt
+// throw swings its body out in front at BELT_THROW's speeds
+const RING_VA = 120, BELT_THROW = { vx: 420, va: 300 };
+// A hit on a body in a pose whose hip is more than RISE_LOW under the flinch's (a dive's
+// landing, a crouch) blends it into the flinch over FLINCH_RISE s (takeHit)
+const RISE_LOW = 12, FLINCH_RISE = 0.1;
 const MEET_CHANCE = 0.25;   // Share of martial-arts strikes an enemy warned of meets with a strike of its own (warn)
 // How far a reeling fighter moving away at speed away slides in T s: it slows at 520 a second
 // each second (update()) until it stops
@@ -1438,6 +1473,9 @@ const COMBO_NEXT = {
   teep: ['roundhouse', 'sidekick', 'backkick'],
   roundhouse: ['backkick', 'axekick', 'cross'],
   sidekick: ['backkick', 'axekick'],
+  tsuppari: ['harite', 'tsuppari', 'oshidashi'],
+  harite: ['tsuppari', 'oshidashi'],
+  tachiai: ['tsuppari', 'harite', 'oshidashi'],
 };
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
@@ -1513,6 +1551,7 @@ class Fighter {
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
     this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.settle = null;                   // The hip a landing settles from (settled(), #630)
+    this.rise = null;                     // The low pose a flinch rises from (takeHit)
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
     this.smear = [];   // Where a strike's lead limb was over its last SMEAR_AGE seconds (updSmear)
@@ -1525,6 +1564,7 @@ class Fighter {
   // new state as STATE_ENTER says
   setState(next) {
     if (this.move && next !== 'attack') this.clearMove();
+    this.rise = null;
     Object.assign(this, STATE_ENTER[next]);
     this.state = next; this.st = 0;
   }
@@ -1731,6 +1771,7 @@ class Fighter {
       case 'hit': {
         const u = clamp((this.st / this.dur - 0.3) / 0.7, 0, 1);
         lerpPose(FLINCH, GUARD, ease(u), this.pose);
+        if (this.rise && this.st < FLINCH_RISE) lerpPose(this.rise, this.pose, this.st / FLINCH_RISE, this.pose);
         if (this.st >= this.dur) this.setState(this.aloft() ? 'air' : 'idle');
         break;
       }
@@ -2163,6 +2204,15 @@ class Fighter {
     else if (st < T3) lerpPose(m.F, GUARD, ease((st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW))), this.pose);
     else { this.endMove(); return; }
     this.spin = !!m.spin && st >= T1 && st < T2 + m.rec * 0.5;
+    // The stomp's foot comes down halfway through its active time: the floor shakes and dust flies (#622)
+    if (m.stomp && !this.md.stomped && st >= T1 + m.act * 0.5) {
+      this.md.stomped = true;
+      if (!this.aloft() && this.W) {
+        const x = this.W.fF.x, y = groundY(this.z) - this.alt;
+        dust(x, y, 5, 0, 1.2); sfx('boom', x, 0.35);
+        shake = Math.max(shake, 5);
+      }
+    }
     if (st < T2) this.vx = this.facing * m.lunge * 1.4 / T2;
     else this.vx = approach(this.vx, 0, 500 * dt);
     this.vz = approach(this.vz, 0, 300 * dt);
@@ -3083,6 +3133,10 @@ class Fighter {
       }
       e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
       e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie };
+    } else if (m.grab === 'belt') {
+      // Lifted by the belt and swung on out in front, low: out toward the wall or off its ledge,
+      // as a shove's ring-out (#622)
+      e.launch(af * BELT_THROW.vx, BELT_THROW.va);
     } else {
       e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
     }
@@ -3159,7 +3213,7 @@ class Fighter {
     // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
     // flinch would stand it on its feet in one frame (#629)
     if (!Lv && !o.hold && (this.aloft() || tumbling || rand(0, 1) < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
-      Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : (m.up ? 620 : 200 + rand(0, 240)) };
+      Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : m.up ? 620 : m.ring ? RING_VA : 200 + rand(0, 240) };
     }
     const big = o.big || (Lv && Math.hypot(Lv.vx, Lv.va) > 650);
     impact(H.x, H.y, big);
@@ -3189,13 +3243,17 @@ class Fighter {
     // One on a fighter splatted against a wall leaves it pinned there, and one that shatters the
     // ice round a body held in it by its hip sets it tumbling from there, so neither body is
     // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
-    // that ice the same way (#629)
-    if (o.hold && this.state === 'splat') { this.rot = spin; return; }
+    // that ice the same way (#629), and leaves a splatted body pinned as a hold hit does: stood
+    // by its feet, a body that hit the wall tumbling in the same step jumped (#622)
+    if (this.state === 'splat') { this.rot = spin; return; }
     if ((wasFrozen && this.iceHip) || climb) {
       this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin; keep();
       return;
     }
-    this.setState('hit');
+    // A body hit in a low pose (a dive's landing, a crouch) rises into the flinch over FLINCH_RISE s,
+    // not in one frame, where its hip came up by 20 or more (#622)
+    const low = !this.aloft() && -fk(this.pose).hip.y < -fkOf(FLINCH).hip.y - RISE_LOW ? clonePose(this.pose) : null;
+    this.setState('hit'); this.rise = low;
     if (o.hold) {
       this.dur = 0.22; this.vx = dir * 20;
       if (this.aloft()) this.va = Math.max(this.va, 90);

@@ -14,7 +14,7 @@ test('the demo recorder refuses a main.js it cannot patch', () => {
   assert.throws(() => exposeFighters('(() => {})();'), /no longer ends with/);
 });
 
-// Any change to main.js can shift the random sequence, so a seed that showed all eight move
+// Any change to main.js can shift the random sequence, so a seed that showed all nine move
 // styles once may miss some later (issue #178). No seed is fixed: a recording needs --seed,
 // and the docs say to run --scan first and pick a seed that shows every style today.
 test('a recording needs a seed; a scan does not', () => {
