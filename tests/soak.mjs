@@ -35,8 +35,6 @@ export const TOL = {
 };
 
 const LYING = new Set(['fall', 'down', 'getup']);
-// The ledge each ragdoll was made on, for the sunk rule (#641)
-const RAG_LEDGE = new WeakMap();
 // States the fight moves a body in without its feet: held by the hip, thrown, knocked out
 const HELD = new Set(['launched', 'splat', 'thrown']);
 // Moves that leave a spot and appear at another in one step, by design
@@ -375,25 +373,19 @@ export const INVARIANTS = [
         if (!f.W || f.state === 'wait') continue;
         const L = game.L, floor = game.groundY(f.z);
         if (f.rag) {
-          // A ragdoll starts from the joints it was made from; the floor holds it from its first step on.
-          // ko() leaves x and alt as they were, so the ledge they stood on is the one it was made on
-          if (!prev.get(f) || !prev.get(f).rag) {
-            const p = prev.get(f);
-            const q = p && !p.aloft && f.alt > 0 ? S.platformAt(f.x, floor - f.alt) : null;
-            if (q) RAG_LEDGE.set(f.rag, q);
-            continue;
-          }
+          // A ragdoll starts from the joints it was made from; the floor holds it from its first step on
+          if (!prev.get(f) || !prev.get(f).rag) continue;
           for (const [k, o] of Object.entries(f.rag.pts)) {
             const d = o.y - (floor - (k === 'head' ? L.head : 1.5));
             if (d > TOL.sink) out.push('#' + f.id + ' ragdoll ' + k + ' ' + d.toFixed(1) + ' below the floor');
           }
-          // A ragdoll made from a body on a ledge, resting on its top, hangs no point through it (#641)
-          const q = RAG_LEDGE.get(f.rag), pts = Object.entries(f.rag.pts);
-          const lies = q && pts.some(([k, o]) => o.x > q.x0 && o.x < q.x1 && Math.abs(o.y + (k === 'head' ? L.head : 1.5) - q.y) <= 3);
-          if (lies && f.rag.v < 5 && game.platforms.includes(q)) {
+          // A ragdoll resting on a ledge top, made on it (#641) or risen up through it (#647), hangs no point through it
+          const pts = Object.entries(f.rag.pts);
+          if (f.rag.v < 5) for (const q of game.platforms) {
+            if (!pts.some(([k, o]) => o.x > q.x0 && o.x < q.x1 && Math.abs(o.y + (k === 'head' ? L.head : 1.5) - q.y) <= 3)) continue;
             for (const [k, o] of pts) {
               const d = o.y + (k === 'head' ? L.head : 0) - q.y;
-              if (o.x > q.x0 + 1 && o.x < q.x1 - 1 && d > TOL.ledgeSink && d < 40) out.push('#' + f.id + ' ragdoll ' + k + ' ' + d.toFixed(1) + ' below the top of the ledge it was knocked out on');
+              if (o.x > q.x0 + 1 && o.x < q.x1 - 1 && d > TOL.ledgeSink && d < 40) out.push('#' + f.id + ' ragdoll ' + k + ' ' + d.toFixed(1) + ' below the top of the ledge it rests on');
             }
           }
           continue;

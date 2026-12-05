@@ -513,6 +513,19 @@ function ragCorners(r) {
       const o = P[k];
       if (inside(o) && o.y > top + 0.5 && (o.px <= q.x0 || o.px >= q.x1)) out(o);
     }
+    // A body that rose up through the platform and came to rest on the top can leave a knee, a
+    // foot or its hip under it, which ragPlatform never lands, as they did not come down onto the
+    // line from above. Once such a point stops rising, with a bone to a point lying on the line,
+    // it is lifted toward the line a little each pass, so the body folds up onto the top instead
+    // of hanging through it (issue #647)
+    if (on) {
+      const line = k => q.y - (k === 'head' ? L.head : 1.5);
+      const lies = k => inside(P[k]) && Math.abs(P[k].y - line(k)) <= 0.5;
+      for (const [a, b] of r.bones) for (const [k, n] of [[a, b], [b, a]]) {
+        const o = P[k];
+        if (lies(n) && inside(o) && o.y > line(k) + 0.5 && o.y - o.py > -0.5) { const m = Math.min(o.y - line(k), 1); o.y -= m; o.py -= m; }
+      }
+    }
   }
 }
 function drawPlatforms() {
