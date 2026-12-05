@@ -78,6 +78,27 @@ A new setting people can see gets a picture: an entry in the list (a GIF for
 motion, a still PNG otherwise), and the image in all three READMEs, in the
 same order. The tests check that the list, `docs/images/` and the READMEs agree.
 
+The benchmark (`scripts/bench.mjs`, #621) measures what a frame costs: fixed
+seeds at 1080p and 4K with 2, 8 and 16 fighters and every heavy setting on
+(Floating platforms, Items, React to music fed a beat, Day and night, health
+bars, names, headgear, the score, flashes and shake). It runs on the
+recorders' clock, 1/60 s a frame, so a seed gives the same fight every run,
+and prints each case's frame time (median and p95) and the share spent in
+`update()`, in `render()` and in painting the canvas. The canvas is drawn in
+software by default (the CPU cost of a frame); `--gpu` accelerates it. It
+needs Playwright and Chrome as the recorders do. Run it before and after a
+change that could cost or save time, on the same machine, and put both tables
+in the pull request:
+
+```bash
+node scripts/bench.mjs                          # the whole matrix, seed 1, 10 s a case
+node scripts/bench.mjs --res 4k --count 16 --profile   # one case, and what costs most
+node scripts/bench.mjs --main <old main.js>     # time another copy of main.js
+```
+
+A change made only for speed must leave the picture as it was: `demo.gif`
+and `docs/images/` recorded again must come out byte for byte the same.
+
 ## Never
 
 - Never add a runtime dependency or a build step: Wallpaper Engine must be
@@ -147,6 +168,7 @@ same order. The tests check that the list, `docs/images/` and the READMEs agree.
 | `docs/images/` | Pictures of the settings shown in the READMEs; not used by Wallpaper Engine. |
 | `scripts/record-demo.mjs` | Records `demo.gif` (seeded, fixed time step); needs Playwright and ffmpeg. |
 | `scripts/record-settings.mjs`, `scripts/settings-shots.mjs` | Record `docs/images/` from the list of pictures, the same way. |
+| `scripts/bench.mjs` | Times frames (update, render, paint) at 1080p and 4K with every heavy setting on; needs Playwright. |
 | `tests/` | `node:test` tests: behavior simulations of fights, frames and sound, plus checks that the files agree with each other. |
 
 ## Phase status
