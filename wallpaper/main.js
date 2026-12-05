@@ -242,8 +242,8 @@ const SUPER = [
   { id: 'beam', type: 'beam', range: [90, 9999], w: 3, air: true, dmg: 22, antiAir: true },
   { id: 'blast', type: 'blast', range: [100, 9999], w: 2.5, air: true, dmg: 4, antiAir: true, speed: 540 },
   { id: 'barrage', type: 'barrage', range: [14, 40], w: 3, dmg: 1.4, finDmg: 9, sameAlt: true },   // dmg per punch, finDmg for the finisher
-  { id: 'rising', type: 'rising', range: [8, 42], w: 3, dmg: 10, antiAir: true, notBelow: true },
-  { id: 'dive', type: 'dive', range: [60, 480], w: 3, air: true, dmg: 12, antiAir: true, maxUp: 140 },
+  { id: 'rising', type: 'rising', range: [8, 42], w: 3, dmg: 10, antiAir: true },
+  { id: 'dive', type: 'dive', range: [60, 480], w: 3, air: true, dmg: 12, antiAir: true },
   { id: 'slam', type: 'slam', range: [30, 240], w: 2, air: true, dmg: 12 },
   { id: 'teleport', type: 'teleport', range: [110, 9999], w: 2 },
   { id: 'wallrun', type: 'wallrun', range: [0, 9999], w: 2.5, needWall: true },
