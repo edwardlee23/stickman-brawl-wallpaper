@@ -1355,6 +1355,10 @@ class Fighter {
   get alive() { return this.state !== 'ko'; }
   get hittable() {
     if (this.invis) return false;
+    // A fighter fading in behind its attacker from a substitution is not there to strike until it
+    // has faded in (u_substitute): a strike crossing the spot it appeared at would flinch it there
+    // in the same step, moving its body 60 or so in one step with no log to show for it (#643)
+    if (this.state === 'attack' && this.move && this.move.type === 'substitute' && this.alpha < 1) return false;
     if (this.state === 'launched' || this.state === 'splat') return this.juggle < 4;
     return HIT_STATES.has(this.state);
   }
