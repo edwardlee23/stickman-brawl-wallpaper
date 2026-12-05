@@ -83,6 +83,9 @@ export function carried(f) {
   return out;
 }
 const moveOf = (p) => (p.move ? p.move.id : '-');
+// States a body breaks a prop in, and the steps each fighter on its feet has stood inside one (#625)
+const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
+const propSteps = new WeakMap();
 // Breaks the current code still has, each filed as a bug: the checks skip them until the fix
 // lands, and the fix sets its entry to null. scripts/soak.mjs --known checks them too.
 export const KNOWN = {
@@ -95,12 +98,12 @@ export const KNOWN = {
 };
 
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
-  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT };';
+  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D };';
 
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
 // where axes meet (many fighters on ledges, items in a portrait world, ...)
 export function matrix() {
-  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null };
+  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false };
   const cases = [];
   const add = (o) => {
     const c = { ...base, ...o };
@@ -117,6 +120,16 @@ export function matrix() {
   add({ mode: 'teams', rules: 'tournament' });
   add({ rules: 'tournament', change: 'resize' }); add({ rules: 'tournament', change: 'settings' });
   for (const change of ['resize', 'settings']) for (const size of Object.keys(SIZES)) add({ change, size });
+  // Props (#625): crates and barrels at each fighter count, on the floor alone and with ledges, with the
+  // shots and beams that break them, at the figure sizes and world shapes, under the round rules
+  // that lay fighters out by the walls, in teams, and with a resize and a settings change
+  for (const count of [2, 8, 16]) for (const platforms of [true, false]) add({ count, platforms, props: true });
+  for (const s of ['super', 'magic', 'ninjutsu', 'judo']) add({ styles: [s], props: true });
+  for (const scale of [50, 200]) add({ scale, props: true });
+  add({ size: 'portrait', props: true }); add({ size: '5:4', scale: 200, props: true });
+  for (const rules of ['ladder', 'survival', 'tournament']) add({ rules, props: true });
+  add({ mode: 'teams', props: true });
+  for (const change of ['resize', 'settings']) add({ change, props: true });
   return cases;
 }
 
@@ -141,6 +154,8 @@ export const FAST = {
     '8f ledges items all 100% 5:4 normal ffa settings',
     '8f flat items judo 100% landscape normal ffa steady',
     '8f flat items all 100% portrait normal ffa steady',
+    '8f ledges items all 100% landscape normal ffa steady props',
+    '8f ledges items all 100% landscape normal ffa settings props',
   ],
 };
 
@@ -148,6 +163,7 @@ export function caseName(c) {
   return [
     c.count + 'f', c.platforms ? 'ledges' : 'flat', c.items ? 'items' : 'noitems',
     c.styles === 'all' ? 'all' : c.styles.join('+'), c.scale + '%', c.size, c.rules, c.mode, c.change || 'steady',
+    ...(c.props ? ['props'] : []),
   ].join(' ');
 }
 
@@ -159,6 +175,7 @@ function load(c, seed, patch) {
     figurescale: { value: c.scale }, platforms: { value: c.platforms }, items: { value: c.items },
   };
   for (const s of STYLES) properties['style' + s] = { value: c.styles === 'all' || c.styles.includes(s) };
+  if (c.props) properties.props = { value: true };
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode, width, height, seed, expose: EXPOSE, properties, patch,
     look: false,   // The rules read the game joints, not the drawn pose (#637)
@@ -423,12 +440,47 @@ export const INVARIANTS = [
       for (const o of fresh) {
         if (o.type === 'crack' && o.kind === 'ground') {
           if (!on(o.x, o.y)) out.push('a floor crack at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' on no surface');
-        } else if (o.type === 'debris') {
+        } else if (o.type === 'debris' || o.type === 'planks') {
           for (const b of o.bits) {
             const x = Math.min(Math.max(o.x + b.vx * b.tl, 0), game.worldW), y = o.y + b.vy * b.tl + S.DEBRIS_G * b.tl * b.tl;
             if (!on(x, y)) out.push('a chip comes to rest at ' + x.toFixed(1) + ', ' + y.toFixed(1) + ' on no surface');
           }
         }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'in-prop',
+    about: 'No body thrown, tumbling, lying or knocked out has a joint in a prop still standing, and no fighter on its feet stays inside one for more than half a second (#625)',
+    check({ fighters, game, S, prev }) {
+      const out = [];
+      for (const f of fighters) {
+        const J = f.rag ? f.rag.pts : f.W;
+        if (!J || f.invis) continue;
+        // A body knocked flying or down after its joints were taken this step breaks a prop it reaches
+        // into in the next step, as it moves
+        const p0 = prev.get(f);
+        if (PROP_BREAKING.has(f.state) && (!p0 || !PROP_BREAKING.has(p0.state))) continue;
+        const body = PROP_BREAKING.has(f.state), feet = game.groundY(f.z) - f.alt;
+        let inside = null;
+        for (const p of S.props) {
+          if (Math.abs(f.z - p.z) >= S.PROP_D) continue;
+          const base = S.propBase(p), l = p.x - p.w / 2, r = p.x + p.w / 2;
+          if (body) {
+            for (const [k, j] of Object.entries(J)) {
+              const rr = k === 'head' ? game.L.head : 1;
+              if (j.x + rr > l && j.x - rr < r && j.y + rr > base - p.h && j.y - rr < base) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' inside a ' + p.kind + ' at x ' + p.x.toFixed(1));
+            }
+            continue;
+          }
+          // The prop's surface under the fighter's feet: the floor at the fighter's depth, or the ledge top
+          const top = Math.abs(base - game.groundY(p.z)) < 1e-9 ? game.groundY(f.z) : base;
+          if (!f.aloft() && Math.abs(feet - top) <= 0.5 && f.x > l && f.x < r) inside = p;
+        }
+        const n = inside ? (propSteps.get(f) || 0) + 1 : 0;
+        propSteps.set(f, n);
+        if (n === 31) out.push('#' + f.id + ' ' + f.state + ' ' + moveOf(f) + ' stood inside a ' + inside.kind + ' at x ' + inside.x.toFixed(1) + ' for half a second');
       }
       return out;
     },
@@ -538,7 +590,9 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
         resize(k ? Math.round(w0 * 0.7) : w0, k ? Math.round(h0 * 1.1) : h0);
       } else {
         const on = i !== Math.floor(steps / 3);
-        window.wallpaperPropertyListener.applyUserProperties({ platforms: { value: on ? c.platforms : !c.platforms }, items: { value: on ? c.items : !c.items }, stylemagic: { value: on } });
+        const p = { platforms: { value: on ? c.platforms : !c.platforms }, items: { value: on ? c.items : !c.items }, stylemagic: { value: on } };
+        if (c.props) p.props = { value: on };   // Off, then on again: laid out anew in mid-fight
+        window.wallpaperPropertyListener.applyUserProperties(p);
       }
     }
     if (stressRate > 0 && rnd() < stressRate * DT) last = stress(game, rnd) ?? last;

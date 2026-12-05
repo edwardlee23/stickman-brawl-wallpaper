@@ -63,6 +63,8 @@ export const SHOTS = [
   { name: 'items', seed: 2, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'boomerang' } },
   { name: 'platforms', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { platforms: v(true) } },
+  { name: 'props', seed: 6, query: '?count=6&mode=ffa', skip: 1, secs: 5, props: { props: v(true), platforms: v(true) },
+    shows: { fx: ['planks'] } },
   { name: 'music', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 4, music: true,
     props: { audioreactive: v(true), audiostrength: v(100), reducemotion: v(false) } },
   { name: 'click-blast', seed: 2, query: '?count=6&mode=ffa', skip: 2, secs: 3, clicks: [[0.5, 920, 410]],
