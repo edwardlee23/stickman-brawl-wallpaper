@@ -128,6 +128,17 @@ still slows but the view does not move.
 
 ![A knockout in slow motion, zoomed in](docs/images/slow-motion.gif)
 
+### Knockout replay
+
+"Knockout replay" (off by default) plays the last two and a half seconds of a
+round that ends on a knockout again, at half speed, before the win banner: the
+knockout and a moment after it, zoomed in toward the fighter knocked out and
+marked REPLAY. The fight then goes on from where it stood. It works with or
+without "Slow-motion finish". With "Reduce flashing and screen shake" on, the
+replay has no zoom and no shake.
+
+![A knockout played again at half speed, marked REPLAY](docs/images/knockout-replay.gif)
+
 ### Round rules
 
 "Round rules" varies the rounds; "Normal", the default, plays them as before.

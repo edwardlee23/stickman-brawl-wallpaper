@@ -52,6 +52,8 @@ export const SHOTS = [
       { props: { backgroundcolor: v('0.05 0.08 0.2'), linecolor: v('1 0.85 0.3') } }] },
   { name: 'slow-motion', seed: 1, query: '?count=2&mode=ffa', ko: 1, secs: 3,
     props: { slowmofinish: v(true), reducemotion: v(false) }, shows: { ko: true } },
+  { name: 'knockout-replay', seed: 1, query: '?count=2&mode=ffa', ko: 0.5, secs: 6.5,
+    props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true } },
   { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3.5, props: { roundrules: v('king') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
   { name: 'items', seed: 1, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
