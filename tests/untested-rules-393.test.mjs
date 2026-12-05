@@ -22,7 +22,7 @@ function load(props = {}, count = 2) {
     window: { addEventListener(type, fn) { (listeners[type] ??= []).push(fn); } },
     random: () => context?.__rnd ?? seeded(),
     // main.js also exposes, as window.__in, the internals these tests read or set
-    expose: 'window.__in = { altFits, MOVE_BY, get view() { return view; }, set shake(v) { shake = v; } };',
+    expose: 'window.__in = { reachable, MOVE_BY, get view() { return view; }, set shake(v) { shake = v; } };',
     properties: props });
   ({ context } = l);
   context.__rnd = null;
@@ -90,11 +90,11 @@ test('the smoke puffs of a substitution last 0.5 s (#393)', () => {
 });
 
 // ---------- Move choice ----------
-test('the rising uppercut fits a target 20 below, not one 60 below (#393)', () => {
+test('the rising uppercut fits a target 60 below, as it lands within 70 of its height, not one 80 below (#393, #626)', () => {
   const { game, inn } = load();
   const m = special(game, 'rising');
-  assert.equal(inn.altFits({ alt: 60, z: 60 }, m, { alt: 40, x: 500, z: 60 }), true, '20 below');
-  assert.equal(inn.altFits({ alt: 60, z: 60 }, m, { alt: 0, x: 500, z: 60 }), false, '60 below');
+  assert.equal(inn.reachable({ alt: 100, x: 480, z: 60 }, m, { alt: 40, x: 500, z: 60 }), true, '60 below');
+  assert.equal(inn.reachable({ alt: 100, x: 480, z: 60 }, m, { alt: 20, x: 500, z: 60 }), false, '80 below');
 });
 
 // ---------- Down and up ----------

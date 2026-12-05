@@ -18,13 +18,18 @@ function shieldAgainst(id) {
   e.md.from = a; e.md.hold = 1.2;
   a.startMove(all.find(m => m.id === id));
   let t = 0, broke = null, lastShot = null, lowered = null, fan = null;
+  // The fan that broke the shield: a shot of it on its way, or still to be fired
+  const coming = () => fan && (game.shots.some(s => s.fan === fan && Math.sign(e.x - s.x) === Math.sign(s.vx)) || (a.state === 'attack' && a.md.fan === fan));
   for (; t < 6; t += 1 / 60) {
     game.update(1 / 60);
     a.cool = 99; e.cool = 99;
+    // Once its move is over the attacker stands still, so nothing but the fan or volley can hit:
+    // a standoff's rush strikes whatever its cool, and its chip on the block is not what this checks
+    if (a.state !== 'attack' && a.state !== 'hit') { a.setState('hit'); a.dur = 99; }
     const up = e.state === 'attack' && e.move && e.move.type === 'shield';
     if (broke === null && up && e.md.ph === 'rec' && e.md.fan) { broke = lastShot = t; fan = e.md.fan; }
     // The last step a shot of the fan that broke the shield was still on its way to it or still to be fired
-    if (fan && (game.shots.some(s => s.fan === fan && Math.sign(e.x - s.x) === Math.sign(s.vx)) || (a.state === 'attack' && a.md.fan === fan))) lastShot = t;
+    if (coming()) lastShot = t;
     if (broke !== null && lowered === null && !up) lowered = t;
   }
   return { broke, lastShot, lowered, e };

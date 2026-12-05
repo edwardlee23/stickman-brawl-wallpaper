@@ -4,7 +4,7 @@
 // (scripts/soak.mjs, .github/workflows/soak.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matrix, soak, describe, FAST, INVARIANTS, STYLES, RULES, SIZES } from './soak.mjs';
+import { matrix, soak, describe, hipStep, FAST, INVARIANTS, STYLES, RULES, SIZES } from './soak.mjs';
 
 const cases = matrix();
 
@@ -39,4 +39,27 @@ test('every soak rule has a name and says what it checks (#629)', () => {
     assert.ok(inv.about && inv.about.length > 20, inv.id + ' says nothing');
   }
   assert.equal(new Set(INVARIANTS.map((i) => i.id)).size, INVARIANTS.length);
+});
+
+test('a substitution taken while walking is not a jump of the body (#626)', () => {
+  // Walking at 110, the body is 1.8 on from where it was when the log takes the hit there, and it
+  // appears behind its attacker, 30 away, then flinches from the next star of the same fan
+  const p = { state: 'idle', move: null, x: 100, vx: 110, va: 0, J: { hip: { x: 100, y: 200 } } };
+  const f = { state: 'hit', move: null, vx: -20, va: 0, W: { hip: { x: 130, y: 200 } } };
+  assert.equal(hipStep(f, p, [{ type: 'log', x: 101.8 }]), null);
+  // Without the log it is a jump
+  assert.ok(hipStep(f, p, []) > 20);
+  // and a log left elsewhere this step is someone else's
+  assert.ok(hipStep(f, p, [{ type: 'log', x: 160 }]) > 20);
+});
+
+test('a flinch right after the ice broke by itself is judged by the jump rule, not the flinch rule (#626)', () => {
+  const rule = INVARIANTS.find((r) => r.id === 'flinch-jump');
+  // Frozen upside down, held by its hip; the ice breaks and stands it up, then a hit lands
+  const p = { state: 'frozen', move: null, x: 100, vx: 0, va: 0, J: { hip: { x: 100, y: 300 } } };
+  const f = { id: 0, state: 'hit', move: null, vx: -20, va: 0, W: { hip: { x: 100, y: 267 } } };
+  const view = (q) => ({ fighters: [f], prev: new Map([[f, q]]), still: false, fresh: [] });
+  assert.equal(rule.check(view({ ...p, iceOut: true })).length, 0);
+  // The same move under a hit on a body still in its ice is a flinch that jumps
+  assert.equal(rule.check(view({ ...p, iceOut: false })).length, 1);
 });
