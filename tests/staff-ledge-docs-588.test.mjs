@@ -6,7 +6,7 @@ import { loadMain, source, stubContext, lcg } from './load-main.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const flat = s => s.replace(/\s*\n\s*/g, ' ');
-const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'super', 'magic', 'ninjutsu'];
+const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'super', 'magic', 'ninjutsu'];
 const off = names => Object.fromEntries(names.map(s => ['style' + s, { value: false }]));
 const usable = names => loadMain({ properties: off(names), expose: 'window.__staffUsable = staffUsable;' }).window.__staffUsable();
 

@@ -39,7 +39,7 @@ test('the Items setting is a translated switch, off by default', () => {
   const p = project.general.properties.items;
   assert.equal(p.type, 'bool');
   assert.equal(p.value, false);
-  assert.equal(p.order, 18);
+  assert.equal(p.order, 19);
   assert.equal(load().game.cfg.items, false);
 });
 

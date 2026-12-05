@@ -60,7 +60,7 @@ test('the Background setting offers every theme, and Plain is the default', () =
   const project = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8'));
   const p = project.general.properties.backgroundtheme;
   assert.ok(p, 'no backgroundtheme setting');
-  assert.equal(p.order, 32);
+  assert.equal(p.order, 33);
   assert.equal(p.type, 'combo');
   assert.equal(p.value, 'plain');
   assert.deepEqual(p.options.map(o => o.value), THEMES);

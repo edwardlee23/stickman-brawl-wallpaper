@@ -77,6 +77,7 @@ for (const [width, height, dpr] of [[1280, 720, 1], [1920, 1080, 1.5]]) {
       properties: {
         reducemotion: v(false), audioreactive: v(true), items: v(true), platforms: v(true),
         styleboxing: v(false), stylemuaythai: v(false), styletaekwondo: v(false), stylejudo: v(false), stylewrestling: v(false),
+        stylesumo: v(false),
       },
     });
     for (let i = 0, t = 0; i < 40 * 30; i++) next(t += 1000 / 30);

@@ -21,14 +21,16 @@
 // A still is 640 x 360 (each tile of a grid too); a GIF 480 x 270.
 const v = x => ({ value: x });
 const ALL_STYLES_OFF = { styleboxing: v(false), stylemuaythai: v(false), styletaekwondo: v(false), stylejudo: v(false),
-  stylewrestling: v(false), stylesuper: v(false), stylemagic: v(false), styleninjutsu: v(false) };
+  stylewrestling: v(false), stylesumo: v(false), stylesuper: v(false), stylemagic: v(false), styleninjutsu: v(false) };
 
 export const SHOTS = [
   { name: 'fighters-16', seed: 1, query: '?count=16&mode=ffa', skip: 3 },
   { name: 'teams', seed: 1, query: '?count=8&mode=teams', skip: 3 },
   { name: 'figure-size', seed: 1, query: '?count=4&mode=ffa', skip: 3,
     tiles: [{ props: { figurescale: v(50) } }, { props: { figurescale: v(200) } }] },
-  { name: 'styles-super', seed: 36, query: '?count=4&mode=ffa', skip: 8, secs: 5, props: { ...ALL_STYLES_OFF, stylesuper: v(true) },
+  { name: 'styles-sumo', seed: 1, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylesumo: v(true) },
+    shows: { moves: ['tsuppari', 'oshidashi', 'uwatenage'] } },
+  { name: 'styles-super', seed: 37, query: '?count=4&mode=ffa', skip: 8, secs: 5, props: { ...ALL_STYLES_OFF, stylesuper: v(true) },
     shows: { moves: ['blast', 'wallrun', 'slam'] } },
   { name: 'styles-magic', seed: 14, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true) },
     shows: { moves: ['fireball', 'lightning', 'ice', 'shield'], fx: ['bolt'] } },
@@ -54,15 +56,15 @@ export const SHOTS = [
     props: { slowmofinish: v(true), reducemotion: v(false) }, shows: { ko: true } },
   { name: 'knockout-replay', seed: 1, query: '?count=2&mode=ffa', ko: 0.5, secs: 6.5,
     props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true } },
-  { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3.5, props: { roundrules: v('king') } },
+  { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3, props: { roundrules: v('king') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
   { name: 'tournament', seed: 1, query: '?count=6&mode=ffa', ko: 1, secs: 6, props: { roundrules: v('tournament'), showscore: v(true) },
     shows: { ko: true } },
-  { name: 'items', seed: 1, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
+  { name: 'items', seed: 2, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'boomerang' } },
   { name: 'platforms', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { platforms: v(true) } },
   { name: 'music', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 4, music: true,
     props: { audioreactive: v(true), audiostrength: v(100), reducemotion: v(false) } },
-  { name: 'click-blast', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 3, clicks: [[0.5, 920, 410]],
+  { name: 'click-blast', seed: 2, query: '?count=6&mode=ffa', skip: 2, secs: 3, clicks: [[0.5, 920, 410]],
     props: { clickblast: v(true), reducemotion: v(false) }, shows: { launched: 1 } },
 ];

@@ -14,7 +14,7 @@
 // matrix (nightly, .github/workflows/soak.yml).
 import { loadMain } from './load-main.mjs';
 
-export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'super', 'magic', 'ninjutsu'];
+export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'super', 'magic', 'ninjutsu'];
 export const RULES = ['normal', 'king', 'ladder', 'survival', 'tournament'];
 export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280] };
 

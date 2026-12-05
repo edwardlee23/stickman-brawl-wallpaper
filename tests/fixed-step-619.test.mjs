@@ -14,9 +14,9 @@ const GAME_SECONDS = 60;
 // `speed` (1 is 100%), until GAME_SECONDS of game time have been stepped. Returns the rounds:
 // for each, the state after each step of the fight, up to and including the step that ended it,
 // and whether that step was reached.
-// Two fighters and seed 7 end the first round in 33 s of game time: under the 150 real seconds
+// Two fighters and seed 6 end the first round in 31 s of game time: under the 150 real seconds
 // a round may last before it times out even at 25% Speed, where 60 s of game time take 240 s.
-function run({ seed = 7, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
+function run({ seed = 6, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
   let next = null;
   const rounds = [];
   let arr = null, cur = null, steps = 0;

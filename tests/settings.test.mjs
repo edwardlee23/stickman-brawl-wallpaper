@@ -64,7 +64,7 @@ const send = (we, key, value) => we.applyUserProperties({ [key]: { value } });
 
 // For each setting: a value other than the default, and the cfg it must give.
 const weColor = v => 'rgb(' + v.split(' ').map(c => Math.round(+c * 255)).join(',') + ')';
-const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'super', 'magic', 'ninjutsu'];
+const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'super', 'magic', 'ninjutsu'];
 const EXPECT = {
   fightercount: [9, (g, v) => assert.equal(g.cfg.count, v)],
   gamemode: ['teams', (g, v) => assert.equal(g.cfg.mode, v)],
