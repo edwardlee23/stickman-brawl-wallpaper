@@ -88,6 +88,7 @@ const EXPECT = {
   audioreactive: [true, (g, v) => assert.equal(g.cfg.audio, v)],
   audiostrength: [20, (g, v) => assert.equal(g.cfg.audioStrength, v / 100)],
   slowmofinish: [true, (g, v) => assert.equal(g.cfg.slowmo, v)],
+  knockoutreplay: [true, (g, v) => assert.equal(g.cfg.koReplay, v)],
   backgroundtheme: ['dojo', (g, v) => assert.equal(g.cfg.bgTheme, v)],
   ...Object.fromEntries(STYLES.map(s => ['style' + s, [false, (g, v) => assert.equal(g.cfg.styles[s], v)]])),
 };

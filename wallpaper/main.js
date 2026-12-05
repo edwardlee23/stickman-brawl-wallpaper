@@ -22,6 +22,7 @@ const cfg = {
   names: [],            // fighter names from the settings panel; '' keeps #n
   headgear: false,      // headband, ninja mask, cap or topknot per fighter
   slowmo: false,        // slow-motion finish on the knockout that ends a round
+  koReplay: false,      // replay of the last seconds of a round that ends on a knockout
   audio: false,         // React to music (Wallpaper Engine's audio listener)
   audioStrength: 0.5,   // 0 to 1
   clickBlast: false,    // a click on the wallpaper launches the fighters near it
@@ -554,6 +555,8 @@ function resize() {
   // world to lay out: dividing by it would put every fighter at NaN or Infinity. Keep the
   // last layout and wait for a real size.
   if (!(window.innerWidth > 0 && window.innerHeight > 0)) return;
+  // A replay drawn from the world as it was laid out before would not fit this one (#624)
+  replayClear();
   dpr = window.devicePixelRatio || 1;
   SW = window.innerWidth; SH = window.innerHeight;
   canvas.width = Math.round(SW * dpr); canvas.height = Math.round(SH * dpr);
@@ -683,7 +686,7 @@ function slowmoZoom() {
 // Replaces the world transform with one zoomed in about the knocked-out fighter, which stays
 // where it is on screen; (ox, oy) is the screen shake
 function slowmoView(ox, oy) {
-  const zm = slowmoZoom();
+  const zm = viewZoom();
   if (!zm) return;
   const { z, cx, cy } = zm;
   view = { z, x: ox * z + cx * (1 - z), y: oy * z + cy * (1 - z) };
@@ -3449,6 +3452,7 @@ function newRound(decided = false) {
   clearItems();
   roundOver = false; roundTime = 0; shake = 0; freeze = 0; freezeGap = 0;
   slowmoT = -1; slowmoOn = null; lastKO = null;
+  replayClear();
   const n = clamp(Math.round(cfg.count), 2, 16);
   scoreRound(n);
   const per = Math.ceil(n / 2);
@@ -3501,6 +3505,7 @@ function checkRound(dt, real = dt) {
     for (const s of shots) burst(s);
     shots.length = 0;
     startSlowmo();
+    startReplay();
   } else if (roundTime > 150) {
     newRound();
   }
@@ -4508,7 +4513,7 @@ function drawBackground(ox, oy) {
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
   // as it does the world, so the painted floor does not slide under the fighters (issue #254);
   // for the few frames a shake lasts, it can uncover a strip as wide as the shake at an edge.
-  const zm = slowmoZoom(), z = zm ? zm.z : 1;
+  const zm = viewZoom(), z = zm ? zm.z : 1;
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
   if (!bg.canvas) { bgPaint(ctx, cfg.bgTheme, date); return; }   // No offscreen canvas: paint every frame
@@ -4523,6 +4528,11 @@ function drawBackground(ox, oy) {
 }
 window.__stickmanBrawl.bg = bg;
 function render() {
+  if (replay.phase === 'play' && replay.buf.length) renderReplay();
+  else drawScene();
+}
+// Draws the fight as it stands, or the replay's frame that renderReplay() has put in its place
+function drawScene() {
   redraw = false;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = cfg.bg; ctx.fillRect(0, 0, SW, SH);
@@ -4628,7 +4638,9 @@ function render() {
   // The score and the win text stay where they are while the slow-motion finish zooms the fight
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   if (cfg.showScore) drawScore();
-  if (roundOver) {
+  if (replay.phase === 'play') drawReplayTag();
+  // The win banner waits for a knockout replay to end (#624)
+  else if (roundOver && !replay.phase) {
     ctx.globalAlpha = clamp(roundTimer, 0, 1);
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     const text = winnerText();
@@ -4721,12 +4733,14 @@ function frame(now) {
   // performance.now() read at load, which would run every timer backwards (issue #255).
   const real = clamp((now - last) / 1000, 0, 0.2);
   last = now;
+  // A knockout replay draws what was recorded and runs no step until it ends (#624)
+  if (replay.phase === 'play' && replayRun(real)) { render(); return; }
   shake = shake > 0.3 ? shake * Math.pow(0.0015, real) : 0;
   const sim = real * cfg.speed * slowmoRate(real);
   // The round time-out counts real time, like the win banner (issue #533)
   if (!roundOver) roundTime += real;
   acc += sim;
-  while (acc > 1e-9) {
+  while (acc > 1e-9 && replay.phase !== 'play') {
     // Hit stop is counted in game time, so it is shortened by Speed, and it spends exactly the
     // game time asked: the fight pauses at the hit, then the steps run on within the same frame
     if (freeze > 0) {
@@ -4740,12 +4754,120 @@ function frame(now) {
     freezeGap -= dt;
     acc -= dt;
     for (const f of fighters) f.V1 = f.V;
+    if (cfg.koReplay && (!roundOver || replay.phase === 'tail')) recordReplay();
   }
   // The win banner counts real time, so it shows for 4.5 s at any Speed; a paused wallpaper
-  // returns above, which holds it (issue #472)
-  if (roundOver) checkRound(0, real);
+  // returns above, which holds it (issue #472). It starts once a knockout replay has ended (#624).
+  if (roundOver && !replay.phase) checkRound(0, real);
   pose();
   renderBetween(clamp(1 + acc / STEP, 0, 1));
+}
+
+// ---------- Knockout replay ----------
+// Knockout replay (optional, issue #624). While it is on, each step frame() takes records what
+// render() draws (the bodies' drawn joints and what is drawn with them, shots, sparks, effects,
+// items, the screen shake) into a buffer of the last REPLAY_STEPS steps, 2.5 s of game time.
+// When a round ends on a knockout, the fight runs on for REPLAY_TAIL more steps, recorded too,
+// with the win banner held back; then the buffer plays again through render() at REPLAY_RATE of
+// real time (5 s for a full buffer, at any Speed), zooming toward the knockout and marked REPLAY,
+// and the fight goes on from where it stood, under the win banner. No step runs during the
+// replay, so the fight's random sequence, and the fight a seed gives, are those without it.
+// A pause holds it; a resize or a settings change ends it at once and drops the buffer. With
+// "Reduce flashing and screen shake" on it has no zoom and no shake, and drawFx() leaves out the
+// flashes as it always does.
+// Memory: a step's record holds a copy of each body's drawn joints and of the fields drawFighter()
+// reads, and shallow copies of the shots, sparks, effects and items, whose point lists it shares.
+// Nothing is kept with the setting off. At 16 fighters the full buffer (150 steps of 16 bodies)
+// measured about 10 MB of heap in Node, the most it holds at any fighter count.
+const REPLAY_STEPS = 150, REPLAY_TAIL = 45, REPLAY_RATE = 0.5, REPLAY_ZOOM = 0.3;
+// phase: null, 'tail' (the steps after the knockout) or 'play'; pos: the step drawn, from 0;
+// at: the world point the view zooms toward, where the body knocked out lay as the round ended
+const replay = { buf: [], phase: null, tail: 0, pos: 0, at: null };
+Object.defineProperty(window.__stickmanBrawl, 'replay', { get: () => ({ phase: replay.phase, pos: replay.pos, frames: replay.buf.length }) });
+function replayClear() { replay.buf.length = 0; replay.phase = null; replay.tail = 0; replay.pos = 0; replay.at = null; }
+// Called by checkRound() as a round ends: a replay follows if one is on and there was a knockout
+function startReplay() {
+  if (!cfg.koReplay || !lastKO || !replay.buf.length) return;
+  const f = lastKO, p = f.rag ? f.rag.pts.hip : { x: f.x, y: groundY(f.z) - f.alt };
+  replay.at = { x: p.x, y: p.y }; replay.phase = 'tail'; replay.tail = REPLAY_TAIL;
+}
+// The fields of a fighter that drawing reads as they are; the rest are copied below
+const SNAP_KEYS = ['id', 'team', 'hue', 'x', 'z', 'alt', 'state', 'invis', 'alpha', 'dash', 'vx', 'time', 'aura', 'move',
+  'flash', 'king', 'facing', 'spin', 'st', 'ghost', 'hp', 'maxHp'];
+// A copy of what drawing a fighter reads, as a Fighter, so its methods and getters still work
+function snapFighter(f) {
+  const s = Object.create(Fighter.prototype);
+  for (const k of SNAP_KEYS) s[k] = f[k];
+  const J = f.V || f.W;
+  s.V = s.W = J ? copyJoints(J) : null;
+  s.rag = f.rag && s.V ? { pts: s.V } : null;
+  s.th = f.th ? { hx: f.th.hx, hy: f.th.hy } : null;
+  s.held = f.held ? { kind: f.held.kind } : null;
+  s.trail = f.trail.map(t => ({ p: t.p, life: t.life }));   // A trail's joints are never changed
+  s.smear = f.smear.slice();                                 // Nor a smear's points
+  const md = f.md, pt = o => o && { x: o.x, y: o.y };
+  s.md = md && { ph: md.ph, w: md.w, O: pt(md.O), E: pt(md.E), clones: md.clones && md.clones.map(c => ({ x: c.x, alt: c.alt, fac: c.fac, a: c.a })) };
+  return s;
+}
+function recordReplay() {
+  replay.buf.push({ fighters: fighters.map(snapFighter), shots: shots.map(s => ({ ...s })), sparks: sparks.map(s => ({ ...s })),
+    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), shake });
+  if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
+  if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; }
+}
+// Moves the replay on by real seconds; false once it has ended. A frame that passes the last
+// step draws it, so the replay ends on the step the fight goes on from.
+function replayRun(real) {
+  const last = replay.buf.length - 1;
+  if (replay.pos < last) { replay.pos = Math.min(replay.pos + real * REPLAY_RATE / STEP, last); return true; }
+  replayClear();
+  return false;
+}
+// The replay's zoom: in over the first 30% of it, out again over the last 15%, so it ends on the
+// view the fight goes on with; null with Reduce motion on
+function replayZoom() {
+  if (cfg.reduceMotion || !replay.at) return null;
+  const u = replay.pos / Math.max(1, replay.buf.length - 1);
+  const z = 1 + REPLAY_ZOOM * ease(clamp(u / 0.3, 0, 1)) * (1 - ease(clamp((u - 0.85) / 0.15, 0, 1)));
+  return { z, cx: clamp(replay.at.x * S, 0, SW), cy: clamp(replay.at.y * S, 0, SH) };
+}
+// This frame's zoom: the replay's while it plays, else the slow-motion finish's
+const viewZoom = () => (replay.phase === 'play' ? replayZoom() : slowmoZoom());
+// A body u of the way from its record a to its record b, as renderBetween() draws between steps
+function lerpSnap(a, b, u) {
+  if (!b || b.id !== a.id || !a.V || !b.V || Math.hypot(b.V.hip.x - a.V.hip.x, b.V.hip.y - a.V.hip.y) > LERP_JUMP) return a;
+  const s = Object.assign(Object.create(Fighter.prototype), a), V = {};
+  for (const k in a.V) V[k] = b.V[k] ? { x: a.V[k].x + (b.V[k].x - a.V[k].x) * u, y: a.V[k].y + (b.V[k].y - a.V[k].y) * u } : a.V[k];
+  s.V = s.W = V;
+  if (a.rag) s.rag = { pts: V };
+  if (Math.abs(b.x - a.x) <= LERP_JUMP) s.x = a.x + (b.x - a.x) * u;
+  return s;
+}
+// Draws the replay's frame: the recorded fight put in place of the live one for drawScene()
+function renderReplay() {
+  const n = replay.buf.length, i = clamp(Math.floor(replay.pos), 0, n - 1), u = replay.pos - i;
+  const A = replay.buf[i], B = replay.buf[Math.min(i + 1, n - 1)];
+  const bodies = u > 1e-9 && B !== A ? A.fighters.map((f, k) => lerpSnap(f, B.fighters[k], u)) : A.fighters;
+  const lists = [[shots, A.shots], [sparks, A.sparks], [fx, A.fx], [items, A.items]].map(([live, rec]) => [live, live.splice(0, live.length, ...rec)]);
+  const liveFighters = fighters, liveShake = shake;
+  fighters = bodies; shake = A.shake;
+  try { drawScene(); }
+  finally {
+    fighters = liveFighters; shake = liveShake;
+    for (const [live, keep] of lists) live.splice(0, live.length, ...keep);
+  }
+}
+// "REPLAY" with a red dot, in the top right corner, unzoomed
+function drawReplayTag() {
+  const text = 'REPLAY', x = worldW - 12, y = 26;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+  fitFont('900', 16, text, worldW / 3);
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000'; ctx.strokeText(text, x, y);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(text, x, y);
+  const m = ctx.measureText(text).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
+  ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(x - w - 9, y - 6, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 // ---------- Wallpaper Engine settings ----------
@@ -4771,6 +4893,7 @@ window.wallpaperPropertyListener = {
     if (p.headgear) cfg.headgear = p.headgear.value;
     if (p.soundvolume) { cfg.volume = p.soundvolume.value / 100; soundSetVolume(); }
     if (p.slowmofinish) { cfg.slowmo = p.slowmofinish.value; if (!cfg.slowmo) slowmoT = -1; }
+    if (p.knockoutreplay) cfg.koReplay = p.knockoutreplay.value;
     if (p.audioreactive) { cfg.audio = p.audioreactive.value; musicReset(); }
     if (p.audiostrength) cfg.audioStrength = p.audiostrength.value / 100;
     if (p.clickblast) cfg.clickBlast = p.clickblast.value;
@@ -4782,6 +4905,8 @@ window.wallpaperPropertyListener = {
     // A readied substitution is unseen until the hit, so it goes too
     if (styles && !cfg.styles.ninjutsu) for (const f of fighters) f.subFrom = null;
     if (reset) newRound();
+    // A settings change ends a knockout replay at once, and what was recorded goes (#624)
+    replayClear();
     redraw = true;   // A paused frame draws once to show the change (issue #307)
   },
   applyGeneralProperties(p) { if (p.fps !== undefined) cfg.fps = p.fps; },
@@ -4798,7 +4923,7 @@ window.addEventListener('pointerdown', () => { if (!paused && cfg.sound && snd.a
 const BLAST_R = 150, BLAST_COOL = 0.5;
 let blastAt = -Infinity;
 function clickBlast(e) {
-  if (!cfg.clickBlast || paused || e.button > 0) return;
+  if (!cfg.clickBlast || paused || replay.phase === 'play' || e.button > 0) return;
   const now = (e.timeStamp ?? performance.now()) / 1000;
   if (now - blastAt < BLAST_COOL) return;
   blastAt = now;

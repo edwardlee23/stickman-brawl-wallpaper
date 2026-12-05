@@ -91,11 +91,11 @@ test('a click with Click to blast on pushes a knocked-out ragdoll away', () => {
   assert.ok(hip.x > x0, 'a body at rest simulates again after the push');
 });
 
-test('Click to blast is in the settings panel at order 28 and off by default', () => {
+test('Click to blast is in the settings panel at order 29 and off by default', () => {
   const project = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8'));
   const p = project.general.properties.clickblast;
   assert.ok(p, 'clickblast setting exists');
-  assert.deepEqual([p.order, p.type, p.value, p.text], [28, 'bool', false, 'ui_clickblast']);
+  assert.deepEqual([p.order, p.type, p.value, p.text], [29, 'bool', false, 'ui_clickblast']);
 });
 
 test('during the slow-motion finish zoom, a click on a fighter as drawn launches it (#121)', () => {
