@@ -49,7 +49,8 @@
 					{ "label" : "ui_roundrules_normal", "value" : "normal" },
 					{ "label" : "ui_roundrules_king", "value" : "king" },
 					{ "label" : "ui_roundrules_ladder", "value" : "ladder" },
-					{ "label" : "ui_roundrules_survival", "value" : "survival" }
+					{ "label" : "ui_roundrules_survival", "value" : "survival" },
+					{ "label" : "ui_roundrules_tournament", "value" : "tournament" }
 				]
 			},
 			"gamespeed" :
@@ -126,6 +127,7 @@
 				"ui_roundrules_king" : "King",
 				"ui_roundrules_ladder" : "Ladder",
 				"ui_roundrules_survival" : "Survival",
+				"ui_roundrules_tournament" : "Tournament",
 				"ui_gamespeed" : "Speed (%)",
 				"ui_figurescale" : "Figure size (%)",
 				"ui_platforms" : "Floating platforms",
@@ -171,6 +173,7 @@
 				"ui_roundrules_king" : "王者",
 				"ui_roundrules_ladder" : "車輪戰",
 				"ui_roundrules_survival" : "生存",
+				"ui_roundrules_tournament" : "淘汰賽",
 				"ui_gamespeed" : "速度 (%)",
 				"ui_figurescale" : "火柴人大小 (%)",
 				"ui_platforms" : "浮空平台",
@@ -216,6 +219,7 @@
 				"ui_roundrules_king" : "王者",
 				"ui_roundrules_ladder" : "车轮战",
 				"ui_roundrules_survival" : "生存",
+				"ui_roundrules_tournament" : "淘汰赛",
 				"ui_gamespeed" : "速度 (%)",
 				"ui_figurescale" : "火柴人大小 (%)",
 				"ui_platforms" : "浮空平台",

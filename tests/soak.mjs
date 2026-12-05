@@ -15,7 +15,7 @@
 import { loadMain } from './load-main.mjs';
 
 export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'super', 'magic', 'ninjutsu'];
-export const RULES = ['normal', 'king', 'ladder', 'survival'];
+export const RULES = ['normal', 'king', 'ladder', 'survival', 'tournament'];
 export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280] };
 
 // Seconds of game time a step covers: the fixed step frame() takes (#619)
@@ -112,6 +112,10 @@ export function matrix() {
   for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
   for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
   add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });
+  // A tournament with byes and with the most fighters, in a portrait world, and in teams (as Normal)
+  add({ rules: 'tournament', count: 5 }); add({ rules: 'tournament', count: 16 }); add({ rules: 'tournament', size: 'portrait', scale: 200 });
+  add({ mode: 'teams', rules: 'tournament' });
+  add({ rules: 'tournament', change: 'resize' }); add({ rules: 'tournament', change: 'settings' });
   for (const change of ['resize', 'settings']) for (const size of Object.keys(SIZES)) add({ change, size });
   return cases;
 }
@@ -132,6 +136,7 @@ export const FAST = {
     '8f ledges items all 100% landscape king teams steady',
     '8f flat items all 100% landscape ladder ffa steady',
     '8f ledges items all 100% landscape survival ffa steady',
+    '5f ledges items all 100% landscape tournament ffa steady',
     '8f ledges items all 100% landscape normal ffa resize',
     '8f ledges items all 100% 5:4 normal ffa settings',
     '8f flat items judo 100% landscape normal ffa steady',

@@ -149,10 +149,23 @@ a double knockout the next two step in; if only one is left waiting, it has
 nobody to fight and the round is a draw.
 "Survival" lets a round's winners keep their health into the next round, unless
 it is below 15%; a round that times out, or that a settings change starts over,
-restores everyone. "King" and "Ladder" apply to free-for-all only.
+restores everyone.
+"Tournament" draws the fighters into a single-elimination bracket at random.
+Each match is one-on-one while the rest wait at the sides, and its winner moves
+on; when the count is not a power of two, some fighters get a bye through the
+first round. The last winner is the champion (`#3 CHAMPION!`), and a new
+tournament is drawn. A match that ends in a double knockout or times out is
+fought again, and a new "Fighters" count starts a new tournament. With "Show
+score" on, a small bracket in the top right corner shows who has won and who
+fights next.
+"King", "Ladder" and "Tournament" apply to free-for-all only; in "Red vs Blue"
+they play as "Normal". A tournament of two teams would be a single match, and
+Wallpaper Engine cannot hide one choice of a list, so "Tournament" stays in the
+list there.
 
 ![King: the crowned fighter with double health](docs/images/king.png)
 ![Ladder: two fight while the rest cheer at the sides](docs/images/ladder.gif)
+![Tournament: a match won, and the bracket in the corner moving its winner on](docs/images/tournament.gif)
 
 ### Items
 

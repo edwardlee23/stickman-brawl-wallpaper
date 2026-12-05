@@ -56,6 +56,8 @@ export const SHOTS = [
     props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true } },
   { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3.5, props: { roundrules: v('king') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
+  { name: 'tournament', seed: 1, query: '?count=6&mode=ffa', ko: 1, secs: 6, props: { roundrules: v('tournament'), showscore: v(true) },
+    shows: { ko: true } },
   { name: 'items', seed: 1, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'boomerang' } },
   { name: 'platforms', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { platforms: v(true) } },
