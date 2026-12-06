@@ -83,7 +83,7 @@ function drawShot(s) {
     ctx.closePath(); ctx.fill();
     return;
   }
-  if (s.kind === 'boomerang') { ctx.strokeStyle = s.col; ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); return; }
+  if (s.kind === 'boomerang') { ctx.globalAlpha = 1; ctx.strokeStyle = s.col; ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); return; }
   if (s.kind === 'star') {
     // A spinning four-pointed star
     const a0 = s.life * 25;
