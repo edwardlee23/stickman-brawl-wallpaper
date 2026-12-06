@@ -50,8 +50,17 @@ export function moduleOrder(read = name => readFileSync(new URL(name, DIR), 'utf
   visit('main.js');
   return order;
 }
-// Each module's text without its import and export lines
-export const modules = moduleOrder().map(({ name, text }) => ({ name, text, body: text.replace(IMPORT, '').replace(EXPORT, '') }));
+// A module's text without its import and export lines. One script has one scope, so a name
+// cannot be renamed on its way in or out: an "as" in an import or export list throws (#667),
+// where taking the line out would leave the new name undefined, or another module's.
+export function stripModule(name, text) {
+  const plain = line => {
+    if (/\{[^}]*\bas\b[^}]*\}/.test(line)) throw new Error(name + ': "as" in ' + JSON.stringify(line.trim()) + ', which the tests\' loader cannot rename');
+    return '';
+  };
+  return text.replace(IMPORT, plain).replace(EXPORT, plain);
+}
+export const modules = moduleOrder().map(({ name, text }) => ({ name, text, body: stripModule(name, text) }));
 export const source = "(() => {\n'use strict';\n" + modules.map(m => m.body.replace(/\n+$/, '\n')).join('\n') + '})();\n';
 const END = 'requestAnimationFrame(frame);\n})();';
 // The line of main.js that hands out the fight's random numbers, and the one the loader puts in
