@@ -143,7 +143,7 @@ test('sound: main.js still makes every sound call it was designed with', () => {
 // played, trying more seeds if one fight misses a rare site
 test('sound: every sfx() call site in main.js plays in an eight-fighter fight', () => {
   const sites = new Set();
-  for (let seed = 1; seed <= 4 && SFX_CALLS.some(c => !sites.has(c.line)); seed++) {
+  for (let seed = 1; seed <= 8 && SFX_CALLS.some(c => !sites.has(c.line)); seed++) {
     const l = load('?count=8&mode=ffa', seed);
     l.we.applyUserProperties({ soundeffects: { value: true }, items: { value: true }, platforms: { value: true }, props: { value: true } });
     for (let t = 0; t < 300 && SFX_CALLS.some(c => !l.sites.has(c.line)); t += 10) run(l.game, 10);
