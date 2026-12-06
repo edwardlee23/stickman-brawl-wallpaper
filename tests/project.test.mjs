@@ -26,7 +26,7 @@ test('the wallpaper folder holds only the files Wallpaper Engine needs', () => {
 
 test('index.html loads main.js as a module, after the stand-in settings listener (#620)', () => {
   const html = readFileSync(new URL('index.html', DIR), 'utf8');
-  const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1].trim());
+  const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map(m => m[1].trim());
   assert.deepEqual(scripts, ['', 'type="module" src="main.js"']);
   assert.match(html, /window\.wallpaperPropertyListener = \{/);
 });

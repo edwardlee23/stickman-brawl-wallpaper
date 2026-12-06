@@ -7,7 +7,7 @@ import { loadMain, modules } from './load-main.mjs';
 import { serve } from '../scripts/serve.mjs';
 
 const html = readFileSync(new URL('../wallpaper/index.html', import.meta.url), 'utf8');
-const standIn = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const standIn = html.match(/<script>([\s\S]*?)<\/script\s*>/i)[1];
 
 test('the modules run each after the ones it imports, main.js last', () => {
   const at = new Map(modules.map((m, i) => [m.name, i]));
