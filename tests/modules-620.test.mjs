@@ -9,14 +9,9 @@ import { serve } from '../scripts/serve.mjs';
 const html = readFileSync(new URL('../wallpaper/index.html', import.meta.url), 'utf8');
 const standIn = html.match(/<script>([\s\S]*?)<\/script\s*>/i)[1];
 
-test('the modules run each after the ones it imports, main.js last', () => {
-  const at = new Map(modules.map((m, i) => [m.name, i]));
-  assert.equal(modules.at(-1).name, 'main.js');
-  for (const m of modules) {
-    for (const [, name] of m.text.matchAll(/^import\s+(?:\{[^}]*\}\s+from\s+)?'\.\/([\w-]+\.js)';$/gm)) {
-      assert.ok(at.has(name), m.name + ' imports ' + name + ', which is not loaded');
-    }
-  }
+// The order the modules run in, and the imports and exports themselves, are checked in
+// modules-667.test.mjs
+test('the loader takes out every import and export line', () => {
   // Every import line is one the loader takes out; anything else would reach the sandbox
   for (const m of modules) assert.doesNotMatch(m.body, /^\s*(import|export)\b/m, m.name);
 });
