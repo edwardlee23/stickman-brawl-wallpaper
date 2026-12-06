@@ -47,13 +47,15 @@ for (const from of [10, 1]) {
   });
 }
 
-test('lowering the FPS limit, or sending the same one again, keeps the rate even', () => {
-  const { game, we, frame, draws } = load();
-  we.applyGeneralProperties({ fps: 30 });
-  let i = 0;
-  for (; i < 144; i++) { hold(game); frame((i + 1) * 1000 / 144); }
-  we.applyGeneralProperties({ fps: 30 });
-  const d0 = draws();
-  for (let k = 0; k < 144; k++) { hold(game); frame((++i) * 1000 / 144); }
-  assert.ok(Math.abs(draws() - d0 - 30) <= 1, `drew ${draws() - d0} frames a second`);
-});
+for (const from of [30, 60]) {
+  test(`${from === 30 ? 'sending the same FPS limit again' : 'lowering the FPS limit from 60 to 30'} keeps the rate even`, () => {
+    const { game, we, frame, draws } = load();
+    we.applyGeneralProperties({ fps: from });
+    let i = 0;
+    for (; i < 144; i++) { hold(game); frame((i + 1) * 1000 / 144); }
+    we.applyGeneralProperties({ fps: 30 });
+    const d0 = draws();
+    for (let k = 0; k < 144; k++) { hold(game); frame((++i) * 1000 / 144); }
+    assert.ok(Math.abs(draws() - d0 - 30) <= 1, `drew ${draws() - d0} frames a second`);
+  });
+}
