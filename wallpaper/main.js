@@ -311,7 +311,9 @@ window.wallpaperPropertyListener = Object.assign(window.wallpaperPropertyListene
     replayClear();
     setRedraw(true);   // A paused frame draws once to show the change (issue #307)
   },
-  applyGeneralProperties(p) { if (p.fps !== undefined) cfg.fps = p.fps; },
+  // A new FPS limit starts on the next refresh: the due time was set from the old one, so a limit
+  // raised from 10 or 1 held the fight for up to a frame of the old limit, then ran a burst (#679)
+  applyGeneralProperties(p) { if (p.fps !== undefined && p.fps !== cfg.fps) { cfg.fps = p.fps; next = 0; } },
   setPaused(v) { wePaused = v; holdFight(); },
 });
 // ---------- Debug hook ----------
