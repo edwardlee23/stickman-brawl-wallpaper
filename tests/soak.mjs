@@ -39,8 +39,11 @@ const LYING = new Set(['fall', 'down', 'getup']);
 const HELD = new Set(['launched', 'splat', 'thrown']);
 // Moves that leave a spot and appear at another in one step, by design
 const BLINK = new Set(['teleport', 'substitute', 'smoke']);
-// Moves that leave the surface by design: leaps, and runs to a wall or a target (the clones' rush)
-const LEAPS = new Set(['wallrun', 'slam', 'rising', 'dive', 'teleport', 'clones']);
+// Moves that leave the surface by design: leaps, and the wall run to its wall. The rising
+// uppercut only once it leaps: its crouch before the leap stays on its ledge, as the teleport's
+// fade-out and the clones' split and rush do (#688)
+const LEAPS = new Set(['wallrun', 'slam', 'dive']);
+const leaping = (f) => LEAPS.has(f.move.type) || (f.move.type === 'rising' && f.md.ph !== 0);
 
 // The hip's move from the last step to this one past what the body's speed carries it, or null
 // where there is nothing to compare: a new fighter, a teleport, smoke escape or substitution.
@@ -387,18 +390,22 @@ export const INVARIANTS = [
   },
   {
     id: 'move-off-ledge',
-    about: 'A move started on a ledge does not carry its fighter off the end into mid-air while it runs',
+    about: 'A move started on a ledge, or a dodge, does not carry its fighter off the end into mid-air while it runs',
     check({ fighters, prev, still }) {
       const out = [];
       if (still) return out;
       for (const f of fighters) {
         const p = prev.get(f);
-        if (!p || f.state !== 'attack' || p.state !== 'attack' || f.move !== p.move || !f.move) continue;
+        if (!p) continue;
+        // A dodge's back-step stops at a ledge end, as a wall (#418, #688)
+        // (still dodging after the step: one that ends in it walks on, as to a target below)
+        const dodge = f.state === 'idle' && p.state === 'idle' && p.evade > 0 && f.evade > 0;
+        if (!dodge && (f.state !== 'attack' || p.state !== 'attack' || f.move !== p.move || !f.move)) continue;
         // A leap leaves its ledge on purpose, and a wall run runs off it to its wall
-        if (LEAPS.has(f.move.type)) continue;
+        if (!dodge && leaping(f)) continue;
         // On a ledge last step, standing; in the air now, dropping, with no jump of its own
         if (p.alt > 0 && !p.aloft && f.aloft() && f.va <= 0 && f.alt < p.alt) {
-          out.push('#' + f.id + ' ' + f.move.id + ' walked off a ledge at x ' + f.x.toFixed(1));
+          out.push('#' + f.id + ' ' + (dodge ? 'dodge' : f.move.id) + ' walked off a ledge at x ' + f.x.toFixed(1));
         }
       }
       return out;
@@ -653,7 +660,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
-        state: f.state, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign,
+        state: f.state, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign, evade: f.evade,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,

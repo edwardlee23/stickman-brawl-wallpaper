@@ -571,6 +571,8 @@ class Fighter {
       }
       // Not while dodging or dashing either, which would turn the dodge into a walk back (#381)
       avoidProps(this, dt);   // Round a prop in the way (#625)
+      // A dodge's back-step stops at its ledge's ends: a ledge end is a wall too (#418, #688)
+      if (this.evade > 0) this.keepOnLedge(this.standingLedge(), dt);
       if (this.evade <= 0 && this.dash <= 0 && this.chaseSurface(t, dt)) return;
       // Jump at random; jump more often when the opponent is airborne. Its height is seen from
       // this depth, so a target on the same ledge is level whatever its depth (#386)
@@ -1014,6 +1016,9 @@ class Fighter {
     const md = this.md, m = this.move, R = REACH.rising;
     if (md.ph === 0) {
       lerpPose(this.pose, MOVE_BY.uppercut.W, Math.min(1, dt * 20), this.pose);
+      // The crouch before the leap stops the walking speed at its ledge's ends, as the casts do
+      // (#505), or it carries the fighter off the end before it jumps (#688)
+      this.keepOnLedge(this.standingLedge(), dt);
       if (this.st > R.delay) {
         md.ph = 1; this.va = R.jump; this.alt = Math.max(this.alt, 1); this.vx = this.facing * R.drift; this.trailOn = true;
       }
@@ -1153,6 +1158,9 @@ class Fighter {
       }
       this.endMove(); return;
     }
+    // Fading out and unseen, the fighter stays where it vanished: the walking speed stops at its
+    // ledge's ends, or it slides off the end and falls while it fades (#688)
+    if (md.ph === 'out' || md.ph === 'gone') this.keepOnLedge(this.standingLedge(), dt);
     if (md.ph === 'out') {
       this.alpha = Math.max(0, 1 - this.st / 0.12); this.trailOn = true;
       if (this.st >= 0.12) {
@@ -1231,6 +1239,8 @@ class Fighter {
       lerpPose(this.pose, SEAL, Math.min(1, dt * 20), this.pose);
       for (const c of md.clones) { c.x = place(this.x + c.off); c.a = Math.min(1, this.st / 0.15); }
       this.vx = approach(this.vx, 0, 700 * dt);
+      // The split slows the walking speed, and stops it at its ledge's ends as the rush does (#688)
+      this.keepOnLedge(this.standingLedge(), dt);
       if (this.st >= 0.25) {
         md.ph = 'rush'; md.t0 = this.st;
         for (const c of md.clones) c.from = c.x;
