@@ -46,8 +46,11 @@ function layoutPlatforms() {
   // turned on with Moving platforms on start drifting (#625)
   platforms.forEach((p, i) => { if (old[i] && old[i].drift) redrift(p, old[i].drift); });
   if (cfg.moving && !platforms.some(p => p.drift)) pickDrifts();
-  // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge (issue #541)
-  const gone = old.filter(p => !platforms.some(q => q.x0 === p.x0 && q.x1 === p.x1 && q.y === p.y));
+  // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge
+  // (issue #541). A drifting ledge laid out again where it was comes back off by float error
+  // (redrift), so a ledge within a millionth of a unit of the old one has not moved (#675).
+  const same = (a, b) => Math.abs(a - b) <= 1e-6;
+  const gone = old.filter(p => !platforms.some(q => same(q.x0, p.x0) && same(q.x1, p.x1) && same(q.y, p.y)));
   for (let i = fx.length - 1; i >= 0; i--) {
     const o = fx[i];
     if (o.type === 'crack' && o.kind === 'ground' && gone.some(p => o.x >= p.x0 && o.x <= p.x1 && Math.abs(o.y - p.y) <= 0.5)) fx.splice(i, 1);

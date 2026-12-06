@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
-function load() {
+function load(extra = {}) {
   const listeners = {};
   const l = loadMain({
     expose: 'window.__in = { crack };',
-    properties: { platforms: { value: true } },
+    properties: { platforms: { value: true }, ...extra },
     window: { addEventListener: (k, f) => { listeners[k] = f; } },
   });
   l.game.update(1 / 60);
@@ -53,4 +53,17 @@ test('a resize to the same size keeps the crack on its ledge (#541)', () => {
   setup(l);
   l.resize(1280, 720);
   assert.equal(cracks(l.game).length, 2);
+});
+
+test('a resize to the same size keeps the crack on a drifting ledge (#541, #675)', () => {
+  const l = load({ movingplatforms: { value: true } });
+  for (let i = 0; i < 180; i++) l.game.update(1 / 60);
+  const p = l.game.platforms.find(q => q.drift);
+  assert.ok(p, 'no ledge drifts');
+  assert.ok(p.ox || p.oy, 'the ledge has not drifted');
+  l.fn.crack((p.x0 + p.x1) / 2, p.y, 'ground', 25);
+  assert.equal(cracks(l.game).length, 1);
+  l.resize(1280, 720);
+  assert.equal(cracks(l.game).length, 1, 'the crack on the drifting ledge went');
+  for (const o of cracks(l.game)) assert.ok(onSurface(l.game, o), 'the crack is on no surface');
 });
