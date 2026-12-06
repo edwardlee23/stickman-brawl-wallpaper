@@ -518,11 +518,19 @@ function drawScene() {
   }
   ctx.globalAlpha = 1;
   // A held item is drawn with its holder, so a fighter in front covers it (issue #251)
-  // Props stand among the living by depth, so a fighter in front of one covers it (#625)
+  // Props stand among the bodies by depth, so a fighter in front of one covers it (#625), and so
+  // does a knocked-out body (#674): the props cut the depth into bands, and each band's bodies
+  // are drawn between the props around it, the knocked-out ones first as in list
   const ps = props.length > 1 ? props.slice().sort((a, b) => a.z - b.z) : props;
+  const bodies = list.map((f, i) => {
+    let band = 0;
+    while (band < ps.length && ps[band].z <= f.z) band++;
+    return { f, band, i };
+  });
+  if (ps.length) bodies.sort((a, b) => a.band - b.band || a.i - b.i);
   let pi = 0;
-  for (const f of list) {
-    while (f.alive && pi < ps.length && ps[pi].z <= f.z) drawProp(ps[pi++]);
+  for (const { f, band } of bodies) {
+    while (pi < band) drawProp(ps[pi++]);
     drawFighter(f); drawHeld(f);
   }
   while (pi < ps.length) drawProp(ps[pi++]);
