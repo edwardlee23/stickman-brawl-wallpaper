@@ -382,8 +382,9 @@ class Fighter {
       case 'frozen':
         // Held in its pose inside the ice; it still falls if frozen in the air
         if (this.st >= this.dur) {
-          // It breaks out upright: a spin kept through the ice (#389) ends with it
-          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3); this.rotV = 0;
+          // It breaks out upright: a spin kept through the ice (#389) ends with it. Thawed in the
+          // air it goes straight to 'air': 'idle' would spend a step only switching to it (#691)
+          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3);
           spawnSparks(this.x, groundY(this.z) - this.alt - 40, ELEMENT.ice, 10);
           sfx('freeze', this.x, 0.5);
         }
@@ -473,6 +474,8 @@ class Fighter {
   }
 
   onLand() {
+    // As updIdle does. Not only for 'air': a fighter that lands flinching can slide off its
+    // ledge and fall in 'air' again without passing through idle (#691)
     this.dashed = false; this.dj = false;
     spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 5, true);
     dust(this.x, groundY(this.z) - this.alt, 4);
@@ -1260,12 +1263,13 @@ class Fighter {
         const R = REACH.clones, near = t.hittable && Math.abs(t.x - this.x) < R.reach && Math.abs(t.z - this.z) <= R.depth && inBand(R, t.alt - this.alt);
         if (near) {
           // Both clones land a hit, then the real fighter's launches the target. A substitution
-          // readied against this fighter takes the first hit, and the rest go to the log.
+          // readied against this fighter takes the first hit, and the rest go to the log: fading in
+          // behind this fighter, the target is not hittable (#643), so the loop stops there.
           let log = false;
           for (const c of md.clones) {
             if (!t.hittable) break;
             const pt = t.bodyPoint();
-            if (t.takeHit({ facing: c.fac * this.facing, owner: this }, m, 'body', pt, { dmg: m.dmg, hold: true }) === 'sub') { log = true; break; }
+            if (t.takeHit({ facing: c.fac * this.facing, owner: this }, m, 'body', pt, { dmg: m.dmg, hold: true }) === 'sub') log = true;
           }
           if (!log && t.hittable) t.takeHit(this, m, 'head', t.bodyPoint(), { dmg: m.dmg * 1.6, launch: { vx: this.facing * 520, va: 360 }, big: true });
         } else sfx('whiff', this.x);
@@ -1326,7 +1330,6 @@ class Fighter {
     this.appearBehind(att);
     // The attack that follows goes for the attacker, whoever this fighter was after before
     this.target = att; this.retarget = rand(1.2, 3);
-    this.W = this.joints();   // So the other stars of a fan, tested this same step, miss the log
     puff(this.x, groundY(this.z) - this.alt - 40, 0.6);
     this.startMove(MOVE_BY.substitute, true);
     // Hidden until u_substitute fades it in: render() may draw it before its next update (#310)
@@ -1358,6 +1361,8 @@ class Fighter {
         this.vx = 0; this.hover = true; this.va = 440; this.alt = Math.max(this.alt, 1);
         this.rot = -Math.PI / 2;                       // Body turns sideways, feet on the wall, running upward
       }
+      // A guard: a wall run is picked within 320 of a wall, which 450 a second reaches in under a
+      // second, so the run ends here only if something holds it back from the wall (#691)
       if (this.st > 2.5) this.endMove();
     } else if (md.ph === 'climb') {
       this.runStep(dt);
