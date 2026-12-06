@@ -3,7 +3,7 @@ import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
 import {
   ctx, SW, SH, S, worldW, groundY, fighters, setFighters, sparks, fx, shots, shake, setShake,
-  lastKO, slowmoZoom
+  lastKO, slowmoZoom, setSlowmoT
 } from './world.js';
 import { ledgeSnap, ledgePut } from './platforms.js';
 import { Fighter } from './fighter.js';
@@ -65,7 +65,10 @@ function recordReplay() {
     // Where the ledges were, once one has drifted (#625)
     ledges: ledgeSnap() });
   if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
-  if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; }
+  // The slow-motion finish ends as the replay starts: its clock runs on real time, which the replay
+  // does not hand it, so at 200-300% Speed, where the tail ends before the slow motion does, the
+  // rest of it came back after the replay, zoom and all (#678). The replay ends on the plain view.
+  if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; setSlowmoT(-1); }
 }
 // Moves the replay on by real seconds; false once it has ended. A frame that passes the last
 // step draws it, so the replay ends on the step the fight goes on from.
