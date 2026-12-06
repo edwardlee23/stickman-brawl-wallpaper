@@ -10,7 +10,7 @@ import { matrix } from './soak.mjs';
 const script = fileURLToPath(new URL('../scripts/soak.mjs', import.meta.url));
 
 test('the full matrix by default, and each option changes it', () => {
-  assert.deepEqual(parseArgs([]), { seconds: 120, seeds: [1, 2, 3], name: '', stressRate: 3, list: false, known: null });
+  assert.deepEqual(parseArgs([]), { seconds: 120, seeds: [1, 2, 3], name: '', stressRate: 3, list: false });
   const o = parseArgs(['--seconds', '2.5', '--seeds', '2-4', '--case', 'x', '--stress', '0', '--list']);
   assert.deepEqual([o.seconds, o.seeds, o.name, o.stressRate, o.list], [2.5, [2, 3, 4], 'x', 0, true]);
   assert.deepEqual(parseArgs(['--seed', '4']).seeds, [4]);

@@ -1,7 +1,8 @@
 // Measures what a frame of the wallpaper costs: fixed seeds at 1080p and 4K, with 2, 8 and 16
-// fighters and every heavy setting on (Floating platforms, Items, React to music fed a bass beat,
-// Day and night at night, health bars, names, headgear, the score, the slow-motion finish, and
-// flashes and screen shake), as issue #621 asked.
+// fighters and every heavy setting on (Floating platforms, Moving platforms, Items, Props, React
+// to music fed a bass beat, Day and night at night, health bars, names, headgear, the score, the
+// slow-motion finish, Knockout replay, and flashes and screen shake), as issue #621 asked; the
+// settings added since (#625, #684) too. Weather is off unless --weather turns it on.
 //
 // The page runs on the recorders' clock (scripts/record-demo.mjs): each frame moves it 1/60 s,
 // as a 60 Hz screen would, so a seed gives the same fight every run and two builds of main.js
@@ -41,6 +42,7 @@ export const HEAVY = {
   platforms: v(true), items: v(true), audioreactive: v(true), audiostrength: v(100),
   backgroundtheme: v('daynight'), showhealth: v(true), fighternames: v(NAMES), headgear: v(true),
   showscore: v(true), slowmofinish: v(true), reducemotion: v(false), colorful: v(true),
+  movingplatforms: v(true), props: v(true), knockoutreplay: v(true),
 };
 
 // main.js with update() and render() timed: each is renamed and called from a wrapper that adds

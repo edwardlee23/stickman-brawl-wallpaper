@@ -1,4 +1,4 @@
-// Shots: projectiles in flight (fireballs, ice shards, blasts, shuriken) and their drawing (issue #620)
+// Shots: projectiles in flight (fireballs, ice shards, blasts, shuriken, the thrown boomerang) and their drawing (issue #620)
 import { sgn, fxRand, rand } from './util.js';
 import { ELEMENT } from './moves.js';
 import { ctx, worldW, groundY, isEnemy, fighters, shots } from './world.js';

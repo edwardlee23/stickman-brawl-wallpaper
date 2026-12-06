@@ -86,17 +86,6 @@ const moveOf = (p) => (p.move ? p.move.id : '-');
 // States a body breaks a prop in, and the steps each fighter on its feet has stood inside one (#625)
 const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
 const propSteps = new WeakMap();
-// Breaks the current code still has, each filed as a bug: the checks skip them until the fix
-// lands, and the fix sets its entry to null. scripts/soak.mjs --known checks them too.
-export const KNOWN = {
-  landing: null,    // #630, fixed: a tumbling body that landed lying snapped flat in one frame
-  climb: null,      // #631, fixed: a hit on a wall runner turned sideways on its wall stood it upright in one frame
-  wall: null,       // #632, fixed: a body at a side wall, standing, leaping, striking, throwing, tumbling or frozen, leaned its head past it
-  short: null,      // #633, fixed: a side ledge shorter than a lying body's hip is from its feet held no lying hip
-  throw: null,      // #634, fixed: a throw onto a ledge's end could land the feet just past the end, lying on air
-  flip: null,       // #635, fixed: a body falling on a ledge turned its fall the other way and back, its head past the end
-};
-
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
   ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
   ' get weather() { return weather; }, get weatherT() { return weatherT; } };';

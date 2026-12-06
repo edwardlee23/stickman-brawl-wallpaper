@@ -5,23 +5,23 @@
 // keeps one scope, as the modules' imports share bindings, so patch and expose below reach any
 // module's names. source is that script; a test's line number in a stack trace is a line of it.
 // Every option has the default most tests want:
-//   search      the query string main.js reads from location ('?count=2&mode=ffa')
+//   search      the query string the wallpaper reads from location ('?count=2&mode=ffa')
 //   width, height, dpr   the window's size and devicePixelRatio (1280 x 720 at 1)
 //   ctx         the screen's 2D context (a stub that answers every call)
 //   canvas      the screen canvas (one that hands out ctx)
 //   seed        seeds Math.random with an LCG kept in context.__seed, so a test can reseed it (1)
 //   random      a fixed number for Math.random, a function to use as it, or null for the real one;
 //               it wins over seed
-// main.js draws the fight's random numbers from a generator of its own (fightRand, issue #619),
-// seeded by ?seed= or the clock. Unless random is null, the loader makes main.js's rand() read
-// the sandbox's Math.random instead, so seed and random keep choosing the fight as they did; with
-// random: null, main.js keeps its own generator, and a test passes ?seed= in search to fix it.
+// The fight draws its random numbers from a generator of its own (fightRand in util.js, issue
+// #619), seeded by ?seed= or the clock. Unless random is null, the loader makes util.js's rand()
+// read the sandbox's Math.random instead, so seed and random keep choosing the fight as they did;
+// with random: null, the fight keeps its own generator, and a test passes ?seed= in search to fix it.
 //   window      properties added to the fake window (AudioContext, addEventListener, ...)
 //   document    properties added to the fake document (createElement, body, ...)
 //   globals     properties added to the sandbox's global object (performance, requestAnimationFrame, ...)
-//   prelude     code run in the sandbox after Math.random is set and before main.js
-//   patch       a function that changes main.js's source before it runs
-//   expose      code run inside main.js's closure at its end, as in 'window.__in = { hitStop };'
+//   prelude     code run in the sandbox after Math.random is set and before the modules
+//   patch       a function that changes source (the modules as one script) before it runs
+//   expose      code run inside the modules' closure at its end, as in 'window.__in = { hitStop };'
 //   properties  settings passed to applyUserProperties after main.js has loaded
 //   stiff       draw the game joints f.W as they are, without the spring offset of f.V, for
 //               tests that pin drawing against f.W (livelier motion)
@@ -63,7 +63,7 @@ export function stripModule(name, text) {
 export const modules = moduleOrder().map(({ name, text }) => ({ name, text, body: stripModule(name, text) }));
 export const source = "(() => {\n'use strict';\n" + modules.map(m => m.body.replace(/\n+$/, '\n')).join('\n') + '})();\n';
 const END = 'requestAnimationFrame(frame);\n})();';
-// The line of main.js that hands out the fight's random numbers, and the one the loader puts in
+// The line of util.js that hands out the fight's random numbers, and the one the loader puts in
 // its place to draw them from the sandbox's Math.random
 export const RAND = 'const rand = (a, b) => fightRand(a, b);';
 const SANDBOX_RAND = 'const rand = (a, b) => a + Math.random() * (b - a);';
@@ -113,18 +113,18 @@ export function loadMain({
   if (prelude) vm.runInContext(prelude, context);
   let code = patch ? patch(source) : source;
   if (random !== null) {
-    if (!code.includes(RAND)) throw new Error('main.js no longer has ' + RAND);
+    if (!code.includes(RAND)) throw new Error('util.js no longer has ' + RAND);
     code = code.replace(RAND, () => SANDBOX_RAND);
   }
   if (stiff) {
     for (const VIEW of ['f.V = f.rag ? ragView(f.rag) : f.viewJoints();', 'f.V = f.viewJoints();']) {
-      if (!code.includes(VIEW)) throw new Error('main.js no longer sets ' + VIEW);
+      if (!code.includes(VIEW)) throw new Error('main.js and world.js no longer set ' + VIEW);
       code = code.replaceAll(VIEW, 'f.V = null;');
     }
   }
   if (!look) {
     for (const [from, to] of [['  stepLook(dt) {\n', '  stepLook(dt) { return;\n'], ['  viewJoints() {\n', '  viewJoints() { return null;\n']]) {
-      if (!code.includes(from)) throw new Error('main.js no longer has ' + JSON.stringify(from));
+      if (!code.includes(from)) throw new Error('fighter.js no longer has ' + JSON.stringify(from));
       code = code.replace(from, () => to);
     }
   }

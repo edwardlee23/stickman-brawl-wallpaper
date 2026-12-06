@@ -4,13 +4,10 @@
 // off-screen rule checking the head and shoulders of every body.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matrix, soak, describe, KNOWN, INVARIANTS } from './soak.mjs';
+import { matrix, soak, describe, INVARIANTS } from './soak.mjs';
 import { loadMain } from './load-main.mjs';
 
 const cases = matrix();
-// The exemption the soak test kept for this issue, and the rule checked here without it
-const filed = KNOWN.wall;
-KNOWN.wall = null;
 // Case, seed, and the step the issue found the head past the wall at
 const FOUND = [
   ['8f ledges noitems all 100% landscape normal ffa steady', 1, 1697],   // attack osotogari
@@ -27,7 +24,6 @@ const FOUND = [
 // A body staged with its hip inside the walls and its head, or its shoulders, 10 past one: the
 // off-screen rule names that joint (#683), so cutting the rule back to the hip alone fails here
 test('the soak test checks the head and shoulders of every body at a wall (#632, #683)', () => {
-  assert.equal(filed, null);
   const offScreen = INVARIANTS.find((inv) => inv.id === 'off-screen');
   const { game, window } = loadMain({ search: '?count=2' });
   for (let i = 0; i < 30; i++) game.update(1 / 60);
