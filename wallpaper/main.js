@@ -154,6 +154,9 @@ if (typeof document.addEventListener === 'function') {
 }
 // Where the things drawn between steps stood before the last step: [object, key, value, ...]
 const before = [];
+// The weather's clock before the last step: it is a module's own number, not a field, so it is
+// kept apart from before (#676)
+let weatherBefore = 0;
 const copyJoints = J => { const o = {}; for (const k in J) o[k] = { x: J[k].x, y: J[k].y }; return o; };
 function takeBefore() {
   before.length = 0;
@@ -168,6 +171,7 @@ function takeBefore() {
   for (const s of sparks) keep(s, 'x', 'y');
   for (const it of items) keep(it, 'x', 'alt');
   driftKeep(keep);   // A drifting ledge, and a prop on it, are drawn on the way too (#625)
+  weatherBefore = weatherT;
 }
 // A thing that moved farther than this in one step jumped (a teleport, a substitution, a new
 // round): it is drawn where it is, not on the way
@@ -184,7 +188,10 @@ function renderBetween(u) {
     for (const k in B) D[k] = A[k] ? { x: A[k].x + (B[k].x - A[k].x) * u, y: A[k].y + (B[k].y - A[k].y) * u } : B[k];
     f.V = f.Vd = D;
   }
+  // Rain and snow fall on the way too, so they do not jump a whole step at a time (#676)
+  const wtNow = weatherT;
   if (u < 1 - 1e-9) {
+    if (weatherT - weatherBefore <= STEP + 1e-9) setWeatherT(weatherBefore + (weatherT - weatherBefore) * u);
     for (let i = 0; i < before.length; i += 3) {
       const o = before[i], k = before[i + 1], v = before[i + 2], c = o[k];
       if (typeof c !== 'number' || Math.abs(c - v) > LERP_JUMP) continue;
@@ -193,7 +200,10 @@ function renderBetween(u) {
     }
   }
   try { render(); }
-  finally { for (let i = now.length - 3; i >= 0; i -= 3) now[i][now[i + 1]] = now[i + 2]; }
+  finally {
+    for (let i = now.length - 3; i >= 0; i -= 3) now[i][now[i + 1]] = now[i + 2];
+    setWeatherT(wtNow);
+  }
 }
 function frame(now) {
   requestAnimationFrame(frame);
