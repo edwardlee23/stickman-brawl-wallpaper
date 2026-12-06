@@ -11,7 +11,7 @@ import { shotPath, REACH, inReach } from './reach.js';
 import { roundOver } from './rounds.js';
 import { burst } from './shots.js';
 import { props, clearOfProps } from './props.js';
-import { path } from './render.js';
+import { path, ink } from './render.js';
 
 // ---------- Items ----------
 // Optional pick-ups (the Items setting): every 8 to 15 s a staff, a boomerang or a heart
@@ -236,7 +236,7 @@ function drawItems() {
     ctx.beginPath(); ctx.ellipse(x, groundY(it.z) - s, 8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
     if (it.kind === 'heart') {
-      ctx.fillStyle = '#ff6b8a'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+      ctx.fillStyle = '#ff6b8a'; ctx.strokeStyle = ink('#ffffff'); ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(x, y + 6);
       ctx.bezierCurveTo(x - 9, y - 1, x - 5, y - 8, x, y - 3);

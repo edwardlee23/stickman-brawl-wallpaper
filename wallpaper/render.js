@@ -163,6 +163,47 @@ function drawSkeleton(J, col, alpha, width, headFill) {
 // own color (issue #532). Set by render() from the backdrop.
 let glowOp = 'lighter';
 const glowCore = col => (glowOp === 'lighter' ? '#ffffff' : col);
+// A plain effect's color (a ring, a spark, the hit flash, the heart's outline). On a dark
+// backdrop it is drawn as it is. On a light Background color a white or pale one would all but
+// vanish, so there it is darkened, keeping its hue and alpha, until it stands 3:1 or more
+// against the backdrop (issue #671). Kept per color and backdrop, as sparks ask every frame.
+const inkCache = new Map();
+function ink(col) {
+  if (glowOp === 'lighter') return col;
+  const key = cfg.bg + '|' + col;
+  let c = inkCache.get(key);
+  if (c === undefined) {
+    if (inkCache.size > 200) inkCache.clear();
+    inkCache.set(key, (c = inkOn(col, cfg.bg)));
+  }
+  return c;
+}
+// '#rgb', '#rrggbb', 'rgb()', 'rgba()' or 'hsl()' as [r, g, b, a], r, g and b in 0 to 255
+function rgbaOf(c) {
+  if (c[0] === '#') {
+    const h = c.length === 4 ? [...c.slice(1)].map(d => d + d).join('') : c.slice(1);
+    return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)).concat(1);
+  }
+  const v = c.match(/[\d.]+/g).map(Number);
+  if (c.startsWith('hsl')) {
+    const s = v[1] / 100, l = v[2] / 100, a = s * Math.min(l, 1 - l);
+    const f = n => { const k = (n + v[0] / 30) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+    return [f(0), f(8), f(4), v[3] ?? 1];
+  }
+  return [v[0], v[1], v[2], v[3] ?? 1];
+}
+// Relative luminance (WCAG) of r, g, b in 0 to 255
+const luminance = (r, g, b) => [r, g, b].map(x => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+  .reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0);
+// col as it is if it stands 3:1 against bg, else scaled toward black just far enough
+function inkOn(col, bg) {
+  const [r, g, b, a] = rgbaOf(col), B = rgbaOf(bg), lb = luminance(B[0], B[1], B[2]);
+  const ok = k => (lb + 0.05) / (luminance(r * k, g * k, b * k) + 0.05) >= 3.1;
+  if (ok(1)) return col;
+  let lo = 0, hi = 1;   // ok(lo) holds; a light backdrop stands more than 5:1 against black
+  for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+  return `rgba(${Math.floor(r * lo)},${Math.floor(g * lo)},${Math.floor(b * lo)},${a})`;
+}
 // Whether the Plain backdrop's color is light: its luma ('#rrggbb' or 'rgb(r,g,b)') over half
 function lightBackdrop() {
   if (cfg.bgTheme !== 'plain') return false;
@@ -234,7 +275,7 @@ function drawFighter(f) {
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;
   const frozen = f.state === 'frozen';
-  drawSkeleton(J, f.flash > 0 ? '#ffffff' : frozen ? ELEMENT.ice : col, base, 3.2, true);
+  drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ELEMENT.ice : col, base, 3.2, true);
   if (cfg.headgear) drawHeadgear(f, J, col, base);
   if (f.king && f.alive) drawCrown(J, f.alpha);
   if (frozen) {
@@ -400,7 +441,7 @@ function drawFx(o, layer) {
     ctx.restore();
   } else if (o.type === 'ring' && layer === 1) {
     const r = o.r0 + (o.r1 - o.r0) * easeOut(u);
-    ctx.globalAlpha = 1 - u; ctx.strokeStyle = o.col || '#ffffff'; ctx.lineWidth = o.w * (1 - u * 0.6);
+    ctx.globalAlpha = 1 - u; ctx.strokeStyle = ink(o.col || '#ffffff'); ctx.lineWidth = o.w * (1 - u * 0.6);
     ctx.beginPath();
     if (o.flat) ctx.ellipse(o.x, o.y, r, r * 0.22, 0, 0, Math.PI * 2);
     else ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
@@ -500,7 +541,7 @@ function drawScene() {
   for (const o of fx) drawFx(o, 1);
   ctx.lineWidth = 1.2;
   for (const s of sparks) {
-    ctx.globalAlpha = Math.max(0, s.life); ctx.strokeStyle = s.col;
+    ctx.globalAlpha = Math.max(0, s.life); ctx.strokeStyle = ink(s.col);
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -536,6 +577,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, lightBackdrop, render,
+  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lightBackdrop, render,
   drawScene
 };
