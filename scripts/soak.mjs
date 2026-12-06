@@ -12,7 +12,7 @@
 //   node scripts/soak.mjs --stress 0                   the stressor's actions a second (3; 0 for a plain fight)
 //   node scripts/soak.mjs --list                       the cases, one a line
 //
-// Exits 1 when any case breaks a rule, and on a bad number or an unknown argument (#686).
+// Exits 1 when any case breaks a rule, and 2 on a bad number or an unknown argument (#686).
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { matrix, soak, describe, KNOWN } from '../tests/soak.mjs';
