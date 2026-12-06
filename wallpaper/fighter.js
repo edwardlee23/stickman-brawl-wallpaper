@@ -33,7 +33,7 @@ import { pickTarget, altSeen, pickMove } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver } from './rounds.js';
 import { shotLife, fanComing } from './shots.js';
-import { staffTip, STAFF_HITS, martialOn, withStaff, seekItem, u_boomerang } from './items.js';
+import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem, u_boomerang } from './items.js';
 import { props, breakProp, propOnPath, avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { bgHash } from './background.js';
@@ -755,11 +755,13 @@ class Fighter {
       } else if (guard && !this.move.type && r >= 0.63 && r < 0.63 + MEET_CHANCE) {
         // Meets the strike with one of its own, thrown with the same kind of limb (fist, foot,
         // elbow or knee) so the two can clash: a strike of a style that is on, quick enough
-        // to be out as soon as the other, reaching across the gap the two lunges close
+        // to be out as soon as the other, reaching across the gap the two lunges close and not
+        // from too near. Each as it is thrown: with a staff held, a staff swing, with the
+        // swing's own limb, reach and wind-up (#689)
         const d = Math.abs(e.x - this.x), kind = this.move.hit[0];
-        const fits = MOVES.filter(n => martialOn(n.style) && !n.grab && n.hit[0] === kind && n.wind <= this.move.wind + 0.02 &&
-          d <= n.range[1] + 20);
-        if (fits.length) { e.facing = sgn(this.x - e.x); e.target = this; e.startMove(withStaff(e, pick(fits)), true); }
+        const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(e, n))
+          .filter(n => n.hit[0] === kind && n.wind <= this.move.wind + 0.02 && d >= n.range[0] && d <= n.range[1] + 20);
+        if (fits.length) { e.facing = sgn(this.x - e.x); e.target = this; e.startMove(pick(fits), true); }
       }
     }
   }
@@ -1633,14 +1635,16 @@ class Fighter {
     this.setState('idle');
     const dist = Math.abs(att.x - this.x);
     // The staggered attacker slides back and leans away, so a counter reaches past where it will
-    // be when the strike lands, halfway through its active time, by a margin of 10 (#583)
-    const fits = MOVES.filter(n => martialOn(n.style) && !n.grab && dist >= n.range[0] &&
-      dist + reelSlide(90, n.wind + n.act * 0.5) + 10 <= n.range[1]);
+    // be when the strike lands, halfway through its active time, by a margin of 10 (#583). Each
+    // as it is thrown: with a staff held, a staff swing with its own reach, short of its far end
+    // by more where the swing leans over a leaning target (lean, #689)
+    const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(this, n))
+      .filter(n => dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);
     if (!fits.length) return;
     if (dist > 1) this.facing = sgn(att.x - this.x);
     this.target = att; stats.counters++;
     // A surprise: the staggered attacker gets no warning to block it
-    this.startMove(withStaff(this, pick(fits), dist), true);
+    this.startMove(pick(fits), true);
   }
 
   // Starts the next strike of a combo at this.chain, from those of this strike's chain whose
