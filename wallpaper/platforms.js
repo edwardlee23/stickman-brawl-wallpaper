@@ -273,7 +273,8 @@ function ledges() {
 // body coming down lands on a top (platformAt, surfaceUnder), so a ledge rising to meet a falling
 // body still catches it. At the start of each step (driftLedges) a drifting ledge moves, and
 // carries with it whatever stands or lies on its top: fighters on their feet, lying or getting
-// up, a ragdoll at rest on it, items, props, a crack in it, and a thrown body bound to land on it.
+// up, a ragdoll at rest on it, items, props, a crack in it, the effects on its top (#673), and a
+// thrown body bound to land on it.
 // The fighters jump at a drifting ledge where it will be at the top of the jump (chaseSurface).
 // With the setting off no ledge has a drift: nothing moves and no random number is drawn.
 const DRIFT_SPEED = 18;   // The fastest a ledge drifts, in units a second
@@ -401,6 +402,15 @@ function carryLedge(p, dx, dy) {
   }
   const its = items.filter(it => it.rest && it.alt > 0 && ledgeOf(it) === p);
   const marks = fx.filter(o => o.type === 'crack' && o.kind === 'ground' && on(o.x, o.y, 0));
+  // So do the other effects on its top: the substitution's log, a flame, a lightning mark, dust,
+  // and each chip or plank that comes to rest on it, landed or still flying (#673)
+  const flat = fx.filter(o => ON_TOP.has(o.type) && on(o.x, o.y, 0));
+  const chips = [];
+  for (const o of fx) {
+    if (o.type !== 'debris' && o.type !== 'planks') continue;
+    const k = o.bits.map(b => chipRests(o, b, on));
+    if (k.includes(true)) chips.push([o, k]);
+  }
   p.x0 += dx; p.x1 += dx; p.y += dy; p.ox += dx; p.oy += dy;
   ledgeGen++;
   for (const f of riders) {
@@ -415,6 +425,17 @@ function carryLedge(p, dx, dy) {
   for (const q of props) if (q.s === p) { q.x += dx; q.y += dy; }
   // A crack's lines may be shared with a knockout replay's record, so they are copied
   for (const o of marks) { o.x += dx; o.y += dy; o.lines = o.lines.map(l => l.map(([x, y]) => [x + dx, y + dy])); }
+  for (const o of flat) { o.x += dx; o.y += dy; }
+  // A chip carried is drawn moved by its dx, dy; the chips are copied, as a crack's lines are
+  for (const [o, k] of chips) o.bits = o.bits.map((b, i) => (k[i] ? { ...b, dx: (b.dx || 0) + dx, dy: (b.dy || 0) + dy } : b));
+}
+// Effects drawn standing on a surface's top at their x, y, which a drifting ledge carries (#673)
+const ON_TOP = new Set(['log', 'flame', 'mark', 'dust']);
+// Whether chip b of effect o comes to rest where on(x, y, 0) says: where it lands, at the time b.tl,
+// moved by any drift that carried it
+function chipRests(o, b, on) {
+  const t = b.tl;
+  return on(clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0), 0);
 }
 
 export {

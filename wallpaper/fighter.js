@@ -1500,14 +1500,16 @@ class Fighter {
         // Mark where the target stands; the bolt falls there a moment later
         md.ph = 'mark'; md.x = placeOn(FLOOR, t.x + t.vx * REACH.lightning.lead); md.z = t.z;
         this.boltEnd();
-        addFx({ type: 'mark', x: md.x, y: md.gy, dur: 0.6, col: ELEMENT.bolt });
+        md.mark = addFx({ type: 'mark', x: md.x, y: md.gy, dur: 0.6, col: ELEMENT.bolt }); md.markX = md.x;
       }
     } else if (md.ph === 'mark') {
       lerpPose(this.pose, CALL, Math.min(1, dt * 14), this.pose);
       this.aura = 0.8;
       if (this.st >= 0.75) {
         md.ph = 'rec'; md.t0 = this.st;
-        // Found again as it falls: platforms turned off or a resize since the mark move it (issue #390)
+        // Found again as it falls: platforms turned off or a resize since the mark move it (issue #390).
+        // It falls as far from where it was aimed as a drifting ledge carried the mark (#673)
+        if (md.mark) md.x += md.mark.x - md.markX;
         this.boltEnd();
         const gy = md.gy, pts = [];
         for (let y = 0, x = md.x; y < gy; y += rand(18, 32)) { pts.push([x, y]); x = md.x + rand(-12, 12); }

@@ -375,7 +375,7 @@ function drawFx(o, layer) {
     ctx.fillStyle = cfg.line; ctx.globalAlpha = 0.8 * (1 - u * u);
     for (const b of o.bits) {
       const t = Math.min(o.t, b.tl);
-      const x = clamp(o.x + b.vx * t, 0, worldW), y = o.y + b.vy * t + DEBRIS_G * t * t;
+      const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
       ctx.save(); ctx.translate(x, y); ctx.rotate(b.spin * t);
       ctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s);
       ctx.restore();
@@ -386,7 +386,7 @@ function drawFx(o, layer) {
     ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 0.8;
     for (const b of o.bits) {
       const t = Math.min(o.t, b.tl);
-      const x = clamp(o.x + b.vx * t, 0, worldW), y = o.y + b.vy * t + DEBRIS_G * t * t;
+      const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
       ctx.save(); ctx.translate(x, y - 1.5); ctx.rotate(o.t < b.tl ? b.spin * t : 0);
       ctx.fillRect(-b.len / 2, -1.5, b.len, 3); ctx.strokeRect(-b.len / 2, -1.5, b.len, 3);
       ctx.restore();
