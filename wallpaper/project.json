@@ -1,7 +1,7 @@
 {
 	"file" : "index.html",
 	"title" : "火柴人格鬥 Stickman Brawl",
-	"description" : "漫畫風火柴人大亂鬥：格鬥技、氣功波、飛簷走壁、魔法、忍術、擊飛撞牆。\nComic-style stick figure brawl: martial arts, energy blasts, wall running, magic, ninjutsu, and knockbacks that slam fighters into walls.",
+	"description" : "漫畫風火柴人大亂鬥：格鬥技、氣功波、飛簷走壁、魔法、忍術、擊飛撞牆。\nComic-style stick figure brawl: martial arts, energy blasts, wall running, magic, ninjutsu, and knockbacks that slam fighters into walls.\n\n原始碼 / Source: https://github.com/edwardlee23/stickman-brawl-wallpaper",
 	"type" : "web",
 	"preview" : "preview.jpg",
 	"tags" : [ "Cartoon" ],
