@@ -55,6 +55,15 @@ function updSmear(f) {
   f.smear.push({ t: f.time, ex: e.x, ey: e.y, rx: r.x, ry: r.y });
   while (f.time - f.smear[0].t > SMEAR_AGE) f.smear.shift();
 }
+// Moves f's depth by dz in the spread below. One standing on a ledge keeps its feet on the top,
+// as a step in depth of its own does (platformBase, #588): its altitude is the top's at the new
+// depth, or the one moved to the front stood below the top, in mid-air, and dropped through the
+// ledge in whatever move it made (#719)
+function spreadDepth(f, dz) {
+  const z = clamp(f.z + dz, 0, DEPTH);
+  if (ledgeOf(f) && !f.aloft()) f.alt += groundY(z) - groundY(f.z);
+  f.z = z;
+}
 function update(dt, real = dt) {
   if (weather) setWeatherT(weatherT + dt);
   driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
@@ -82,7 +91,7 @@ function update(dt, real = dt) {
         // Teammates bunched together also spread front to back
         if (!isEnemy(a, b)) {
           const sz = dz !== 0 ? sgn(dz) : (a.id < b.id ? 1 : -1), pz = (10 - adz) * 0.08;
-          a.z = clamp(a.z - sz * pz, 0, DEPTH); b.z = clamp(b.z + sz * pz, 0, DEPTH);
+          spreadDepth(a, -sz * pz); spreadDepth(b, sz * pz);
         }
       }
     }
