@@ -26,10 +26,17 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // unref lets the process end with the server still open, as the recorders' pages may never close.
 export function serve({ root = ROOT, port = 0, transform = (name, text) => text, file = () => null, unref = false } = {}) {
   const server = http.createServer((req, res) => {
-    const name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
+    // A malformed escape, or a NUL byte fs would throw on, is a bad request, never an uncaught
+    // error that stops the server (#685)
+    let name;
+    try { name = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html'; }
+    catch { res.writeHead(400).end(); return; }
+    if (name.includes('\0')) { res.writeHead(400).end(); return; }
+    // Nothing outside the folder, and no folder listing. The name is checked before file() sees
+    // it, so a hook that joins it to a folder of its own stays inside that folder too (#685)
+    const rel = path.relative(root, path.join(root, name));
+    if (rel.startsWith('..') || path.isAbsolute(rel) || req.method !== 'GET') { res.writeHead(404).end(); return; }
     const full = file(name) ?? path.join(root, name);
-    // Nothing outside the folder, and no folder listing
-    if (!file(name) && path.relative(root, full).startsWith('..') || req.method !== 'GET') { res.writeHead(404).end(); return; }
     fs.readFile(full, (err, data) => {
       if (err) { res.writeHead(404).end(); return; }
       const ext = path.extname(full);
