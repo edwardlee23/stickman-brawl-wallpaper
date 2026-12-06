@@ -269,7 +269,10 @@ one are ignored.
 
 ### In a browser
 
-Opened in a plain browser, `wallpaper/index.html` also reads `count`, `mode`,
+To open it in a plain browser, serve the folder first with `node scripts/serve.mjs`
+and open the address it prints: the wallpaper is made of JavaScript modules,
+which a browser does not run from a page opened as a file. Opened that way,
+`index.html` also reads `count`, `mode`,
 `speed`, `reducemotion`, `sound`, `volume` and `seed` from the query string, for
 example `index.html?count=8&mode=teams` or `index.html?sound=1&volume=50`.
 `count` (2 to 16), `speed` (0.25 to 3, where 1 is 100%) and `volume` (0 to
@@ -284,8 +287,10 @@ been clicked once.
 
 ## Development
 
-There is no build step: `wallpaper/index.html` loads `wallpaper/main.js`
-directly. See [AGENTS.md](AGENTS.md) for the commands and rules, and
+There is no build step: `wallpaper/index.html` loads `wallpaper/main.js` as a
+JavaScript module, which imports the other modules in `wallpaper/` directly.
+Opening `index.html` as a file in a browser now shows a blank page: run
+`node scripts/serve.mjs` and open the address it prints instead. See [AGENTS.md](AGENTS.md) for the commands and rules, and
 [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. `npm run check`
 runs the tests, with a fast part of the soak test; `node scripts/soak.mjs` runs
 the soak test's full matrix, as the nightly workflow does.
