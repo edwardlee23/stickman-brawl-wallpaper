@@ -490,11 +490,10 @@ function drawScene() {
   ctx.globalCompositeOperation = glowOp;
   for (const s of shots) {
     // Each shot is clipped to its own box (glowClip; the largest, a fireball, is 12.5 in
-    // radius). The boomerang draws with the alpha the shot before it left, so that carries over.
+    // radius). Each sets its own alpha, so none takes the one the shot before it left (#672)
     ctx.save(); glowClip(s.x, s.y, 14, 14);
     drawShot(s);
-    const alpha = ctx.globalAlpha;
-    ctx.restore(); ctx.globalAlpha = alpha;
+    ctx.restore();
   }
   ctx.restore();
 
