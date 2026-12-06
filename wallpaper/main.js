@@ -28,6 +28,7 @@ const cfg = {
   clickBlast: false,    // a click on the wallpaper launches the fighters near it
   rules: 'normal',      // Round rules: 'normal' | 'king' | 'ladder' | 'survival' | 'tournament'
   platforms: false,     // floating platforms, off by default
+  moving: false,        // Moving platforms: some floating ledges drift, off by default
   props: false,         // breakable crates and barrels, off by default
   weather: 'off',       // Weather: 'off' | 'rain' | 'snow' | 'random' (rain or snow, picked each round)
   styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, sumo: true, super: true, magic: true, ninjutsu: true },
@@ -359,11 +360,16 @@ function layoutPlatforms() {
   for (const f of fighters) if (f.rag) f.rag.age = Math.min(f.rag.age, 3.5);
   for (const it of items) if (it.alt > 0) it.rest = false;   // An item on a platform falls again too
   if (cfg.platforms) {
-    const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y }); };
+    // bx0, bx1, by: where the ledge is laid out; ox, oy: how far it has drifted from there (#625)
+    const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y, bx0: worldW * a, bx1: worldW * b, by: y, ox: 0, oy: 0, drift: null }); };
     const low = Math.max(FIG_TOP, floorTop - 60);
     add(0.1, 0.32, low); add(0.68, 0.9, low);
     if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
   }
+  // A drifting ledge drifts on over the new layout, from where its drift has it now; ledges
+  // turned on with Moving platforms on start drifting (#625)
+  platforms.forEach((p, i) => { if (old[i] && old[i].drift) redrift(p, old[i].drift); });
+  if (cfg.moving && !platforms.some(p => p.drift)) pickDrifts();
   // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge (issue #541)
   const gone = old.filter(p => !platforms.some(q => q.x0 === p.x0 && q.x1 === p.x1 && q.y === p.y));
   for (let i = fx.length - 1; i >= 0; i--) {
@@ -575,6 +581,161 @@ function drawPlatforms() {
 // The ledges, for the debug hook
 function ledges() {
   return platforms;
+}
+
+// Moving platforms (issue #625, part 2 of 3).
+// With "Moving platforms" on (and Floating platforms), each round some ledges drift slowly up and
+// down or side to side, each on a slow sine between two offsets from where it is laid out. A
+// ledge drifts only as far as leaves it between FIG_TOP and 25 above the back of the floor (the
+// heights a ledge is laid out at), DRIFT_GAP from the next ledge's end (each of two ledges takes
+// half the gap between them, so two never meet, a body on one is never carried under or into
+// another, and a body thrown down beside a ledge's end lies on the floor between, not on the next), and 16 in from a side wall past WALL, so nothing it carries is pushed into a wall or
+// off screen. It drifts at most DRIFT_SPEED, under half a unit a step, the margin within which a
+// body coming down lands on a top (platformAt, surfaceUnder), so a ledge rising to meet a falling
+// body still catches it. At the start of each step (driftLedges) a drifting ledge moves, and
+// carries with it whatever stands or lies on its top: fighters on their feet, lying or getting
+// up, a ragdoll at rest on it, items, props, a crack in it, and a thrown body bound to land on it.
+// The fighters jump at a drifting ledge where it will be at the top of the jump (chaseSurface).
+// With the setting off no ledge has a drift: nothing moves and no random number is drawn.
+const DRIFT_SPEED = 18;   // The fastest a ledge drifts, in units a second
+const DRIFT_MAX = 36;     // The farthest a ledge drifts either way from where it is laid out
+const DRIFT_GAP = 60;     // The least gap a drift leaves between the ends of two ledges: room for a body lying between
+const DRIFT_MIN = 12;     // The least room, end to end, worth drifting in
+let ledgeClock = 0;       // Seconds of drift this round
+let ledgeGen = 0;         // Counts the steps a ledge moved, for what remembers where they were
+// The offsets (from where it is laid out) ledge p can drift between on axis ('x' or 'y'), as
+// [lo, hi] with lo <= 0 <= hi: a ledge laid out nearer than the margins does not drift nearer
+function driftRoom(p, axis) {
+  let lo, hi;
+  if (axis === 'y') { lo = FIG_TOP - p.by; hi = floorTop - 25 - p.by; }
+  else {
+    let a = WALL + 16, b = worldW - WALL - 16;
+    for (const q of platforms) {
+      if (q.bx1 <= p.bx0) a = Math.max(a, (q.bx1 + p.bx0 + DRIFT_GAP) / 2);
+      else if (q.bx0 >= p.bx1) b = Math.min(b, (q.bx0 + p.bx1 - DRIFT_GAP) / 2);
+    }
+    lo = a - p.bx0; hi = b - p.bx1;
+  }
+  return [clamp(lo, -DRIFT_MAX, 0), clamp(hi, 0, DRIFT_MAX)];
+}
+// The axes ledge p has room to drift on
+const driftAxes = p => ['x', 'y'].filter(a => { const [lo, hi] = driftRoom(p, a); return hi - lo >= DRIFT_MIN; });
+// Ledge p's offset on its drift's axis at the time t
+function driftAt(d, t) {
+  return (d.lo + d.hi) / 2 + (d.hi - d.lo) / 2 * Math.sin(2 * Math.PI * (t - d.t0) / d.period + d.phase);
+}
+// Sets ledge p drifting on axis from where it is now, the way dir (1 or -1) first, over a period
+// of about per seconds, lengthened so it never passes DRIFT_SPEED
+function setDrift(p, axis, per, dir) {
+  const [lo, hi] = driftRoom(p, axis), half = (hi - lo) / 2, cur = axis === 'x' ? p.ox : p.oy;
+  const a = Math.asin(clamp((cur - (lo + hi) / 2) / half, -1, 1));
+  p.drift = { axis, lo, hi, period: Math.max(per, 2 * Math.PI * half / DRIFT_SPEED), t0: ledgeClock, phase: dir > 0 ? a : Math.PI - a };
+}
+// A ledge laid out again (a resize, Floating platforms turned off and on) takes the drift d of the
+// one it replaces, over its own room, and is put where that drift has it now
+function redrift(p, d) {
+  if (!driftAxes(p).includes(d.axis)) return;
+  const [lo, hi] = driftRoom(p, d.axis);
+  p.drift = { ...d, lo, hi, period: Math.max(d.period, Math.PI * (hi - lo) / DRIFT_SPEED) };
+  const o = driftAt(p.drift, ledgeClock);
+  if (d.axis === 'x') { p.ox = o; p.x0 += o; p.x1 += o; } else { p.oy = o; p.y += o; }
+}
+// Picks which ledges drift this round, and how: each one with room drifts more often than not,
+// and at least one does. Draws from fightRand only with the setting on.
+function pickDrifts() {
+  for (const p of platforms) p.drift = null;
+  if (!cfg.moving || !platforms.length) return;
+  const go = p => { const axes = driftAxes(p); setDrift(p, axes[Math.floor(rand(0, axes.length))], rand(7, 11), rand(0, 1) < 0.5 ? 1 : -1); };
+  for (const p of platforms) if (driftAxes(p).length && rand(0, 1) < 0.6) go(p);
+  const can = platforms.filter(p => driftAxes(p).length);
+  if (can.length && !platforms.some(p => p.drift)) go(can[Math.floor(rand(0, can.length))]);
+}
+// Every ledge back where it is laid out, drifting no more, as a round starts
+function resetDrift() {
+  ledgeClock = 0;
+  for (const p of platforms) {
+    p.drift = null;
+    if (p.ox || p.oy) { p.x0 = p.bx0; p.x1 = p.bx1; p.y = p.by; p.ox = p.oy = 0; ledgeGen++; }
+  }
+}
+// Where ledge p will be secs from now, as { x0, x1, y }: where it is, if it does not drift
+function ledgeAhead(p, secs) {
+  if (!p.drift) return p;
+  const d = driftAt(p.drift, ledgeClock + secs) - (p.drift.axis === 'x' ? p.ox : p.oy);
+  return p.drift.axis === 'x' ? { x0: p.x0 + d, x1: p.x1 + d, y: p.y } : { x0: p.x0, x1: p.x1, y: p.y + d };
+}
+// Where ledge s will be at the top of a jump from the screen height feet that clears its top by
+// 30, as [x0, x1, y]: its stretch inside the walls (span) and its top. A ledge that does not drift
+// is where it is.
+function jumpAt(s, feet) {
+  const at = s.drift ? ledgeAhead(s, Math.sqrt(2 * Math.max(0, feet - s.y + 30) / G)) : s;
+  return [Math.max(WALL, at.x0), Math.min(worldW - WALL, at.x1), at.y];
+}
+// The setting changed: turned on, the ledges start drifting from where they are; turned off,
+// they stop there until the next round lays them out again
+function driftSetting() {
+  if (!cfg.moving) for (const p of platforms) p.drift = null;
+  else if (!platforms.some(p => p.drift)) pickDrifts();
+}
+// keep(o, a, b, c) for each drifting ledge and each prop on one, so they are drawn on the way
+// between steps as the fighters are (takeBefore)
+function driftKeep(keep) {
+  for (const p of platforms) {
+    if (!p.drift) continue;
+    keep(p, 'x0', 'x1', 'y');
+    for (const q of props) if (q.s === p) keep(q, 'x', 'y');
+  }
+}
+// Where the ledges are, for a knockout replay's record, once one has drifted (else null); and
+// putting them where such a record has them, which returns where they were (null: left as they are)
+function ledgeSnap() {
+  return platforms.some(p => p.ox || p.oy) ? platforms.map(p => [p.x0, p.x1, p.y]) : null;
+}
+function ledgePut(s) {
+  if (!s || s.length !== platforms.length) return null;
+  const was = platforms.map(p => [p.x0, p.x1, p.y]);
+  platforms.forEach((p, k) => { [p.x0, p.x1, p.y] = s[k]; });
+  return was;
+}
+// Each drifting ledge moves on by this step's share of its drift, carrying what is on it
+function driftLedges(dt) {
+  ledgeClock += dt;
+  for (const p of platforms) {
+    if (!p.drift) continue;
+    const x = p.drift.axis === 'x', d = driftAt(p.drift, ledgeClock) - (x ? p.ox : p.oy);
+    if (d) carryLedge(p, x ? d : 0, x ? 0 : d);
+  }
+}
+// Moves ledge p by dx, dy and whatever is on its top with it. A ragdoll lying across its end
+// down to the floor is not carried whole: it simulates again, to slide or fall as the ledge goes.
+function carryLedge(p, dx, dy) {
+  const on = (x, y, r) => x >= p.x0 && x <= p.x1 && Math.abs(y - (p.y - r)) <= 1;
+  const riders = [], rags = [];
+  for (const f of fighters) {
+    if (f.state === 'wait') continue;
+    if (f.rag) {
+      const P = f.rag.pts, line = k => (k === 'head' ? L.head : 1.5);
+      if (!Object.keys(P).some(k => on(P[k].x, P[k].y, line(k)))) continue;
+      if (Object.keys(P).some(k => P[k].y >= groundY(f.z) - line(k) - 2)) f.rag.age = Math.min(f.rag.age, 3.5);
+      else rags.push(f.rag);
+    } else if (f.state === 'thrown' ? f.th && f.th.on === p : f.alt > 0 && !f.aloft() && ledgeOf(f) === p) riders.push(f);
+  }
+  const its = items.filter(it => it.rest && it.alt > 0 && ledgeOf(it) === p);
+  const marks = fx.filter(o => o.type === 'crack' && o.kind === 'ground' && on(o.x, o.y, 0));
+  p.x0 += dx; p.x1 += dx; p.y += dy; p.ox += dx; p.oy += dy;
+  ledgeGen++;
+  for (const f of riders) {
+    if (f.state === 'thrown') { f.th.hx1 += dx; f.th.hy1 += dy; } else f.x += dx;
+    f.alt -= dy;
+    if (f.settle) { f.settle.x += dx; f.settle.y += dy; }
+  }
+  for (const r of rags) {
+    for (const k in r.pts) { const o = r.pts[k]; o.x += dx; o.px += dx; o.y += dy; o.py += dy; if (o.sx !== undefined) { o.sx += dx; o.sy += dy; } }
+  }
+  for (const it of its) { it.x += dx; it.alt -= dy; }
+  for (const q of props) if (q.s === p) { q.x += dx; q.y += dy; }
+  // A crack's lines may be shared with a knockout replay's record, so they are copied
+  for (const o of marks) { o.x += dx; o.y += dy; o.lines = o.lines.map(l => l.map(([x, y]) => [x + dx, y + dy])); }
 }
 
 // ---------- Resize ----------
@@ -1218,7 +1379,7 @@ function reachable(me, m, t) {
   // special, and updIdle asks every step for the move it has queued
   let memo = REACH_MEMO.get(me);
   if (!memo) REACH_MEMO.set(me, memo = new Map());
-  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, worldW, cfg.platforms].join(), c = memo.get(m);
+  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, worldW, cfg.platforms, ledgeGen].join(), c = memo.get(m);
   if (c && c.t === t && c.key === key && c.mw === me.W && c.tw === t.W) return c.v;
   const R = reachOf(m), v = inBand(R, altSeen(me, t) - me.alt) && (!R.fits || R.fits(me, t, R));
   memo.set(m, { t, key, mw: me.W, tw: t.W, v });
@@ -2071,9 +2232,11 @@ class Fighter {
     let goal = t.x;
     const [t0, t1] = span(theirs), [m0, m1] = span(mine);
     if (theirs && topY(theirs) < feet - 1) {
-      // The target is higher: get under its platform, then jump high enough to clear its top
-      if (this.x > t0 - 30 && this.x < t1 + 30 && rand(0, 1) < dt * 4) {
-        this.va = Math.sqrt(2 * G * (feet - topY(theirs) + 30)); this.alt += 1;
+      // The target is higher: get under its platform, then jump high enough to clear its top.
+      // A drifting ledge is jumped at where it will be at the top of the jump (#625)
+      const [a0, a1, ay] = jumpAt(theirs, feet);
+      if (this.x > a0 - 30 && this.x < a1 + 30 && ay < feet - 1 && rand(0, 1) < dt * 4) {
+        this.va = Math.sqrt(2 * G * (feet - ay + 30)); this.alt += 1;
         this.vx = sgn(t.x - this.x) * 120; this.setState('air');
         return true;
       }
@@ -3100,7 +3263,7 @@ class Fighter {
       // The body lies from the hip by the lying pose's hip height, not the one at the grab:
       // a crouched victim's hip is lower than once it lies down (issue #216)
       const lie = -fk(DOWN).hip.y;
-      let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc;
+      let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc, to;
       for (let n = 0; n < 80; n++) {
         let q = surfaceUnder(hx1, e.z, feet);
         // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
@@ -3119,7 +3282,7 @@ class Fighter {
             if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie, 0.5) + af * lie;
           }
         }
-        land = groundY(e.z) - topY(q, e.z);
+        land = groundY(e.z) - topY(q, e.z); to = q;
         hy1 = groundY(e.z) - land - 5;
         // The arc over the thrower's head, lower on a short screen: the health bar can be
         // about 70 above the spinning hip, and stays on screen
@@ -3145,7 +3308,8 @@ class Fighter {
         hx1 = nx;
       }
       e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
-      e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie };
+      // on: the ledge it lands on, which carries the landing with it as it drifts (#625)
+      e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie, on: isFloor(to) ? null : to };
     } else if (m.grab === 'belt') {
       // Lifted by the belt and swung on out in front, low: out toward the wall or off its ledge,
       // as a shove's ring-out (#622)
@@ -3493,7 +3657,12 @@ class Fighter {
       this.alt = top;
       if (this.va > 0) { this.va = -this.va * 0.4; shake = Math.max(shake, 5); }
     }
-    const base = platformAlt(this.x, this.z, feet);
+    let base = platformAlt(this.x, this.z, feet);
+    // A ledge shorter than the lying hip is from the feet (a side ledge at large figure sizes on a
+    // portrait screen) does not catch a tumbling body: lying on it, the body slides off an end at
+    // once (offLedge, #633), and with a side wall beside the other end that took the hip across the
+    // whole ledge in one step, past a body length (#625). It falls past to the floor instead.
+    if (base > 0) { const [a, b] = span(surfaceUnder(this.x, this.z, feet)); if (b - a < -fk(DOWN).hip.y) base = 0; }
     if (this.alt <= base && this.va < 0) {
       this.alt = base;
       const gy = groundY(this.z) - base;
@@ -3540,6 +3709,7 @@ function newRound(decided = false) {
   const prev = fighters;
   fighters = []; sparks.length = 0; fx.length = 0; shots.length = 0;
   clearItems();
+  resetDrift();
   roundOver = false; roundTime = 0; shake = 0; freeze = 0; freezeGap = 0;
   slowmoT = -1; slowmoOn = null; lastKO = null;
   replayClear();
@@ -3561,6 +3731,7 @@ function newRound(decided = false) {
     fighters.push(f);
   }
   applyRoundRules(prev, decided);
+  pickDrifts();    // Which ledges drift this round (#625)
   layoutProps();   // Broken props come back (#625)
   pickWeather();
 }
@@ -4402,6 +4573,7 @@ function updSmear(f) {
 }
 function update(dt, real = dt) {
   if (weather) weatherT += dt;
+  driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
   roundRulesStep();
   for (const f of fighters) f.update(dt);
   // Avoid overlap. A fighter standing on a ledge is pushed no further than its end: 1-2 px past
@@ -5201,6 +5373,7 @@ function takeBefore() {
   for (const s of shots) keep(s, 'x', 'y');
   for (const s of sparks) keep(s, 'x', 'y');
   for (const it of items) keep(it, 'x', 'alt');
+  driftKeep(keep);   // A drifting ledge, and a prop on it, are drawn on the way too (#625)
 }
 // A thing that moved farther than this in one step jumped (a teleport, a substitution, a new
 // round): it is drawn where it is, not on the way
@@ -5334,7 +5507,9 @@ function snapFighter(f) {
 }
 function recordReplay() {
   replay.buf.push({ fighters: fighters.map(snapFighter), shots: shots.map(s => ({ ...s })), sparks: sparks.map(s => ({ ...s })),
-    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), props: props.map(p => ({ ...p })), shake, wt: weatherT });
+    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), props: props.map(p => ({ ...p })), shake, wt: weatherT,
+    // Where the ledges were, once one has drifted (#625)
+    ledges: ledgeSnap() });
   if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
   if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; }
 }
@@ -5374,8 +5549,10 @@ function renderReplay() {
   const lists = [[shots, A.shots], [sparks, A.sparks], [fx, A.fx], [items, A.items], [props, A.props]].map(([live, rec]) => [live, live.splice(0, live.length, ...rec)]);
   const liveFighters = fighters, liveShake = shake, liveWT = weatherT;
   fighters = bodies; shake = A.shake; weatherT = A.wt;   // The rain falls again with the replay
+  const ledgesNow = ledgePut(A.ledges);
   try { drawScene(); }
   finally {
+    ledgePut(ledgesNow);
     fighters = liveFighters; shake = liveShake; weatherT = liveWT;
     for (const [live, keep] of lists) live.splice(0, live.length, ...keep);
   }
@@ -5403,6 +5580,7 @@ window.wallpaperPropertyListener = {
     if (p.roundrules) { cfg.rules = p.roundrules.value; reset = true; }
     if (p.gamespeed) cfg.speed = p.gamespeed.value / 100;
     if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); placeProps(); }
+    if (p.movingplatforms) { cfg.moving = p.movingplatforms.value; driftSetting(); }
     // Turned on mid-round, the props are laid out at once; sent again unchanged, the broken ones stay broken
     if (p.props) { cfg.props = p.props.value; if (cfg.props !== propsLaid) layoutProps(); }
     // Changed mid-round, the weather changes at once; sent again unchanged, Random keeps this round's pick

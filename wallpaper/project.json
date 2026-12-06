@@ -77,7 +77,7 @@
 			"props" : { "order" : 7, "text" : "ui_props", "type" : "bool", "value" : false },
 			"weather" :
 			{
-				"order" : 8,
+				"order" : 9,
 				"text" : "ui_weather",
 				"type" : "combo",
 				"value" : "off",
@@ -89,6 +89,7 @@
 					{ "label" : "ui_weather_random", "value" : "random" }
 				]
 			},
+			"movingplatforms" : { "order" : 8, "text" : "ui_movingplatforms", "type" : "bool", "value" : false, "condition" : "platforms.value" },
 			"styleboxing" : { "order" : 10, "text" : "ui_styleboxing", "type" : "bool", "value" : true },
 			"stylemuaythai" : { "order" : 11, "text" : "ui_stylemuaythai", "type" : "bool", "value" : true },
 			"styletaekwondo" : { "order" : 12, "text" : "ui_styletaekwondo", "type" : "bool", "value" : true },
@@ -153,6 +154,7 @@
 				"ui_weather_rain" : "Rain",
 				"ui_weather_snow" : "Snow",
 				"ui_weather_random" : "Random each round",
+				"ui_movingplatforms" : "Moving platforms",
 				"ui_styleboxing" : "Moves: Boxing",
 				"ui_stylemuaythai" : "Moves: Muay Thai",
 				"ui_styletaekwondo" : "Moves: Taekwondo",
@@ -206,6 +208,7 @@
 				"ui_weather_rain" : "下雨",
 				"ui_weather_snow" : "下雪",
 				"ui_weather_random" : "每回合隨機",
+				"ui_movingplatforms" : "移動平台",
 				"ui_styleboxing" : "招式：拳擊",
 				"ui_stylemuaythai" : "招式：泰拳",
 				"ui_styletaekwondo" : "招式：跆拳道",
@@ -259,6 +262,7 @@
 				"ui_weather_rain" : "下雨",
 				"ui_weather_snow" : "下雪",
 				"ui_weather_random" : "每回合随机",
+				"ui_movingplatforms" : "移动平台",
 				"ui_styleboxing" : "招式：拳击",
 				"ui_stylemuaythai" : "招式：泰拳",
 				"ui_styletaekwondo" : "招式：跆拳道",

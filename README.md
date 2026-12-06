@@ -202,6 +202,19 @@ there does not count toward the two at a time. It is off by default.
 
 ![Fighters jumping between three floating ledges](docs/images/platforms.gif)
 
+### Moving platforms
+
+"Moving platforms" (off by default, offered with "Floating platforms" on)
+makes some of the ledges drift slowly up and down or side to side, a new set
+each round. A ledge carries whoever stands or lies on it, and the items,
+props and cracks on it. It drifts only as far as keeps it clear of the side
+walls, the top of the screen and the other ledges, so it never pushes anyone
+into a wall or off screen. Fighters jump at a moving ledge where it will be
+when they get there. A world with no room for a ledge to drift (a portrait
+screen at a large figure size) keeps its ledges still.
+
+![Fighters on ledges that drift up and down and side to side](docs/images/moving-platforms.gif)
+
 ### Props
 
 "Props (breakable crates and barrels)" (off by default) stands two or three
