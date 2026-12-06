@@ -16,6 +16,7 @@
 //   node scripts/bench.mjs --profile --res 4k --count 16   # also the functions that cost most
 //   node scripts/bench.mjs --json out.json        # also write every case's numbers
 //   node scripts/bench.mjs --main old/main.js     # time another copy of main.js, to compare
+//   node scripts/bench.mjs --weather rain         # with Weather on too: rain, snow or random (#625)
 //
 // Chrome records what a canvas draws and paints it later, so each frame reads one pixel back to
 // have it painted inside the frame's time. By default the canvas is drawn in software, as the
@@ -90,7 +91,7 @@ export function summarize(rows) {
 }
 
 export function parseArgs(argv) {
-  const opt = { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null };
+  const opt = { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null };
   const list = (v, ok) => v.split(',').map(x => { if (!ok(x)) throw new Error('Bad value: ' + x); return x; });
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -110,6 +111,10 @@ export function parseArgs(argv) {
       if (!(opt.seconds > 0)) throw new Error('--seconds takes a number above 0');
     } else if (a === '--json') opt.json = path.resolve(v);
     else if (a === '--main') opt.main = path.resolve(v);
+    else if (a === '--weather') {
+      if (!['off', 'rain', 'snow', 'random'].includes(v)) throw new Error('--weather takes off, rain, snow or random');
+      opt.weather = v;
+    }
     else throw new Error('Unknown argument: ' + a);
   }
   return opt;
@@ -130,7 +135,7 @@ async function runCase(browser, opt, res, count, seed) {
     source: src => instrument(opt.main ? fs.readFileSync(opt.main, 'utf8') : src) });
   try {
     await page.evaluate(`window.__musicFrame = ${musicFrame}`);
-    await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), HEAVY);
+    await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), opt.weather ? { ...HEAVY, weather: v(opt.weather) } : HEAVY);
     // The fight's first seconds, untimed, so rounds, items and effects have started
     await page.evaluate(runFrames, [0, WARM * FPS]);
     let cdp = null;
@@ -156,7 +161,7 @@ async function main() {
   const browser = await chromium.launch(lo);
   const results = [];
   try {
-    console.log((opt.main ? path.relative(process.cwd(), opt.main) : 'wallpaper/main.js') + '; rendering: ' + (opt.gpu ? 'GPU (accelerated canvas, one pixel read back each frame)' : 'software (--disable-gpu)') + '; ' + opt.seconds + ' s a case at 60 frames a second');
+    console.log((opt.main ? path.relative(process.cwd(), opt.main) : 'wallpaper/main.js') + '; rendering: ' + (opt.gpu ? 'GPU (accelerated canvas, one pixel read back each frame)' : 'software (--disable-gpu)') + '; ' + opt.seconds + ' s a case at 60 frames a second' + (opt.weather ? '; Weather ' + opt.weather : ''));
     console.log('case            seed  frames  median ms   p95 ms  update  render   paint');
     for (const res of opt.res) for (const count of opt.count) for (const seed of opt.seeds) {
       const r = await runCase(browser, opt, res, count, seed);

@@ -98,12 +98,13 @@ export const KNOWN = {
 };
 
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
-  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D };';
+  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
+  ' get weather() { return weather; }, get weatherT() { return weatherT; } };';
 
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
 // where axes meet (many fighters on ledges, items in a portrait world, ...)
 export function matrix() {
-  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false };
+  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off' };
   const cases = [];
   const add = (o) => {
     const c = { ...base, ...o };
@@ -130,6 +131,15 @@ export function matrix() {
   for (const rules of ['ladder', 'survival', 'tournament']) add({ rules, props: true });
   add({ mode: 'teams', props: true });
   for (const change of ['resize', 'settings']) add({ change, props: true });
+  // Weather (#625): random (rain and snow by turns) with props at each fighter count, rain with the
+  // fireballs it dims, snow with the throws and shoves whose slides it slows, at a figure size and
+  // world shape, under a round rule, in teams, and with a resize and a settings change
+  for (const count of [2, 8, 16]) add({ count, props: true, weather: 'random' });
+  add({ styles: ['magic'], weather: 'rain' });
+  for (const s of ['judo', 'sumo']) add({ styles: [s], weather: 'snow' });
+  add({ platforms: false, weather: 'snow' }); add({ scale: 50, weather: 'rain' }); add({ size: 'portrait', weather: 'snow' });
+  add({ rules: 'ladder', weather: 'random' }); add({ mode: 'teams', weather: 'random' });
+  for (const change of ['resize', 'settings']) add({ change, props: true, weather: 'random' });
   return cases;
 }
 
@@ -156,6 +166,7 @@ export const FAST = {
     '8f flat items all 100% portrait normal ffa steady',
     '8f ledges items all 100% landscape normal ffa steady props',
     '8f ledges items all 100% landscape normal ffa settings props',
+    '8f ledges items all 100% landscape normal ffa settings props random',
   ],
 };
 
@@ -163,7 +174,7 @@ export function caseName(c) {
   return [
     c.count + 'f', c.platforms ? 'ledges' : 'flat', c.items ? 'items' : 'noitems',
     c.styles === 'all' ? 'all' : c.styles.join('+'), c.scale + '%', c.size, c.rules, c.mode, c.change || 'steady',
-    ...(c.props ? ['props'] : []),
+    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []),
   ].join(' ');
 }
 
@@ -176,6 +187,7 @@ function load(c, seed, patch) {
   };
   for (const s of STYLES) properties['style' + s] = { value: c.styles === 'all' || c.styles.includes(s) };
   if (c.props) properties.props = { value: true };
+  if (c.weather && c.weather !== 'off') properties.weather = { value: c.weather };
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode, width, height, seed, expose: EXPOSE, properties, patch,
     look: false,   // The rules read the game joints, not the drawn pose (#637)
@@ -486,6 +498,17 @@ export const INVARIANTS = [
     },
   },
   {
+    id: 'weather',
+    about: "The round's weather is the Weather setting's (none when off, rain or snow by turns when random), and it falls with game time (#625)",
+    check({ game, S }) {
+      const w = game.cfg.weather, ok = w === 'random' ? ['rain', 'snow'] : w === 'rain' || w === 'snow' ? [w] : [''];
+      const out = [];
+      if (!ok.includes(S.weather)) out.push('weather ' + JSON.stringify(S.weather) + ' with the setting ' + w);
+      if (!Number.isFinite(S.weatherT)) out.push('weather clock at ' + S.weatherT);
+      return out;
+    },
+  },
+  {
     id: 'off-screen',
     about: 'No hip of a body, no head or shoulders of a body lying, splatted or knocked out, and no item at rest, is past a side wall or above the top of the screen',
     check({ fighters, game, S, prev }) {
@@ -592,6 +615,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
         const on = i !== Math.floor(steps / 3);
         const p = { platforms: { value: on ? c.platforms : !c.platforms }, items: { value: on ? c.items : !c.items }, stylemagic: { value: on } };
         if (c.props) p.props = { value: on };   // Off, then on again: laid out anew in mid-fight
+        if (c.weather && c.weather !== 'off') p.weather = { value: on ? c.weather : 'off' };   // Cleared, then back
         window.wallpaperPropertyListener.applyUserProperties(p);
       }
     }
