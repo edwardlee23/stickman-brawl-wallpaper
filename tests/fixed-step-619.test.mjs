@@ -14,9 +14,12 @@ const GAME_SECONDS = 60;
 // `speed` (1 is 100%), until GAME_SECONDS of game time have been stepped. Returns the rounds:
 // for each, the state after each step of the fight, up to and including the step that ended it,
 // and whether that step was reached.
-// Two fighters and seed 6 end the first round in 31 s of game time: under the 150 real seconds
+// Two fighters and seed 4 end the first round in 29 s of game time: under the 150 real seconds
 // a round may last before it times out even at 25% Speed, where 60 s of game time take 240 s.
-function run({ seed = 6, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
+// The win banner counts real time (#472), and the steps run on under it, so at another Speed
+// another number of steps runs before the next round: only the first round is the same fight
+// whatever the Speed (#668)
+function run({ seed = 4, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
   let next = null;
   const rounds = [];
   let arr = null, cur = null, steps = 0;
@@ -51,9 +54,10 @@ function run({ seed = 6, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
 }
 
 // Both runs' rounds, compared one by one: a round both finished has the same steps, knockouts
-// and winners; the last one, which one run may not have finished, matches as far as both went
-function same(a, b, what) {
-  const n = Math.min(a.length, b.length);
+// and winners; the last one, which one run may not have finished, matches as far as both went.
+// rounds, when given, compares only that many
+function same(a, b, what, rounds = Infinity) {
+  const n = Math.min(a.length, b.length, rounds);
   for (let i = 0; i < n; i++) {
     const x = a[i], y = b[i];
     const m = Math.min(x.steps.length, y.steps.length);
@@ -72,7 +76,7 @@ test('a seed plays the same fight at 30, 60, 144 and 240 Hz and at 25% and 300% 
   assert.ok(done.length >= 1, 'the reference run finished only ' + done.length + ' rounds in ' + GAME_SECONDS + ' s');
   assert.ok(done.every(r => r.ko > 0 && r.winners), 'a round ended with no knockout or no winner');
   for (const hz of [30, 144, 240]) same(ref, run({ ms: 1000 / hz }), hz + ' Hz');
-  for (const speed of [0.25, 3]) same(ref, run({ speed }), (speed * 100) + '% Speed');
+  for (const speed of [0.25, 3]) same(ref, run({ speed }), (speed * 100) + '% Speed', 1);
 });
 
 test('another seed plays another fight, and the same seed the same one again (#619)', () => {

@@ -59,8 +59,12 @@ for (const seed of [1, 2, 3]) {
           if (pts.length === 7) { kings++; tops.push(Math.min(...pts.map(c => c[4])) - 0.5); }
         }
         if (game.gearOf(f) === 'topknot') {
-          // The bun: a circle of radius under 4 just above the drawn head, its line 2 wide
-          const bun = calls.find(c => c[0] === 'arc' && c[2] === 2 && c[5] < 4 && Math.hypot(c[3] - f.V.head.x, c[4] - f.V.head.y) < 20 && c[4] < f.V.head.y - 8);
+          // The bun: a circle of radius under 4 just above the drawn head, its line 2 wide, its centre
+          // 0.35 of a head radius back and 1.65 up from the head's centre, the head radius being its own
+          // over 0.35. Not a shadow clone's bun, drawn on a copy of the body moved aside and up, which
+          // can come within 20 of the head too (#668)
+          const bun = calls.find(c => c[0] === 'arc' && c[2] === 2 && c[5] < 4 && c[4] < f.V.head.y - 8 &&
+            Math.abs(Math.hypot(c[3] - f.V.head.x, c[4] - f.V.head.y) - c[5] / 0.35 * Math.hypot(0.35, 1.65)) < 0.01);
           if (bun) { buns++; tops.push(bun[4] - bun[5] - 1); }
         }
         for (const top of tops) {

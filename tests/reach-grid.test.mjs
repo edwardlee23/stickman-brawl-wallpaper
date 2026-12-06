@@ -5,7 +5,7 @@
 // it cannot, so a model that says yes, or no, everywhere fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runGrid, runAirGrid, misses } from './reach-grid.mjs';
+import { runGrid, runAirGrid, runTumbleGrid, misses, SLOW } from './reach-grid.mjs';
 
 // Per move: the share of its cells that may disagree, and which cells may: every other cell
 // must agree. The shares are a little over what the seeded grid shows today, so a model that
@@ -57,5 +57,33 @@ test('in the air, a special starts where its reach model says it hits, and lands
     if (!cells.some(c => c.hit) || (id !== 'dive' && !cells.some(c => !c.hit))) bad.push(`${id}: lands in ${cells.filter(c => c.hit).length} of ${cells.length} cells`);
   }
   assert.ok(grid.fireball.some(c => /depth 18/.test(c.at)), 'no cell at depth 18');
+  assert.deepEqual(bad, []);
+});
+
+// A target tumbling through the air (#668): a move that takes a while to hit is not picked at one
+// that will have come down lying before it can, and is still picked at one that will be up.
+// TUMBLE_ALLOWED lists, per move, the cells where the model may say otherwise, and why
+const TUMBLE_ALLOWED = {
+  // Its climb runs a random time from 0.35 s, and the model takes the shortest: a longer one leaps
+  // at a target already lying
+  wallrun: [/at 700 up/, null],
+  // Its model skips a body more than 40 above the floor as the slam starts (#539); one falling
+  // from 120 bounces down into its shockwave
+  slam: [null, /from 120 at 0 up/],
+};
+test('a move that takes a while to hit is picked at a tumbling target only when the target will still be up (#668)', () => {
+  const grid = runTumbleGrid(), bad = [];
+  assert.deepEqual(Object.keys(grid).sort(), [...SLOW].sort());
+  for (const [id, cells] of Object.entries(grid)) {
+    const [early, late] = TUMBLE_ALLOWED[id] || [null, null];
+    for (const c of cells) {
+      if (c.pred && c.early && !c.hit && !(early && early.test(c.at))) bad.push(`${id}: ${c.at}: predicted, lying before it could hit`);
+      if (c.hit && !c.pred && !(late && late.test(c.at))) bad.push(`${id}: ${c.at}: not predicted, landed`);
+    }
+    // Each move but the slam is picked in some cells and not in others, so a model that says yes, or no,
+    // everywhere fails. The slam's shockwave reaches only a body 40 or less above the floor (#539),
+    // which a tumbling one is only on its way down to lying
+    if (id !== 'slam' && (!cells.some(c => c.pred) || !cells.some(c => !c.pred))) bad.push(`${id}: predicted in ${cells.filter(c => c.pred).length} of ${cells.length} cells`);
+  }
   assert.deepEqual(bad, []);
 });
