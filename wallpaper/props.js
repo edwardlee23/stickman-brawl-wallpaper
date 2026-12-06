@@ -31,8 +31,24 @@ const PROP_SIZE = { crate: { w: 30, h: 28 }, barrel: { w: 24, h: 32 } };
 const PROP_DARK = '#5a3d22';      // The outline, as the substitution's log has
 // States a body breaks a prop in: held by the hip, falling, lying, getting up, knocked out
 const BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
+// How far from a body that would break it a prop is laid out or slid to, so the body's next step,
+// a lying body breathing or a ragdoll settling, does not reach into it (#677)
+const PROP_CLEAR = 12;
 // The screen height of prop p's base: the top of the surface it stands on
 const propBase = p => topY(p.s, p.z);
+// Whether body f, thrown, tumbling, lying or knocked out, has a joint in a prop w wide and h tall
+// standing on surface s at x and depth z, or within pad of one on screen (a body lying keeps its depth)
+function bodyIn(f, s, x, z, w, h, pad = 0) {
+  if (!f.W || f.invis || !BREAKING.has(f.state) || Math.abs(f.z - z) >= PROP_D + 6) return false;
+  const base = topY(s, z);
+  for (const k in f.W) {
+    const j = f.W[k], r = (k === 'head' ? L.head : 1) + pad;
+    if (j.x + r > x - w / 2 && j.x - r < x + w / 2 && j.y + r > base - h && j.y - r < base) return true;
+  }
+  return false;
+}
+// Whether no body would break a prop of kind laid on surface s at x, depth z (#677)
+const clearOfBodies = (kind, s, x, z) => !fighters.some(f => bodyIn(f, s, x, z, PROP_SIZE[kind].w, PROP_SIZE[kind].h, PROP_CLEAR));
 // A prop of kind on surface s (li: its index among the ledges, or -1 on the floor) at x, depth z.
 // u keeps its place along the surface, for a resize
 function addProp(kind, s, li, x, z) {
@@ -40,28 +56,32 @@ function addProp(kind, s, li, x, z) {
   props.push({ kind, s, li, u: (x - a) / (b - a), x, z, y: topY(s, z), w: size.w, h: size.h, hp: 2 });
 }
 // Lays the props of a new round out: two or three on the floor, and one on each wide ledge more
-// often than not, apart from each other and clear of where fighters and items are
+// often than not, apart from each other and clear of where fighters and items are: of a fighter's
+// feet, and of the whole of a body lying or knocked out, which reaches well past its x (#677)
 let propsLaid = false;   // Whether the props were last laid out with the setting on
 function layoutProps() {
   props.length = 0; propsLaid = cfg.props;
   if (!cfg.props || !(worldW > 0)) return;
-  const clear = (s, x, z) => !props.some(p => p.s === s && Math.abs(p.x - x) < 80) &&
+  const clear = (kind, s, x, z) => !props.some(p => p.s === s && Math.abs(p.x - x) < 80) &&
     !fighters.some(f => surfaceOf(f) === s && Math.abs(f.x - x) < 20 && Math.abs(f.z - z) < PROP_STAND) &&
-    !items.some(it => Math.abs(it.x - x) < 30);
+    !items.some(it => Math.abs(it.x - x) < 30) && clearOfBodies(kind, s, x, z);
   const n = worldW >= 700 ? 3 : 2;
   for (let tries = 0; tries < 40 && props.length < n; tries++) {
     const x = rand(0.15, 0.85) * worldW, z = rand(PROP_STAND, DEPTH - PROP_STAND), kind = rand(0, 1) < 0.5 ? 'crate' : 'barrel';
-    if (clear(FLOOR, x, z)) addProp(kind, FLOOR, -1, x, z);
+    if (clear(kind, FLOOR, x, z)) addProp(kind, FLOOR, -1, x, z);
   }
   ledges().forEach((s, li) => {
     const [a, b] = span(s);
     if (b - a < 120 || rand(0, 1) < 0.4) return;
     const x = rand(a + 40, b - 40), z = rand(PROP_STAND, DEPTH - PROP_STAND), kind = rand(0, 1) < 0.5 ? 'crate' : 'barrel';
-    if (clear(s, x, z)) addProp(kind, s, li, x, z);
+    if (clear(kind, s, x, z)) addProp(kind, s, li, x, z);
   });
 }
 // After a resize or a change of the ledges: each prop keeps its place along its surface, and one
-// whose ledge went goes with it, as a crack in it does (#541)
+// whose ledge went goes with it, as a crack in it does (#541). The fighters keep their x, so a prop
+// slid onto a body lying or knocked out would break at once: it moves along its surface to the
+// nearest spot clear of bodies and of the other props, and goes, unbroken, when there is none (#677).
+// A resize calls this once the bodies are where it puts them.
 function placeProps() {
   const ls = ledges();
   for (let i = props.length - 1; i >= 0; i--) {
@@ -72,6 +92,13 @@ function placeProps() {
     }
     const [a, b] = span(p.s);
     p.x = a + p.u * (b - a); p.y = topY(p.s, p.z);
+    if (clearOfBodies(p.kind, p.s, p.x, p.z)) continue;
+    const ok = x => x >= a + p.w / 2 && x <= b - p.w / 2 && clearOfBodies(p.kind, p.s, x, p.z) &&
+      !props.some(q => q !== p && q.s === p.s && Math.abs(q.x - x) < (q.w + p.w) / 2 + 10);
+    let to = null;
+    for (let d = 8; d <= 160 && to === null; d += 8) to = ok(p.x - d) ? p.x - d : ok(p.x + d) ? p.x + d : null;
+    if (to === null) props.splice(i, 1);
+    else p.x = to;
   }
 }
 // Planks of a broken prop flung from x, y toward dir (0: both ways), landing as debris chips do
@@ -153,16 +180,10 @@ function bodiesBreakProps() {
     if (!f.W || f.invis || !BREAKING.has(f.state)) continue;
     for (let i = props.length - 1; i >= 0; i--) {
       const p = props[i];
-      if (Math.abs(f.z - p.z) >= PROP_D + 6) continue;
-      const base = propBase(p);
-      for (const k in f.W) {
-        const j = f.W[k], r = k === 'head' ? L.head : 1;
-        if (j.x + r <= p.x - p.w / 2 || j.x - r >= p.x + p.w / 2 || j.y + r <= base - p.h || j.y - r >= base) continue;
-        const h = f.rag && f.rag.pts.hip;
-        breakProp(p, sgn(h ? h.x - h.px : f.vx || p.x - f.x));
-        if (f.state === 'launched') f.vx *= 0.7;   // The crate takes some of the flight
-        break;
-      }
+      if (!bodyIn(f, p.s, p.x, p.z, p.w, p.h)) continue;
+      const h = f.rag && f.rag.pts.hip;
+      breakProp(p, sgn(h ? h.x - h.px : f.vx || p.x - f.x));
+      if (f.state === 'launched') f.vx *= 0.7;   // The crate takes some of the flight
     }
   }
 }

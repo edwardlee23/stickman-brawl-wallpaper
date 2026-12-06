@@ -47,7 +47,7 @@ function resize() {
   const oldW = worldW;
   worldW = SW / S; worldH = SH / S;
   floorTop = worldH * 0.74 - DEPTH / 2;
-  layoutPlatforms(); placeProps();
+  layoutPlatforms();
   // Fighters placed before the first real size stood on a 0-wide floor; spread them over this one
   if (!laidOut) { laidOut = true; if (fighters.length) { newRound(); return; } }
   // Under Ladder rules the bout keeps its place across the screen and the waiting rows are laid
@@ -85,6 +85,9 @@ function resize() {
   // A body settling from a landing (#630) lies where it lands at once: its eased joints are in
   // the world as it was before the resize
   for (const f of fighters) if (f.W) { f.settle = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
+  // The props slide along their surfaces once the bodies are where the resize puts them, so one is
+  // not slid onto a body lying there (#677)
+  placeProps();
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
   // A crack in the right wall moves with that wall, or it floats mid-screen (issue #388), and so
