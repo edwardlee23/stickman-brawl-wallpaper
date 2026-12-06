@@ -25,15 +25,22 @@ function trace(search, seed, look, properties, frames) {
   return { out, game };
 }
 
-// Each seed must give the fight a knockout within its 40 s; the ladder's is seed 1 since the Sumo style
-// joined the moves (#622)
-for (const [search, seed, properties, frames] of [
+// The fight must have a knockout within its 40 s: each case takes the first of its seeds whose fight
+// has one. A ladder fight has one in about one seed in eight, and any change to the AI's picks moves
+// it to another seed (#622, #668)
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+for (const [search, first, properties, frames] of [
   ['?count=6&mode=ffa', 1, { platforms: { value: true }, items: { value: true } }, false],
   ['?count=8&mode=teams', 5, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'king' } }, false],
   ['?count=8&mode=ffa', 1, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'ladder' } }, true],
 ]) {
-  test(`a seeded fight (${search}, seed ${seed}${frames ? ', drawn frame by frame' : ''}) runs the same with look: false (#637)`, () => {
-    const on = trace(search, seed, true, properties, frames), off = trace(search, seed, false, properties, frames);
+  test(`a seeded fight (${search}, the first seed from ${first} with a knockout${frames ? ', drawn frame by frame' : ''}) runs the same with look: false (#637)`, () => {
+    let seed, off;
+    for (seed of [first, ...SEEDS.filter(s => s !== first)]) {
+      off = trace(search, seed, false, properties, frames);
+      if (off.game.stats.ko > 0) break;
+    }
+    const on = trace(search, seed, true, properties, frames);
     assert.ok(on.game.fighters.some(f => f.V), 'the drawn pose is never made with look on');
     assert.ok(off.game.fighters.every(f => !f.V || f.rag), 'look: false still makes the drawn pose');
     assert.ok(on.game.stats.ko > 0, 'no knockout in the fight, so it checks little');
