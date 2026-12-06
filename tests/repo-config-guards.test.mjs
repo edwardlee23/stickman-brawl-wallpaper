@@ -33,7 +33,8 @@ test('the check job passes only when every test shard passed, and runs when one 
   const n = shards[1].match(/^ {8}shard: \[([\d, ]+)\]$/m)[1].split(',').map(Number);
   assert.deepEqual(n, n.map((_, i) => i + 1), 'shards numbered from 1');
   assert.match(shards[1], /^ {6}fail-fast: false$/m);
-  assert.match(shards[1], new RegExp('run: npm run check -- --test-shard=\\$\\{\\{ matrix\\.shard \\}\\}/' + n.length + '\\n'));
+  // Each shard runs the files scripts/shard.mjs gives it, split by time (#687)
+  assert.match(shards[1], new RegExp('files=\\$\\(node scripts/shard\\.mjs \\$\\{\\{ matrix\\.shard \\}\\}/' + n.length + '\\)\\n {10}npm run check -- \\$files\\n'));
 });
 
 test('both Dependabot ecosystems wait 7 days before proposing an update (#508)', () => {
