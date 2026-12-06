@@ -4,7 +4,7 @@
 // off-screen rule checking the head and shoulders of every body.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matrix, soak, describe, KNOWN } from './soak.mjs';
+import { matrix, soak, describe, KNOWN, INVARIANTS } from './soak.mjs';
 import { loadMain } from './load-main.mjs';
 
 const cases = matrix();
@@ -24,8 +24,34 @@ const FOUND = [
   ['8f flat items all 200% portrait normal ffa steady', 1, 1077],        // attack seoinage
 ];
 
-test('the soak test checks the head and shoulders of every body at a wall (#632)', () => {
+// A body staged with its hip inside the walls and its head, or its shoulders, 10 past one: the
+// off-screen rule names that joint (#683), so cutting the rule back to the hip alone fails here
+test('the soak test checks the head and shoulders of every body at a wall (#632, #683)', () => {
   assert.equal(filed, null);
+  const offScreen = INVARIANTS.find((inv) => inv.id === 'off-screen');
+  const { game, window } = loadMain({ search: '?count=2' });
+  for (let i = 0; i < 30; i++) game.update(1 / 60);
+  const W = game.worldW, f = game.fighters[0];
+  assert.ok(f.W && !f.rag && f.state !== 'wait', 'fighter #' + f.id + ' is ' + f.state);
+  const S = { worldH: window.innerHeight };
+  const run = () => {
+    const prev = new Map(game.fighters.map((g) => [g, { state: g.state, rag: !!g.rag }]));
+    return offScreen.check({ fighters: [f], game, S, prev }).filter((s) => s.startsWith('#' + f.id + ' '));
+  };
+  assert.deepEqual(run(), [], 'the staged body starts inside the walls');
+  const saved = Object.fromEntries(['head', 'sh', 'hip'].map((k) => [k, { ...f.W[k] }]));
+  for (const side of ['left', 'right']) {
+    for (const k of ['head', 'sh']) {
+      for (const j of Object.keys(saved)) Object.assign(f.W[j], saved[j]);
+      f.W.hip.x = side === 'left' ? 30 : W - 30;
+      // Wholly past the wall: a head's centre one head radius and 10 more past it
+      const past = 10 + (k === 'head' ? game.L.head : 0);
+      f.W[k].x = side === 'left' ? -past : W + past;
+      const fails = run();
+      assert.ok(fails.some((s) => s.includes(' ' + k + ' at x ')), k + ' 10 past the ' + side + ' wall passes the rule: ' + JSON.stringify(fails));
+      assert.ok(!fails.some((s) => s.includes(' hip at x ')), 'the hip inside the walls is named: ' + JSON.stringify(fails));
+    }
+  }
 });
 
 for (const [name, seed, step] of FOUND) {
