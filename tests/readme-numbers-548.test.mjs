@@ -75,7 +75,7 @@ test('the READMEs give main.js\'s half a second between two click blasts', () =>
 });
 
 // A number the READMEs give in words, as the number it stands for (issue #599)
-const WORD = { two: 2, three: 3, double: 2, quarter: 0.25, '兩': 2, '两': 2, '三': 3, '兩倍': 2, '两倍': 2, '四分之一': 0.25 };
+const WORD = { two: 2, three: 3, double: 2, quarter: 0.25, half: 0.5, '兩': 2, '两': 2, '三': 3, '兩倍': 2, '两倍': 2, '四分之一': 0.25, '一半': 0.5 };
 function agreeWords(fact, want, patterns) {
   for (const [lang, re] of Object.entries(patterns)) {
     const m = README[lang].match(re);
@@ -108,4 +108,21 @@ test('the READMEs give the number of ledges a 16:9 screen at 100% figure size ha
   const { game } = loadMain({ width: 1920, height: 1080, properties: { platforms: { value: true }, figurescale: { value: 100 } } });
   agreeWords('the ledges on a 16:9 screen', game.platforms.length, {
     en: /16:9 screen at 100% figure size has (\S+?),/, tw: /大小 100% 時有(\S)塊/, cn: /大小 100% 时有(\S)块/ });
+});
+
+// The replay plays game time at a fixed rate, whatever the Speed setting, so at 25% Speed it is
+// faster than the fight it replays: the READMEs say so in those words (issue #680)
+test('the READMEs give replay.js\'s replay length and rate, at any Speed', () => {
+  const [steps] = source(/REPLAY_STEPS = (\d+)/, 'REPLAY_STEPS');
+  const [rate] = source(/REPLAY_RATE = ([\d.]+)/, 'REPLAY_RATE');
+  const [step] = source(/const STEP = 1 \/ (\d+);/, 'STEP').map(n => 1 / n);
+  assert.equal(steps * step, 2.5, 'the READMEs say two and a half seconds');
+  agreeWords('the replay rate', rate, {
+    en: /at (\S+) the normal game speed/, tw: /以正常遊戲速度的(\S+?)重播/, cn: /以正常游戏速度的(\S+?)回放/ });
+  agree('how long the replay takes', [Math.round(steps * step / rate)], {
+    en: /taking about (\d+) seconds whatever the "Speed \(%\)" setting/,
+    tw: /約 (\d+) 秒，不論「速度 \(%\)」設多少/, cn: /约 (\d+) 秒，不论“速度 \(%\)”设多少/ });
+  assert.match(README.en, /the last two and a half seconds of game time/);
+  assert.match(README.tw, /最後兩秒半的遊戲時間/);
+  assert.match(README.cn, /最后两秒半的游戏时间/);
 });
