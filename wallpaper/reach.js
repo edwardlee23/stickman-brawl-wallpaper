@@ -5,7 +5,7 @@ import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt } from './world.js';
 import {
-  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, ledgeGen
+  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, ledgeGen, platformAlt
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG } from './items.js';
@@ -71,7 +71,9 @@ function pathHits(O, E, J, pad = 0) {
 // Each entry of REACH: depth, how far in depth it hits (a homing move steers its depth, a teleport
 // appears at the target's); alt, the band above and below its own height it hits in, for moves
 // that hit at their own height; fits(me, t), what else it needs; parts, the joints warn() measures
-// its line or flight against; and the numbers of its hit code. tests/reach-grid.test.mjs runs every
+// its line or flight against; soonest(me, t, R, m), the soonest a move that takes a while can hit t,
+// in seconds, before which t must not have come down lying from a tumble (#668); and the numbers
+// of its hit code. tests/reach-grid.test.mjs runs every
 // move over a grid of cells and checks that inReach agrees with where it lands.
 const SHOT_PARTS = ['head', 'sh', 'hip', 'kF', 'kB', 'fF', 'fB'];
 const WARN_PAD = 25;   // How far from a beam's line or a shot's flight a body still reacts to it
@@ -101,7 +103,7 @@ const REACH = {
   // slower than turn or cap above where it started; then dives at speed, aimed aimUp above the
   // target's feet at minA to maxA down, turning at most turnRate toward its body, its foot hitting with pad
   dive: { homing: true, depth: 16, jump: 660, turn: 120, cap: 230, speed: 860, drift: 260, carry: 0.6, aimUp: 30,
-    minA: 0.3, maxA: 1.25, turnRate: 2.5, pad: 8, fits: diveFits },
+    minA: 0.3, maxA: 1.25, turnRate: 2.5, pad: 8, fits: diveFits, soonest: diveSoonest },
   // Jumps at jump, carried forward at carry times the distance (at most maxVx), turns down at the
   // top (after at least up seconds, or after airDelay in the air) and comes down at fall, keeping
   // keep of its speed; the shockwave runs radius along the surface it lands on, up to height above it
@@ -110,20 +112,23 @@ const REACH = {
   // It appears next to the target, at its height and depth, and strikes (TELEPORT_FOLLOW)
   teleport: { homing: true },
   // The leap kicks homing in on the target, from the wall it ran up
-  wallrun: { homing: true, depth: 16 },
-  // The beam's half width (it flickers by 1.8 either way) and margin, and the shooter's recoil
-  beam: { depth: 22, width: 11, margin: 8, recoil: 25, graze: 0, parts: ['head', 'sh', 'hip'], fits: beamFits },
+  wallrun: { homing: true, depth: 16, run: 450, climb: 0.35, leap: 700, soonest: wallrunSoonest },
+  // The beam's half width (it flickers by 1.8 either way) and margin, and the shooter's recoil;
+  // it fires 0.75 s in, its width growing from nothing, so it reaches a body a step later
+  beam: { depth: 22, width: 11, margin: 8, recoil: 25, graze: 0, parts: ['head', 'sh', 'hip'], fits: beamFits, soonest: () => 0.77 },
   // The mark goes down mark seconds into the cast, lead seconds ahead of the target at its speed, at
   // its depth; the bolt falls on it strike seconds in, lead after the mark, so on where a target
   // walking at a steady speed is by then (#669), and hits within radius and depth of that point
-  lightning: { homing: true, depth: 20, mark: 0.15, strike: 0.75, lead: 0.6, radius: 24, fits: boltFits },
+  lightning: { homing: true, depth: 20, mark: 0.15, strike: 0.75, lead: 0.6, radius: 24, fits: boltFits, soonest: (me, t, R) => R.strike },
   // Shots: each aim is a throwing pose, the hand it leaves (null for both hands) and a turn off the
-  // aim at the target's body; spread, the random turn; pad, hitTest's pad; graze, see shotsFit
-  fireball: { depth: 16, graze: 2, pad: 7, spread: 0.05, aims: [[CHARGE, null, 0]], parts: SHOT_PARTS, fits: shotsFit },
-  ice: { depth: 16, graze: 2, pad: 4, spread: 0.04, aims: [[FLING, 'hF', 0]], parts: SHOT_PARTS, fits: shotsFit },
-  shuriken: { depth: 16, graze: 2, pad: 4, spread: 0.02, aims: [[FLING, 'hF', -0.16], [FLING, 'hF', 0], [FLING, 'hF', 0.16]], parts: SHOT_PARTS, fits: shotsFit },
+  // aim at the target's body; spread, the random turn; pad, hitTest's pad; graze, see shotsFit;
+  // cast, the seconds from the move's start to its first shot
+  fireball: { depth: 16, graze: 2, pad: 7, spread: 0.05, aims: [[CHARGE, null, 0]], parts: SHOT_PARTS, fits: shotsFit, cast: 0.4, soonest: shotSoonest },
+  ice: { depth: 16, graze: 2, pad: 4, spread: 0.04, aims: [[FLING, 'hF', 0]], parts: SHOT_PARTS, fits: shotsFit, cast: 0.2, soonest: shotSoonest },
+  shuriken: { depth: 16, graze: 2, pad: 4, spread: 0.02, aims: [[FLING, 'hF', -0.16], [FLING, 'hF', 0], [FLING, 'hF', 0.16]], parts: SHOT_PARTS, fits: shotsFit,
+    cast: 0.16, soonest: shotSoonest },
   blast: { depth: 16, graze: 2, volley: true, pad: 4, spread: 0.12, aims: [[P({ aF: 1.6, eF: 0, t: 0.25 }), 'hF', 0], [P({ aB: 1.6, eB: 0, t: 0.3 }), 'hB', 0]],
-    parts: SHOT_PARTS, fits: shotsFit },
+    parts: SHOT_PARTS, fits: shotsFit, cast: 0, soonest: shotSoonest },
   // Its outbound flight slows to a stop after half its speed (see steerBoomerang), so it reaches no
   // farther; the way back retraces it
   boomerang: { depth: 16, graze: 2, pad: 4, spread: 0.02, aims: [[FLING, 'hF', 0]], parts: SHOT_PARTS, fits: shotsFit, out: () => BOOMERANG.speed / 2 },
@@ -154,13 +159,53 @@ function reachable(me, m, t) {
   // special, and updIdle asks every step for the move it has queued
   let memo = REACH_MEMO.get(me);
   if (!memo) REACH_MEMO.set(me, memo = new Map());
-  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, worldW, cfg.platforms, ledgeGen].join(), c = memo.get(m);
+  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, t.state, worldW, cfg.platforms, ledgeGen].join(), c = memo.get(m);
   if (c && c.t === t && c.key === key && c.mw === me.W && c.tw === t.W) return c.v;
-  const R = reachOf(m), v = inBand(R, altSeen(me, t) - me.alt) && (!R.fits || R.fits(me, t, R));
+  const R = reachOf(m), v = inBand(R, altSeen(me, t) - me.alt) && (!R.fits || R.fits(me, t, R)) &&
+    !(R.soonest && liesBy(t, R.soonest(me, t, R, m)));
   memo.set(m, { t, key, mw: me.W, tw: t.W, v });
   return v;
 }
 const REACH_MEMO = new WeakMap();
+// Whether t, tumbling through the air (launched), will have come down lying within T seconds, as
+// updLaunched has it fall: it lands lying on the first surface it comes down onto slower than a
+// bounce, and lying it cannot be hit until it is up again (#668). A body that is not tumbling, or that
+// splats against a side wall (which can be hit), does not. Counted in steps: a body that lands in
+// the step the move hits in can still be hit, as the attacker may move first.
+function liesBy(t, T) {
+  if (t.state !== 'launched') return false;
+  const dt = 1 / 60, top = maxAlt(t.z), n = Math.round(T / dt);
+  let { x, alt, va, vx } = t;
+  for (let k = 1; k < n; k++) {
+    const feet = groundY(t.z) - alt;
+    va -= G * dt; x += vx * dt; alt += va * dt;
+    if (!fits(FLOOR, x)) { if (Math.abs(vx) > 380) return false; x = placeOn(FLOOR, x); vx = -vx * 0.5; }
+    if (alt > top) { alt = top; if (va > 0) va = -va * 0.4; }
+    const base = platformAlt(x, t.z, feet);
+    if (alt <= base && va < 0) {
+      if (va >= -450) return true;
+      alt = base; va = -va * 0.42; vx *= 0.6;
+    }
+  }
+  return false;
+}
+// The soonest a shot hits: its cast, then its flight at the move's speed to t's body (#668)
+function shotSoonest(me, t, R, m) {
+  return R.cast + Math.max(0, Math.abs(t.x - me.x) - 40) / m.speed;
+}
+// The soonest a dive hits: its jump up to where it turns down, then its dive at speed the rest of
+// the way, less the jump's drift (#668)
+function diveSoonest(me, t, R) {
+  const air = me.aloft(), rise = ((air ? Math.max(me.va, R.turn) : R.jump) - R.turn) / G;
+  const dx = Math.abs(t.x - me.x), drift = air ? 0 : Math.min(R.drift, dx * R.carry) * rise;
+  return rise + Math.max(0, dx - drift - 40) / R.speed;
+}
+// The soonest a wall run hits: its run to the nearer wall, its shortest climb, then its leap at
+// speed back to t (#668)
+function wallrunSoonest(me, t, R) {
+  const wall = me.x < worldW / 2 ? 16 : worldW - 16;
+  return Math.abs(me.x - wall) / R.run + R.climb + Math.max(0, Math.abs(t.x - wall) - 40) / R.leap;
+}
 function inReach(me, m, t) {
   const R = reachOf(m), dist = Math.abs(t.x - me.x);
   return dist >= m.range[0] && dist <= m.range[1] && (R.homing || Math.abs(t.z - me.z) <= R.depth) &&
@@ -233,6 +278,8 @@ function slamFits(me, t, R) {
   // A target in the air falls meanwhile; one held up does not
   const hT = t.hover || h0 <= 0.5 ? h0 : h0 + t.va * T - G * T * T / 2;
   if (h0 > R.height || hT > R.height || h0 < -1) return false;
+  // A tumbling target that comes down lying before the slam lands is not hit (#668)
+  if (liesBy(t, T)) return false;
   if (isFloor(s) ? t.surfaceAlt() > 0 : !fits(s, t.x)) return false;
   return Math.abs(t.x - x) <= R.radius;
 }

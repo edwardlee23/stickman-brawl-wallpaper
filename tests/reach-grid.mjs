@@ -136,3 +136,54 @@ export function runAirGrid() {
   }
   return out;
 }
+
+// The moves that take a while to hit, which the reach model asks whether a target tumbling through
+// the air will still be up to be hit (#668): a beam or bolt charges, a shot charges and flies, a
+// dive or slam jumps first, a wall run runs to its wall
+export const SLOW = ['beam', 'lightning', 'fireball', 'ice', 'shuriken', 'blast', 'dive', 'slam', 'wallrun'];
+// Launches of the target: the height it tumbles from, and its upward speed. From 40 or 120 with
+// none it lands lying before any of these moves hits; thrown up high it is still in the air
+const LAUNCHES = [[40, 0], [120, 0], [60, 450], [150, 700]];
+
+// The grid with the target tumbling (launched, as a hit leaves it) instead of held still: the
+// attacker on the floor, the target at its depth, on a flat floor. The target falls as a tumbling
+// body does, and the move lands when its health drops; once it lies on the floor nothing can hit
+// it. early notes that it came down lying before the move could hit it: before its first shot was
+// thrown, or with the move not over. Returns { [move id]: [{ at, pred, hit, early }] }
+export function runTumbleGrid() {
+  const out = {};
+  const { game, window } = loadMain({ seed: 1, look: false, expose: EXPOSE, properties: { platforms: { value: false } } });
+  const inn = window.__in, Wd = game.worldW;
+  let n = 0;
+  for (const m of movesOf(game, inn, 'specials').filter(m => SLOW.includes(m.id))) {
+    const cells = out[m.id] ??= [];
+    for (const [alt, va] of LAUNCHES) for (const want of [150, 300, 450]) {
+      const dir = n++ % 2 ? -1 : 1, dist = clampTo(want, m.range[0] + 1, m.range[1] - 1), z = 40;
+      const ax = m.needWall ? (dir > 0 ? 150 : Wd - 150) : Wd / 2 - dir * dist / 2, ex = ax + dir * dist;
+      if (ex < 20 || ex > Wd - 20) continue;
+      const [a, e] = game.fighters;
+      game.shots.length = 0; game.items.length = 0;
+      a.setState('idle'); e.setState('idle');
+      Object.assign(a, { x: ax, z, alt: 0, va: 0, vx: 0, vz: 0, facing: dir, hp: 1000,
+        cool: 99, retarget: 99, target: e, hover: false, invis: false, alpha: 1, held: null, evade: 0, dash: 0, subFrom: null });
+      Object.assign(e, { x: ex, z, alt, va: 0, vx: 0, vz: 0, facing: -dir, hp: 1000, juggle: 0,
+        cool: 99, retarget: 99, target: a, hover: false, invis: false, alpha: 1, held: null, evade: 0, dash: 0, subFrom: null });
+      e.launch(0, va); e.alt = alt; e.rotV = 0;
+      for (const f of game.fighters) f.W = f.joints();
+      const pred = inn.inReach(a, m, e);
+      a.startMove(m);
+      let hit = false, early = false, thrown = false;
+      for (let t = 0; t < 4; t += DT) {
+        game.update(DT, 0);
+        if (e.hp < 1000) { hit = true; break; }
+        thrown ||= game.shots.some(s => s.owner === a);
+        // Lying, or up again, it is out of this cell: only a hit on the tumbling body counts
+        if (e.state !== 'launched') { early = !thrown && a.state === 'attack' && a.move === m; break; }
+        if (a.state !== 'attack') { if (!game.shots.length) break; if (a.state !== 'hit') { a.setState('hit'); a.dur = 99; } }
+      }
+      cells.push({ at: `tumbling from ${alt} at ${va} up, ${Math.round(dist)} away`, pred, hit, early });
+    }
+  }
+  return out;
+}
+const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
