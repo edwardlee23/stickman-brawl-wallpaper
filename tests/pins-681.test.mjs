@@ -332,7 +332,7 @@ test('after a narrowing resize the props stay on screen, at their place along th
   }
 });
 
-test('a boomerang in flight draws with the alpha the shot drawn before it left', () => {
+test('a boomerang in flight draws at full alpha, whatever the shot drawn before it left (#672)', () => {
   const { game, rec } = load();
   park(game);
   game.shots.push({ x: 300, y: 200, vx: 100, vy: 0, z: 50, life: 1, col: '#00ffff', kind: 'ice' },
@@ -342,7 +342,7 @@ test('a boomerang in flight draws with the alpha the shot drawn before it left',
   const ice = rec.log.find(c => c.op === 'fill' && c.fill === '#00ffff'), bm = rec.log.find(c => c.op === 'stroke' && c.stroke === '#123456');
   assert.ok(ice && bm, 'a shot was not drawn');
   assert.equal(ice.alpha, 0.9);
-  assert.equal(bm.alpha, 0.9, 'the boomerang drawn at alpha ' + bm.alpha);
+  assert.equal(bm.alpha, 1, 'the boomerang drawn at alpha ' + bm.alpha);
 });
 
 // ---------- Music ----------
