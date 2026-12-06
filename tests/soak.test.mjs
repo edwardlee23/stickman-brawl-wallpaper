@@ -24,6 +24,7 @@ test('the soak matrix covers every setting the issue names (#629)', () => {
     assert.ok(has((c) => c.platforms === v), 'Floating platforms ' + v);
     assert.ok(has((c) => c.items === v), 'Items ' + v);
     assert.ok(has((c) => c.props === v), 'Props ' + v);
+    assert.ok(has((c) => c.moving === v), 'Moving platforms ' + v);
   }
   for (const w of ['off', 'rain', 'snow', 'random']) assert.ok(has((c) => c.weather === w), 'Weather ' + w);
   for (const s of STYLES) assert.ok(has((c) => Array.isArray(c.styles) && c.styles.length === 1 && c.styles[0] === s), s + ' alone');

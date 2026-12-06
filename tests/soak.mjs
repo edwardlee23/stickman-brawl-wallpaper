@@ -104,7 +104,7 @@ const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get flo
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
 // where axes meet (many fighters on ledges, items in a portrait world, ...)
 export function matrix() {
-  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off' };
+  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off', moving: false };
   const cases = [];
   const add = (o) => {
     const c = { ...base, ...o };
@@ -140,6 +140,18 @@ export function matrix() {
   add({ platforms: false, weather: 'snow' }); add({ scale: 50, weather: 'rain' }); add({ size: 'portrait', weather: 'snow' });
   add({ rules: 'ladder', weather: 'random' }); add({ mode: 'teams', weather: 'random' });
   for (const change of ['resize', 'settings']) add({ change, props: true, weather: 'random' });
+  // Moving platforms (#625): drifting ledges at each fighter count, with and without items and props,
+  // with each style (the leaps, throws and shots that land on a ledge or stop at one), at the figure
+  // sizes and world shapes that give the ledges more or less room to drift, under every round rule,
+  // in teams, and with a resize and a settings change
+  for (const count of [2, 8, 16]) for (const items of [true, false]) add({ count, items, moving: true });
+  for (const count of [2, 8, 16]) add({ count, props: true, moving: true });
+  for (const s of STYLES) add({ styles: [s], moving: true });
+  for (const scale of [50, 200]) for (const size of Object.keys(SIZES)) add({ scale, size, moving: true });
+  add({ size: 'portrait', moving: true }); add({ size: '5:4', moving: true });
+  for (const rules of RULES) add({ rules, moving: true });
+  add({ mode: 'teams', moving: true });
+  for (const change of ['resize', 'settings']) { add({ change, moving: true }); add({ change, size: 'portrait', moving: true }); add({ change, props: true, moving: true }); }
   return cases;
 }
 
@@ -167,6 +179,9 @@ export const FAST = {
     '8f ledges items all 100% landscape normal ffa steady props',
     '8f ledges items all 100% landscape normal ffa settings props',
     '8f ledges items all 100% landscape normal ffa settings props random',
+    '8f ledges items all 100% landscape normal ffa steady moving',
+    '16f ledges items all 100% landscape normal ffa steady props moving',
+    '8f ledges items all 100% landscape normal ffa settings moving',
   ],
 };
 
@@ -174,7 +189,7 @@ export function caseName(c) {
   return [
     c.count + 'f', c.platforms ? 'ledges' : 'flat', c.items ? 'items' : 'noitems',
     c.styles === 'all' ? 'all' : c.styles.join('+'), c.scale + '%', c.size, c.rules, c.mode, c.change || 'steady',
-    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []),
+    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []), ...(c.moving ? ['moving'] : []),
   ].join(' ');
 }
 
@@ -188,6 +203,7 @@ function load(c, seed, patch) {
   for (const s of STYLES) properties['style' + s] = { value: c.styles === 'all' || c.styles.includes(s) };
   if (c.props) properties.props = { value: true };
   if (c.weather && c.weather !== 'off') properties.weather = { value: c.weather };
+  if (c.moving) properties.movingplatforms = { value: true };
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode, width, height, seed, expose: EXPOSE, properties, patch,
     look: false,   // The rules read the game joints, not the drawn pose (#637)
@@ -569,14 +585,18 @@ export const INVARIANTS = [
   },
 ];
 
-// The stuck check spans many steps, so it keeps its own record of each fighter
-function stuckCheck(fighters, S, memo, time) {
+// The stuck check spans many steps, so it keeps its own record of each fighter. A fighter on a
+// drifting ledge is placed on the ledge, from where the ledge was laid out: carried along, it has
+// not moved (#625)
+function stuckCheck(fighters, S, memo, time, game) {
   const out = [];
   for (const f of fighters) {
     if (!f.alive || f.state === 'wait' || S.roundOver) { memo.delete(f); continue; }
     const m = memo.get(f);
-    const moved = !m || m.state !== f.state || Math.hypot(f.x - m.x, f.alt - m.alt, f.z - m.z) > 2;
-    if (moved) { memo.set(f, { state: f.state, x: f.x, z: f.z, alt: f.alt, t: time }); continue; }
+    const p = f.alt > 0 ? S.platformAt(f.x, game.groundY(f.z) - f.alt) : null;
+    const x = p ? f.x - p.ox : f.x, alt = p ? f.alt + p.oy : f.alt;
+    const moved = !m || m.state !== f.state || Math.hypot(x - m.x, alt - m.alt, f.z - m.z) > 2;
+    if (moved) { memo.set(f, { state: f.state, x, z: f.z, alt, t: time }); continue; }
     if (time - m.t > TOL.stuck && !m.told) {
       m.told = true;
       out.push('#' + f.id + ' held ' + f.state + ' at x ' + f.x.toFixed(1) + ', alt ' + f.alt.toFixed(1) + ' for ' + (time - m.t).toFixed(1) + ' s');
@@ -616,6 +636,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
         const p = { platforms: { value: on ? c.platforms : !c.platforms }, items: { value: on ? c.items : !c.items }, stylemagic: { value: on } };
         if (c.props) p.props = { value: on };   // Off, then on again: laid out anew in mid-fight
         if (c.weather && c.weather !== 'off') p.weather = { value: on ? c.weather : 'off' };   // Cleared, then back
+        if (c.moving) p.movingplatforms = { value: on };   // Off, then on again: the ledges stop, then drift on from there
         window.wallpaperPropertyListener.applyUserProperties(p);
       }
     }
@@ -638,7 +659,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
       if (!inv.check || (only && !only.includes(inv.id))) continue;
       for (const what of inv.check(view)) fails.push({ id: inv.id, step: i + 1, time, what, last });
     }
-    if (!only || only.includes('stuck')) for (const what of stuckCheck(fighters, S, memo, time)) fails.push({ id: 'stuck', step: i + 1, time, what, last });
+    if (!only || only.includes('stuck')) for (const what of stuckCheck(fighters, S, memo, time, game)) fails.push({ id: 'stuck', step: i + 1, time, what, last });
     prev.clear();
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
