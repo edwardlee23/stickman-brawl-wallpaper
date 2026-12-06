@@ -33,7 +33,9 @@ jobs:
 
   test:
     # The tests in two shards side by side, each running half the test files, so a run waits
-    # about half as long (#637)
+    # about half as long (#637). scripts/shard.mjs splits the files by how long each takes, so
+    # the two shards take about as long as each other; node's --test-shard split them by index
+    # (#687)
     name: test (${{ matrix.shard }}/2)
     strategy:
       fail-fast: false
@@ -50,4 +52,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run check -- --test-shard=${{ matrix.shard }}/2
+      # files= on its own line, so a failing shard.mjs fails the step (bash -e) instead of
+      # leaving the list empty and running every file
+      - run: |
+          files=$(node scripts/shard.mjs ${{ matrix.shard }}/2)
+          npm run check -- $files

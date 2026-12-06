@@ -150,7 +150,9 @@ and `docs/images/` recorded again must come out byte for byte the same.
 
 - `main` is protected and needs the `check` job of `.github/workflows/ci.yml`
   (a gate that passes only when both shards of the `test` job, each running
-  `npm run check` on half the test files, passed; #637),
+  `npm run check` on half the test files, passed; #637; `scripts/shard.mjs` splits the
+  files by the times in `scripts/shard-times.json`, so the two take about as long, #687:
+  run `node scripts/shard.mjs --measure` again when a test file that takes long is added),
   run on a branch that is up to date with `main` (`strict`, #553): a pull
   request behind `main` is rebased and checked again before it merges, so two
   pull requests that pass alone cannot break `main` together. Merge by squash
@@ -199,6 +201,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `scripts/bench.mjs` | Times frames (update, render, paint) at 1080p and 4K with every heavy setting on; needs Playwright. |
 | `scripts/serve.mjs` | Serves `wallpaper/` on 127.0.0.1 for a browser; the recorders and the benchmark use it too. |
 | `scripts/check-syntax.mjs` | Syntax check of every module, the first step of `npm run check`. |
+| `scripts/shard.mjs`, `scripts/shard-times.json` | Split the test files into CI's two shards by how long each takes; `--measure` times them again. |
 | `tests/` | `node:test` tests: behavior simulations of fights, frames and sound, plus checks that the files agree with each other. |
 
 ## Phase status
