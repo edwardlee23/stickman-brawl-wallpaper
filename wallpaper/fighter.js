@@ -1502,23 +1502,23 @@ class Fighter {
     md.ledge = isFloor(s) ? null : s; md.gy = topY(s, md.z);
   }
   u_lightning(dt) {
-    const md = this.md, m = this.move, t = this.target, ledge = this.standingLedge();
+    const md = this.md, m = this.move, t = this.target, ledge = this.standingLedge(), R = REACH.lightning;
     this.vx = approach(this.vx, 0, 700 * dt);
     this.keepOnLedge(ledge, dt);
     if (md.ph === 'cast') {
       lerpPose(this.pose, CALL, Math.min(1, dt * 14), this.pose);
       this.aura = 0.6;
-      if (this.st >= 0.15) {
+      if (this.st >= R.mark) {
         if (!t || !t.alive) { this.endMove(); return; }
-        // Mark where the target stands; the bolt falls there a moment later
-        md.ph = 'mark'; md.x = placeOn(FLOOR, t.x + t.vx * REACH.lightning.lead); md.z = t.z;
+        // Mark where the target will be when the bolt falls there, lead seconds later (#669)
+        md.ph = 'mark'; md.x = placeOn(FLOOR, t.x + t.vx * R.lead); md.z = t.z;
         this.boltEnd();
         md.mark = addFx({ type: 'mark', x: md.x, y: md.gy, dur: 0.6, col: ELEMENT.bolt }); md.markX = md.x;
       }
     } else if (md.ph === 'mark') {
       lerpPose(this.pose, CALL, Math.min(1, dt * 14), this.pose);
       this.aura = 0.8;
-      if (this.st >= 0.75) {
+      if (this.st >= R.strike) {
         md.ph = 'rec'; md.t0 = this.st;
         // Found again as it falls: platforms turned off or a resize since the mark move it (issue #390).
         // It falls as far from where it was aimed as a drifting ledge carried the mark (#673)
@@ -1534,7 +1534,7 @@ class Fighter {
         sfx('zap', md.x, 1.3);
         setShake(Math.max(shake, 8));
         for (const e of fighters) {
-          if (!isEnemy(this, e) || !e.hittable || !e.W || Math.abs(e.x - md.x) > REACH.lightning.radius || Math.abs(e.z - md.z) > REACH.lightning.depth) continue;
+          if (!isEnemy(this, e) || !e.hittable || !e.W || Math.abs(e.x - md.x) > R.radius || Math.abs(e.z - md.z) > R.depth) continue;
           if (md.ledge && groundY(e.z) - e.alt > gy + 0.5) continue;   // Under the platform that stopped it
           e.takeHit(this, m, 'head', e.bodyPoint(),
             { launch: { vx: (e.x >= md.x ? 1 : -1) * 150, va: 420 }, big: true, unblockable: true });
