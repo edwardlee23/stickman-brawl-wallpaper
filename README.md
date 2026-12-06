@@ -134,9 +134,10 @@ still slows but the view does not move.
 
 ### Knockout replay
 
-"Knockout replay" (off by default) plays the last two and a half seconds of a
-round that ends on a knockout again, at half speed, before the win banner: the
-knockout and a moment after it, zoomed in toward the fighter knocked out and
+"Knockout replay" (off by default) plays the last two and a half seconds of game
+time of a round that ends on a knockout again, at half the normal game speed,
+taking about 5 seconds whatever the "Speed (%)" setting, before the win banner:
+the knockout and a moment after it, zoomed in toward the fighter knocked out and
 marked REPLAY. The fight then goes on from where it stood. It works with or
 without "Slow-motion finish". With "Reduce flashing and screen shake" on, the
 replay has no zoom and no shake.
