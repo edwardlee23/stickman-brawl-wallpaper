@@ -21,13 +21,14 @@ node scripts/soak.mjs   # the soak test's full matrix (about 5 minutes)
 ```
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
-settings (fighter count, Floating platforms, Items, Props, each style, figure
+settings (fighter count, Floating platforms, Items, Props, Weather, each style, figure
 size, window shape, round rules, teams, a resize and a settings change
 mid-fight), with a stressor that adds the fight's own hits, grabs and launches,
 and checks physical rules after every step: no body lying on air or past a
 ledge's end, no move walking off a ledge, no joint sunk into a surface, no
 crack on air, no body off screen, no jump or flinch moving a body farther than
-its speed explains, no fighter stuck, no body inside a prop (#625).
+its speed explains, no fighter stuck, no body inside a prop (#625), the round's
+weather the Weather setting's.
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow
 `.github/workflows/soak.yml` runs the full matrix, seeds 1 to 3, two minutes
@@ -96,6 +97,7 @@ in the pull request:
 node scripts/bench.mjs                          # the whole matrix, seed 1, 10 s a case
 node scripts/bench.mjs --res 4k --count 16 --profile   # one case, and what costs most
 node scripts/bench.mjs --main <old main.js>     # time another copy of main.js
+node scripts/bench.mjs --weather rain           # with Weather on as well (rain, snow or random)
 ```
 
 A change made only for speed must leave the picture as it was: `demo.gif`

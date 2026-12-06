@@ -215,6 +215,17 @@ lands beside it. Broken props come back at the start of each round.
 
 ![Crates and barrels on the floor and on the ledges, one smashed in the fight](docs/images/props.gif)
 
+### Weather
+
+"Weather" (off by default) brings rain or snow down over the backdrop, behind
+the fight; "Random each round" picks rain or snow at the start of each round.
+Each changes the fight a little: in rain a fireball burns paler and does less
+damage, and in snow a fighter knocked back slides a shorter way. Rain and snow
+never flash, with "Reduce flashing and screen shake" on they do not shake
+either, and they read on a light Background color and on every background.
+
+![Rain falling over a fight of fireballs](docs/images/weather.gif)
+
 ### Sound effects
 
 "Sound effects" plays short comic sounds for hits, blocks, specials,

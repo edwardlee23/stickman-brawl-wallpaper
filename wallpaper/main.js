@@ -29,6 +29,7 @@ const cfg = {
   rules: 'normal',      // Round rules: 'normal' | 'king' | 'ladder' | 'survival' | 'tournament'
   platforms: false,     // floating platforms, off by default
   props: false,         // breakable crates and barrels, off by default
+  weather: 'off',       // Weather: 'off' | 'rain' | 'snow' | 'random' (rain or snow, picked each round)
   styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, sumo: true, super: true, magic: true, ninjutsu: true },
 };
 // ---------- Helpers ----------
@@ -86,6 +87,9 @@ cfg.volume = qNum('volume', 0, 100, cfg.volume * 100) / 100;
 const qSeed = (q.get('seed') ?? '').trim();
 const SEED = /^\d{1,10}$/.test(qSeed) && Number(qSeed) <= 0xFFFFFFFF ? Number(qSeed) : (Date.now() ^ Math.floor(performance.now() * 1000)) >>> 0;
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
+// This round's weather ('' clear, 'rain' or 'snow'; see Weather below) and the game seconds it has
+// fallen for, which move the drops and flakes
+let weather = '', weatherT = 0;
 
 // ---------- Skeleton ----------
 const L = { torso: 34, neck: 5, head: 8, uarm: 17, farm: 17, thigh: 22, shin: 22 };
@@ -840,9 +844,14 @@ const RING_VA = 120, BELT_THROW = { vx: 420, va: 300 };
 // landing, a crouch) blends it into the flinch over FLINCH_RISE s (takeHit)
 const RISE_LOW = 12, FLINCH_RISE = 0.1;
 const MEET_CHANCE = 0.25;   // Share of martial-arts strikes an enemy warned of meets with a strike of its own (warn)
-// How far a reeling fighter moving away at speed away slides in T s: it slows at 520 a second
-// each second (update()) until it stops
-const reelSlide = (away, T) => Math.abs(away) / 520 < T ? away * Math.abs(away) / 1040 : away * T - 260 * T * T;
+// How far a reeling fighter moving away at speed away slides in T s: it slows at slideDrag() (520
+// a second each second, more in snow) (update()) until it stops
+const SLIDE_DRAG = 520, SNOW_SLIDE = 1.5;   // Snow slows a slide this many times faster (#625)
+const slideDrag = () => (weather === 'snow' ? SLIDE_DRAG * SNOW_SLIDE : SLIDE_DRAG);
+const reelSlide = (away, T) => {
+  const D = slideDrag();
+  return Math.abs(away) / D < T ? away * Math.abs(away) / (2 * D) : away * T - D / 2 * T * T;
+};
 // Spacing: the chance a second, while a fighter waits with its target in reach, that it backs
 // off into a standoff; how far from the target's depth it circles; the speed of the rush in
 const STANDOFF_RATE = 0.7, STANDOFF_DZ = 18, RUSH_SPEED = 520;
@@ -1853,7 +1862,7 @@ class Fighter {
       }
     }
     if (this.state !== 'idle' && this.state !== 'attack' && this.state !== 'air') {
-      this.vx = approach(this.vx, 0, 520 * dt);
+      this.vx = approach(this.vx, 0, slideDrag() * dt);
       this.vz = approach(this.vz, 0, 300 * dt);
     }
     const feet = groundY(this.z) - this.alt;
@@ -3553,6 +3562,7 @@ function newRound(decided = false) {
   }
   applyRoundRules(prev, decided);
   layoutProps();   // Broken props come back (#625)
+  pickWeather();
 }
 // The win banner is built from the winner each frame, so a name, Unique colors or Line color
 // changed while it shows is seen at once, as on the name tags and the score (issue #391)
@@ -3838,14 +3848,15 @@ function updateShots(dt) {
     const ph = boom || !props.length ? null : propOnPath(P0, s, s.z);
     if (ph) { s.x = ph.x; s.y = ph.y; boom = true; hitProp(ph.p, !s.kind || s.kind === 'fire' ? 2 : 1, sgn(s.vx)); }
     // The trail's chance is per second, not per step, so it is as dense at any step (#593)
-    if (s.kind === 'fire' && fxRand(0, 1) < 0.6 * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
+    if (s.kind === 'fire' && fxRand(0, 1) < (weather === 'rain' ? 0.3 : 0.6) * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
     if (!boom) {
       for (const e of fighters) {
         const R = REACH[SHOT_MOVE[s.kind] || 'blast'];
         if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > R.depth || !e.W) continue;
         const zone = hitTest(P0, s, e.W, R.pad);
         if (zone) {
-          const dir = sgn(s.vx), dmg = s.dmg ?? 4;
+          // Rain dims a fireball (#625)
+          const dir = sgn(s.vx), dmg = (s.dmg ?? 4) * (s.kind === 'fire' && weather === 'rain' ? RAIN_FIRE : 1);
           let o;
           if (s.kind === 'fire') o = { dmg, launch: { vx: dir * 420, va: 300 }, big: true };
           else if (s.kind === 'ice') o = { dmg, freeze: 1.1 };
@@ -4324,6 +4335,56 @@ function drawProp(p) {
 }
 Object.assign(window.__stickmanBrawl, { props, breakProp, layoutProps });
 
+// ---------- Weather (issue #625) ----------
+// Optional rain or snow (the Weather setting, off by default; Random picks one of the two for each
+// round from the round's own fightRand, and with any other value nothing draws a random number),
+// drawn over the backdrop and behind the fight, with small effects on it: rain dims a fireball
+// (RAIN_FIRE of its damage, RAIN_GLOW of its glow, half its trail) and snow slows a slide
+// (SNOW_SLIDE). Each drop and flake is placed from its index (bgHash) and weatherT, the game
+// seconds the weather has fallen for, so there is no state to keep: the weather stops with a pause
+// and slows with the slow-motion finish, a paused redraw draws the same picture, and a replay
+// draws the rain of its own moment. It flashes nothing, and it moves with the screen shake only
+// as the world does, so Reduce flashing and screen shake keeps it steady.
+const RAIN_FIRE = 0.7, RAIN_GLOW = 0.55;
+const RAIN_AREA = 3500, SNOW_AREA = 5000, WEATHER_MAX = 400;   // World area per drop and per flake, and the most drawn
+const RAIN_SLANT = 0.2;   // How far a drop drifts across for each unit it falls
+let weatherPicked = 'off';   // The setting this round's weather was picked under
+function pickWeather() {
+  weatherPicked = cfg.weather;
+  weather = cfg.weather === 'random' ? (rand(0, 1) < 0.5 ? 'rain' : 'snow') : cfg.weather === 'rain' || cfg.weather === 'snow' ? cfg.weather : '';
+}
+// A drop falls from above the screen to the floor at a depth of its own, and a flake does too,
+// swaying; light on a dark backdrop (every theme, Day and night included) and dark on a light
+// Background color, so it reads on either. Each is one path, stroked or filled once.
+function drawWeather() {
+  const light = lightBackdrop(), t = weatherT, wide = worldW + 60;
+  const wrap = x => ((x % wide) + wide) % wide - 30;
+  ctx.beginPath();
+  if (weather === 'rain') {
+    const n = Math.min(WEATHER_MAX, Math.round(worldW * worldH / RAIN_AREA));
+    for (let i = 0; i < n; i++) {
+      const v = 560 + bgHash(i) * 240, len = 9 + bgHash(i + 7000) * 9;
+      const span = floorTop + bgHash(i + 3000) * DEPTH + len;
+      const p = (bgHash(i + 1000) * span + v * t) % span;   // How far it has fallen, from len above the top
+      const x = wrap(bgHash(i + 2000) * wide - RAIN_SLANT * p), y = p - len;
+      ctx.moveTo(x + RAIN_SLANT * len, y); ctx.lineTo(x, y + len);
+    }
+    ctx.strokeStyle = light ? 'rgba(60,80,110,0.5)' : 'rgba(170,190,225,0.45)'; ctx.lineWidth = 0.8;
+    ctx.stroke();
+  } else {
+    const n = Math.min(WEATHER_MAX, Math.round(worldW * worldH / SNOW_AREA));
+    for (let i = 0; i < n; i++) {
+      const v = 28 + bgHash(i) * 36, r = 1.1 + bgHash(i + 7000) * 1.3;
+      const span = floorTop + bgHash(i + 3000) * DEPTH + r * 2;
+      const p = (bgHash(i + 1000) * span + v * t) % span;
+      const x = wrap(bgHash(i + 2000) * wide + 8 * t + Math.sin(t * 0.9 + i * 1.7) * 10), y = p - r;
+      ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = light ? 'rgba(105,120,148,0.7)' : 'rgba(235,240,248,0.8)';
+    ctx.fill();
+  }
+}
+
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
 const SMEAR_AGE = 0.07;   // Seconds of the sweep a smear covers
@@ -4340,6 +4401,7 @@ function updSmear(f) {
   while (f.time - f.smear[0].t > SMEAR_AGE) f.smear.shift();
 }
 function update(dt, real = dt) {
+  if (weather) weatherT += dt;
   roundRulesStep();
   for (const f of fighters) f.update(dt);
   // Avoid overlap. A fighter standing on a ledge is pushed no further than its end: 1-2 px past
@@ -4987,9 +5049,10 @@ function drawShot(s) {
     return;
   }
   const r = s.kind === 'fire' ? 11 + Math.sin(s.life * 40) * 1.5 : 7;
-  ctx.fillStyle = s.col; ctx.globalAlpha = 0.6;
+  const dim = s.kind === 'fire' && weather === 'rain' ? RAIN_GLOW : 1;   // A fireball burns paler in rain (#625)
+  ctx.fillStyle = s.col; ctx.globalAlpha = 0.6 * dim;
   ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = s.kind === 'fire' ? '#ffe28a' : glowCore(s.col); ctx.globalAlpha = 1;
+  ctx.fillStyle = s.kind === 'fire' ? '#ffe28a' : glowCore(s.col); ctx.globalAlpha = dim;
   ctx.beginPath(); ctx.arc(s.x, s.y, r / 2, 0, Math.PI * 2); ctx.fill();
 }
 function render() {
@@ -5016,6 +5079,7 @@ function drawScene() {
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   view = { z: 1, x: ox, y: oy };
   slowmoView(ox, oy);
+  if (weather) drawWeather();
   ctx.fillStyle = cfg.line;
   ctx.globalAlpha = 0.035; ctx.fillRect(-20, floorTop - 6, worldW + 40, DEPTH + 12);
   ctx.globalAlpha = 0.12; ctx.fillRect(-20, floorTop + DEPTH + 6, worldW + 40, 0.7);
@@ -5270,7 +5334,7 @@ function snapFighter(f) {
 }
 function recordReplay() {
   replay.buf.push({ fighters: fighters.map(snapFighter), shots: shots.map(s => ({ ...s })), sparks: sparks.map(s => ({ ...s })),
-    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), props: props.map(p => ({ ...p })), shake });
+    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), props: props.map(p => ({ ...p })), shake, wt: weatherT });
   if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
   if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; }
 }
@@ -5308,11 +5372,11 @@ function renderReplay() {
   const A = replay.buf[i], B = replay.buf[Math.min(i + 1, n - 1)];
   const bodies = u > 1e-9 && B !== A ? A.fighters.map((f, k) => lerpSnap(f, B.fighters[k], u)) : A.fighters;
   const lists = [[shots, A.shots], [sparks, A.sparks], [fx, A.fx], [items, A.items], [props, A.props]].map(([live, rec]) => [live, live.splice(0, live.length, ...rec)]);
-  const liveFighters = fighters, liveShake = shake;
-  fighters = bodies; shake = A.shake;
+  const liveFighters = fighters, liveShake = shake, liveWT = weatherT;
+  fighters = bodies; shake = A.shake; weatherT = A.wt;   // The rain falls again with the replay
   try { drawScene(); }
   finally {
-    fighters = liveFighters; shake = liveShake;
+    fighters = liveFighters; shake = liveShake; weatherT = liveWT;
     for (const [live, keep] of lists) live.splice(0, live.length, ...keep);
   }
 }
@@ -5341,6 +5405,8 @@ window.wallpaperPropertyListener = {
     if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); placeProps(); }
     // Turned on mid-round, the props are laid out at once; sent again unchanged, the broken ones stay broken
     if (p.props) { cfg.props = p.props.value; if (cfg.props !== propsLaid) layoutProps(); }
+    // Changed mid-round, the weather changes at once; sent again unchanged, Random keeps this round's pick
+    if (p.weather) { cfg.weather = p.weather.value; if (cfg.weather !== weatherPicked) pickWeather(); }
     if (p.figurescale) { cfg.scale = p.figurescale.value / 100; resize(); reset = true; }
     if (p.showhealth) cfg.showHP = p.showhealth.value;
     if (p.colorful) cfg.colorful = p.colorful.value;

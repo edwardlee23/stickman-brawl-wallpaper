@@ -6,13 +6,14 @@ import { parseArgs, instrument, summarize, RES, COUNTS } from '../scripts/bench.
 import { loadMain, source } from './load-main.mjs';
 
 test('the whole matrix by default, and each option narrows or changes it', () => {
-  assert.deepEqual(parseArgs([]), { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null });
+  assert.deepEqual(parseArgs([]), { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null });
   const o = parseArgs(['--res', '4k', '--count', '2,16', '--seeds', '2-4', '--seconds', '3', '--gpu', '--profile']);
   assert.deepEqual([o.res, o.count, o.seeds, o.seconds, o.gpu, o.profile], [['4k'], [2, 16], [2, 3, 4], 3, true, true]);
+  assert.equal(parseArgs(['--weather', 'snow']).weather, 'snow');
 });
 
 test('a bad value or an unknown argument is refused', () => {
-  for (const argv of [['--res', '8k'], ['--count', '1'], ['--count', '17'], ['--seeds', '3-1'], ['--seconds', '0'], ['--fast'], ['--res']]) {
+  for (const argv of [['--res', '8k'], ['--count', '1'], ['--count', '17'], ['--seeds', '3-1'], ['--seconds', '0'], ['--fast'], ['--res'], ['--weather', 'hail']]) {
     assert.throws(() => parseArgs(argv), undefined, argv.join(' '));
   }
 });
