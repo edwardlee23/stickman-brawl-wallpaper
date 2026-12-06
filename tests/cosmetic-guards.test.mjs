@@ -140,7 +140,8 @@ test('sound: main.js still makes every sound call it was designed with', () => {
 });
 
 // Fights with every style, items, platforms and props on until every call site in main.js has
-// played, trying more seeds if one fight misses a rare site
+// played, trying more seeds if one fight misses a rare site (a small shot cracking a prop is one,
+// which a change to the AI's picks can move to a later seed, #668)
 test('sound: every sfx() call site in main.js plays in an eight-fighter fight', () => {
   const sites = new Set();
   for (let seed = 1; seed <= 8 && SFX_CALLS.some(c => !sites.has(c.line)); seed++) {

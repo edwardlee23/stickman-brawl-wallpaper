@@ -14,9 +14,11 @@ const GAME_SECONDS = 60;
 // `speed` (1 is 100%), until GAME_SECONDS of game time have been stepped. Returns the rounds:
 // for each, the state after each step of the fight, up to and including the step that ended it,
 // and whether that step was reached.
-// Two fighters and seed 6 end the first round in 31 s of game time: under the 150 real seconds
+// Two fighters and seed 4 end the first round in 29 s of game time: under the 150 real seconds
 // a round may last before it times out even at 25% Speed, where 60 s of game time take 240 s.
-function run({ seed = 6, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
+// Seed 6 did until #668 changed the AI's picks; with it the second round then started a step
+// apart at 25% Speed, as it does on main with seeds 1 to 4 (#668)
+function run({ seed = 4, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
   let next = null;
   const rounds = [];
   let arr = null, cur = null, steps = 0;
