@@ -246,16 +246,30 @@ test('a teleport or a lightning call at a knocked-out target ends at once', () =
   }
 });
 
-test('lightning strikes where a running target will be', () => {
-  const { game, a, e } = load();
-  place(a, { x: 300, facing: 1, target: e });
-  place(e, { x: 500, vx: 200 });
-  a.startMove(byId(game, 'lightning'));
-  a.st = 0.2;
-  a.u_lightning(DT);
-  assert.equal(a.md.ph, 'mark');
-  assert.equal(a.md.x, 550);
-});
+// The mark goes down 0.15 s into the cast and the bolt falls on it at 0.75 s: aimed where the target
+// will be when it falls, it lands on a target walking at a steady speed, and inReach says so (#669)
+for (const speed of [40, 90, 200]) {
+  test(`lightning strikes a target walking at ${speed} px/s where it is when the bolt falls (#669)`, () => {
+    const { game, window } = loadMain({ search: '?count=2&mode=ffa', random: () => 0.99, expose: 'window.__in = { inReach, REACH };' });
+    const [a, e] = game.fighters, { inReach, REACH } = window.__in, m = byId(game, 'lightning');
+    for (const f of game.fighters) Object.assign(f, { z: 50, alt: 0, va: 0, vz: 0, state: 'idle', hp: 1000, cool: 99, retarget: 99 });
+    place(a, { x: 300, vx: 0, facing: 1, target: e });
+    place(e, { x: 500, vx: speed, facing: 1 });
+    assert.ok(inReach(a, m, e), 'inReach');
+    a.startMove(m);
+    let struck = null;
+    for (let t = 0; t < 1.5 && a.state === 'attack' && e.hp === 1000; t += DT) {
+      // The target walks on at its speed, whatever the caster does
+      const ph = a.md.ph;
+      a.update(DT); a.W = a.joints();
+      if (ph === 'mark' && a.md.ph === 'rec') struck = { mark: a.md.x, at: e.x };
+      if (e.hp === 1000) { e.x += speed * DT; e.W = e.joints(); }
+    }
+    assert.ok(struck, 'the bolt fell');
+    assert.ok(Math.abs(struck.at - struck.mark) <= REACH.lightning.radius, `the target was at ${struck.at}, the bolt fell at ${struck.mark}`);
+    assert.ok(e.hp < 1000, 'the bolt hit');
+  });
+}
 
 // ---- Launches and landings ----
 

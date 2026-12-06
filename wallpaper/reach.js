@@ -113,9 +113,10 @@ const REACH = {
   wallrun: { homing: true, depth: 16 },
   // The beam's half width (it flickers by 1.8 either way) and margin, and the shooter's recoil
   beam: { depth: 22, width: 11, margin: 8, recoil: 25, graze: 0, parts: ['head', 'sh', 'hip'], fits: beamFits },
-  // The bolt falls where the target will be lead seconds on, at its depth, and hits within radius
-  // and depth of that point
-  lightning: { homing: true, depth: 20, lead: 0.25, radius: 24, fits: boltFits },
+  // The mark goes down mark seconds into the cast, lead seconds ahead of the target at its speed, at
+  // its depth; the bolt falls on it strike seconds in, lead after the mark, so on where a target
+  // walking at a steady speed is by then (#669), and hits within radius and depth of that point
+  lightning: { homing: true, depth: 20, mark: 0.15, strike: 0.75, lead: 0.6, radius: 24, fits: boltFits },
   // Shots: each aim is a throwing pose, the hand it leaves (null for both hands) and a turn off the
   // aim at the target's body; spread, the random turn; pad, hitTest's pad; graze, see shotsFit
   fireball: { depth: 16, graze: 2, pad: 7, spread: 0.05, aims: [[CHARGE, null, 0]], parts: SHOT_PARTS, fits: shotsFit },
@@ -241,11 +242,13 @@ function clonesFit(me, t, R) {
   const f = sgn(t.x - me.x) || me.facing;
   return Math.abs(t.x - placeOn(surfaceOf(me), t.x - f * R.stop)) < R.reach;
 }
-// The bolt falls where t will be and stops at the highest surface over that point, so it does not
-// reach t under a ledge (#174, #421)
+// The bolt falls where t will be: t walking on at its speed, the mark goes down lead ahead of where
+// it is at the mark, and the bolt falls there as t gets there, both stopped at the side walls; t
+// must be within radius of it then (#669). It stops at the highest surface over that point, so it
+// does not reach t under a ledge (#174, #421).
 function boltFits(me, t, R) {
-  const x = placeOn(FLOOR, t.x + t.vx * R.lead);
-  return Math.abs(t.x - x) <= R.radius && groundY(t.z) - t.alt <= topY(surfaceUnder(x, t.z, -Infinity), t.z) + 0.5;
+  const at = s => placeOn(FLOOR, t.x + t.vx * s), x = placeOn(FLOOR, at(R.mark) + t.vx * R.lead);
+  return Math.abs(at(R.strike) - x) <= R.radius && groundY(t.z) - t.alt <= topY(surfaceUnder(x, t.z, -Infinity), t.z) + 0.5;
 }
 // The beam: its line, aimed from the hands at t's body as the charge ends, passes within its half
 // width and margin of t's head, shoulders or hips: as it starts, from the hands still in the charge
