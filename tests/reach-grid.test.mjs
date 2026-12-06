@@ -5,7 +5,7 @@
 // it cannot, so a model that says yes, or no, everywhere fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runGrid, misses } from './reach-grid.mjs';
+import { runGrid, runAirGrid, misses } from './reach-grid.mjs';
 
 // Per move: the share of its cells that may disagree, and which cells may: every other cell
 // must agree. The shares are a little over what the seeded grid shows today, so a model that
@@ -42,3 +42,20 @@ for (const group of ['strikes', 'grabs', 'staff', 'specials']) {
     assert.deepEqual(bad, []);
   });
 }
+
+// An attacker in the air (#670): updAir starts a special exactly where inReach says it hits (not
+// at a target 16 to 20 deeper, past a shot's depth, which the air took before), and inReach agrees
+// with where it lands
+test('in the air, a special starts where its reach model says it hits, and lands there (#670)', () => {
+  const grid = runAirGrid(), bad = [];
+  for (const [id, cells] of Object.entries(grid)) {
+    for (const c of cells) {
+      if (c.started !== c.pred) bad.push(`${id}: ${c.at}: ${c.started ? 'started' : 'not started'}, ${c.pred ? 'in reach' : 'out of reach'}`);
+      if (c.hit !== c.pred) bad.push(`${id}: ${c.at}: ${c.pred ? 'predicted, missed' : 'not predicted, landed'}`);
+    }
+    // Each lands in some cells and misses in others, but the dive, which homes in on any depth
+    if (!cells.some(c => c.hit) || (id !== 'dive' && !cells.some(c => !c.hit))) bad.push(`${id}: lands in ${cells.filter(c => c.hit).length} of ${cells.length} cells`);
+  }
+  assert.ok(grid.fireball.some(c => /depth 18/.test(c.at)), 'no cell at depth 18');
+  assert.deepEqual(bad, []);
+});
