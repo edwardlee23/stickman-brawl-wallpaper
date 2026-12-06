@@ -68,6 +68,10 @@ for (const id of STAFF_STRIKES) {
     range: [Math.max(4, Math.min(ra, rw) + go - 2), Math.max(ra, rw) + go + 8] });
   STAFF_MOVE[id] = s;
 }
+// The staff hook lands with the staff near upright, its tip over the head: a target leaning away
+// as it reels from a parry passes under its far reach, about 6 nearer than a standing one. A
+// parry's counter keeps this much more clear of the far end (#689)
+STAFF_MOVE.hook.lean = 8;
 // The staff follows the style switches: it is used, and picked up, only while a striking
 // style is on, or while every style is off (when fighters use every martial-arts move)
 const STRIKING = ['boxing', 'muaythai', 'taekwondo'];
@@ -86,13 +90,26 @@ function martialOn(s) {
 // A kick, knee or elbow becomes a staff swing of its own style, so no turned-off style shows;
 // given the distance to the target, one of the swings that reach it from there (#582).
 function withStaff(f, m, dist) {
-  const staff = f.held && f.held.kind === 'staff' && f.held.n > 0 && staffUsable();
+  const staff = staffInHand(f);
   if (staff && m && !m.type && !m.grab && !m.staff) {
     const near = dist === undefined ? [] : STAFF_STRIKES.filter(id => dist >= STAFF_MOVE[id].range[0] && dist <= STAFF_MOVE[id].range[1]);
     return STAFF_MOVE[m.id] || Object.assign(Object.create(STAFF_MOVE[pick(near.length ? near : STAFF_STRIKES)]), { style: m.style, bare: m });
   }
   if (!staff && m && m.staff) return m.bare || Object.getPrototypeOf(m);
   return m;
+}
+// Whether f swings a staff: one held with strikes left, its styles on
+function staffInHand(f) {
+  return !!(f.held && f.held.kind === 'staff' && f.held.n > 0 && staffUsable());
+}
+// Every move m can be thrown as by f, as withStaff turns it: with a staff, the staff strike a
+// punch becomes, or each staff swing a kick, knee or elbow can become; else m as withStaff
+// leaves it. A meet or a parry counter chooses among these by their own reach and wind-up, not
+// the bare move's, which a staff swing does not share (#689)
+function staffForms(f, m) {
+  if (!staffInHand(f) || !m || m.type || m.grab || m.staff) return [withStaff(f, m)];
+  if (STAFF_MOVE[m.id]) return [STAFF_MOVE[m.id]];
+  return STAFF_STRIKES.map(id => Object.assign(Object.create(STAFF_MOVE[id]), { style: m.style, bare: m }));
 }
 // With no enemy close, an idle fighter walks to the nearest item it can use
 function seekItem(f, dt) {
@@ -270,6 +287,6 @@ function drawHeld(f) {
 
 export {
   items, BOOMERANG, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, STAFF_HITS,
-  martialOn, withStaff, seekItem, u_boomerang, steerBoomerang, updateItems, boomerangPath,
+  martialOn, withStaff, staffForms, seekItem, u_boomerang, steerBoomerang, updateItems, boomerangPath,
   drawItems, drawHeld
 };
