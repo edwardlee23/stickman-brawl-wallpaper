@@ -215,7 +215,8 @@
 
 ### 在浏览器中
 
-用普通浏览器打开时，`wallpaper/index.html` 也会读取 URL 参数 `count`、`mode`、
+要用普通浏览器打开，先运行 `node scripts/serve.mjs` 提供这个文件夹，再打开它打印出的网址：壁纸由
+JavaScript 模块组成，浏览器不会在以文件方式打开的页面中运行模块。这样打开时，`index.html` 也会读取 URL 参数 `count`、`mode`、
 `speed`、`reducemotion`、`sound`、`volume` 和 `seed`，例如 `index.html?count=8&mode=teams`
 或 `index.html?sound=1&volume=50`。`count`（2 到 16）、`speed`（0.25 到 3，1 代表
 100%）和 `volume`（0 到 100）会限制在面板的范围内，而且必须是普通的十进制数字（`0x10`
@@ -227,7 +228,9 @@
 
 ## 开发
 
-没有构建步骤：`wallpaper/index.html` 直接加载 `wallpaper/main.js`。命令与规则见
+没有构建步骤：`wallpaper/index.html` 以 JavaScript 模块加载 `wallpaper/main.js`，再由它直接导入 `wallpaper/`
+中的其他模块。在浏览器中直接以文件方式打开 `index.html` 现在只会是空白页：请改为运行 `node scripts/serve.mjs`，
+再打开它打印出的网址。命令与规则见
 [AGENTS.md](AGENTS.md)，提 pull request 前请先看 [CONTRIBUTING.md](CONTRIBUTING.md)。`npm run check`
 运行测试，含 soak 测试的快速部分；`node scripts/soak.mjs` 运行 soak 测试的完整矩阵，与每晚的 workflow 相同。
 

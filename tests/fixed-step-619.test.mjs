@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, source } from './load-main.mjs';
 
-const STEP_ANCHOR = 'freezeGap -= dt;';
+const STEP_ANCHOR = 'setFreezeGap(freezeGap - dt);';
 const GAME_SECONDS = 60;
 
 // Runs ?seed=<seed> through the real frame loop, frames every `ms` milliseconds at Speed

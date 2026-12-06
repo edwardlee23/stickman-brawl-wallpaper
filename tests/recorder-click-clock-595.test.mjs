@@ -3,8 +3,8 @@
 // depended on how much real time the machine took between the two (#595).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { source } from './load-main.mjs';
 import { fixedClock } from '../scripts/record-demo.mjs';
 
 // The recorder's page: the fixed clock, then main.js with Click to blast on. Event stands in
@@ -25,7 +25,7 @@ function page() {
   context.window = context;
   vm.runInContext('globalThis.Event = class Event {}; Object.defineProperty(Event.prototype, "timeStamp", { get: () => 5000, configurable: true });', context);
   vm.runInContext(fixedClock(), context);
-  vm.runInContext(readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8'), context, { filename: 'wallpaper/main.js' });
+  vm.runInContext(source, context, { filename: 'wallpaper/main.js' });   // Every module as one script (#620)
   context.wallpaperPropertyListener.applyUserProperties({ clickblast: { value: true } });
   const game = context.__stickmanBrawl;
   // The fx one click adds: a blast makes an impact, and an ignored click makes none

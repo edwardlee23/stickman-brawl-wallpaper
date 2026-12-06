@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { source } from './load-main.mjs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
 import { fileOf, parseNames, musicFrame, fixedDate, SHOWS, tilePictures } from '../scripts/record-settings.mjs';
 
@@ -69,7 +70,7 @@ test('the list names only settings the panel has, with values it can take', () =
 const SHOT_FIELDS = ['name', 'seed', 'query', 'props', 'skip', 'ko', 'item', 'clicks', 'music', 'hour', 'tiles', 'secs', 'shows'];
 const TILE_FIELDS = SHOT_FIELDS.filter(k => !['name', 'tiles', 'secs', 'shows'].includes(k));
 // The move ids and item kinds main.js has, for the item and shows fields (#466)
-const MAIN = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8');
+const MAIN = source;   // Every module, as the tests' loader runs them (#620)
 const MOVE_IDS = new Set([...MAIN.matchAll(/\bid: '(\w+)'/g)].map(m => m[1]));
 const ITEM_KINDS = JSON.parse(MAIN.match(/const ITEM_KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
 

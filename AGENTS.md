@@ -10,13 +10,14 @@ smoke escapes, substitution), sumo (slap barrages, shoves, belt throws and
 ring-outs toward a wall or off a ledge), and a verlet ragdoll
 on knockout. It is plain browser JavaScript with no dependencies and no build
 step; Wallpaper Engine loads `wallpaper/index.html`, which loads
-`wallpaper/main.js`.
+`wallpaper/main.js` with `<script type="module">`, and `main.js` imports the
+other modules in `wallpaper/` (#620).
 
 ## Commands
 
 ```bash
 npm ci            # installs nothing today, but keeps CI and local runs alike
-npm run check     # syntax check of wallpaper/main.js, then the tests in tests/
+npm run check     # syntax check of every module in wallpaper/, then the tests in tests/
 node scripts/soak.mjs   # the soak test's full matrix (about 5 minutes)
 ```
 
@@ -39,9 +40,22 @@ for a plain fight, `--list` for the cases). Breaks already filed are listed in
 `KNOWN` in `tests/soak.mjs`, each with its issue, and skipped;
 `--known <name>` checks one again, and its fix sets the entry to `null`.
 
-To see the wallpaper, open `wallpaper/index.html` in a browser
-(`?count=8&mode=teams` works there), or load `wallpaper/project.json` in
-Wallpaper Engine for the settings panel.
+To see the wallpaper in a browser, run `node scripts/serve.mjs` and open the
+address it prints (`?count=8&mode=teams` works there): Chrome runs no module
+script from a page opened from `file://`, so `wallpaper/index.html` opened
+directly stays blank. Or load `wallpaper/project.json` in Wallpaper Engine for
+the settings panel; Wallpaper Engine needs no server.
+
+The modules (#620) share their state through imports. An imported binding
+cannot be assigned, so a module that changes another's `let` calls its setter
+(`setShake(v)`, `setFighters(list)`). Wallpaper Engine may hand over settings
+before the modules have run: a stand-in `wallpaperPropertyListener` in
+`index.html` keeps them, and `main.js` puts its methods on that same object and
+applies what it kept just before its first frame. The tests' loader
+(`tests/load-main.mjs`) runs the modules as one script, in the order a browser
+runs them, without their `import` and `export` lines, so a test can patch or
+reach any module's names; a top-level name is therefore used by one module only.
+The recorders and the benchmark serve `wallpaper/` from a server of their own.
 
 Re-record `demo.gif` after a change people can see in the fight, such as a
 new move style. Playwright is a tool for this one script, not a dependency,
@@ -97,7 +111,8 @@ in the pull request:
 ```bash
 node scripts/bench.mjs                          # the whole matrix, seed 1, 10 s a case
 node scripts/bench.mjs --res 4k --count 16 --profile   # one case, and what costs most
-node scripts/bench.mjs --main <old main.js>     # time another copy of main.js
+node scripts/bench.mjs --main <old main.js>     # time a single-file main.js from before #620
+node scripts/bench.mjs --main <old wallpaper/>  # time another copy of the modules
 node scripts/bench.mjs --weather rain           # with Weather on as well (rain, snow or random)
 ```
 
@@ -164,8 +179,17 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | Path | Content |
 |---|---|
 | `wallpaper/` | Everything Wallpaper Engine loads, and nothing else. |
-| `wallpaper/index.html` | Page that holds the canvas and loads `main.js`. |
-| `wallpaper/main.js` | The whole wallpaper: settings, skeleton, moves, fighters, rounds, rendering. |
+| `wallpaper/index.html` | Page that holds the canvas, the stand-in settings listener, and loads `main.js` as a module. |
+| `wallpaper/main.js` | Entry module: the fight's step, the main loop, Wallpaper Engine's settings, the click blast, the debug hook, the start. |
+| `wallpaper/config.js`, `util.js` | Settings and the query string; helpers and the random generators. |
+| `wallpaper/skeleton.js`, `moves.js` | Joints, poses and forward kinematics; every move's keyframes and numbers. |
+| `wallpaper/world.js` | Canvas, world size, resize, and the shared fight state (fighters, shake, hit stops, slow motion, stats) with its setters. |
+| `wallpaper/platforms.js` | Floor, walls, floating and moving platforms. |
+| `wallpaper/fighter.js`, `ai.js`, `reach.js` | The Fighter class; target and move choice; hit detection and each move's reach. |
+| `wallpaper/rounds.js` | Round state, score board, round rules, tournament. |
+| `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; staff, boomerang and heart; crates and barrels; rain and snow. |
+| `wallpaper/fx.js`, `ragdoll.js`, `sound.js`, `music.js` | Effects; the knockout ragdoll; sound effects; React to music. |
+| `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes; knockout replay. |
 | `wallpaper/project.json` | Wallpaper Engine manifest: title, settings panel, translations. |
 | `wallpaper/preview.jpg` | Workshop preview image. Keep it square: the editor crops it to a square on upload. |
 | `README.md`, `README.zh-TW.md`, `README.zh-CN.md` | The README in English, Traditional Chinese and Simplified Chinese, kept in step. |
@@ -174,6 +198,8 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `scripts/record-demo.mjs` | Records `demo.gif` (seeded, fixed time step); needs Playwright and ffmpeg. |
 | `scripts/record-settings.mjs`, `scripts/settings-shots.mjs` | Record `docs/images/` from the list of pictures, the same way. |
 | `scripts/bench.mjs` | Times frames (update, render, paint) at 1080p and 4K with every heavy setting on; needs Playwright. |
+| `scripts/serve.mjs` | Serves `wallpaper/` on 127.0.0.1 for a browser; the recorders and the benchmark use it too. |
+| `scripts/check-syntax.mjs` | Syntax check of every module, the first step of `npm run check`. |
 | `tests/` | `node:test` tests: behavior simulations of fights, frames and sound, plus checks that the files agree with each other. |
 
 ## Phase status

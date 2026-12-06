@@ -7,9 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { source } from './load-main.mjs';
 
 const project = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8'));
-const main = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8');
+const main = source;   // Every module as one script, as the tests' loader runs them (#620)
 const { properties, localization } = project.general;
 
 // Loads main.js with no query string and a stub canvas, and returns the window

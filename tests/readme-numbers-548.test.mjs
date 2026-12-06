@@ -6,13 +6,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadMain } from './load-main.mjs';
+import { loadMain, source as code } from './load-main.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const flat = s => s.replace(/\s*\n\s*/g, ' ');
 const README = { en: flat(read('README.md')), tw: flat(read('README.zh-TW.md')), cn: flat(read('README.zh-CN.md')) };
 const props = JSON.parse(read('wallpaper/project.json')).general.properties;
-const main = read('wallpaper/main.js');
+const main = code;   // Every module, as the tests' loader runs them (#620)
 
 // One number from main.js, found by a pattern that names it
 function source(re, what) {

@@ -21,18 +21,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { serve } from './serve.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FPS = 20, SECS = 14, WIDTH = 1280, HEIGHT = 720;
 const QUERY = '?count=6&mode=ffa&sound=0';
 
-// main.js keeps its fighters inside a closure; the recorder serves a copy that also
-// hands them to the page, so a scan can see which moves start. The file is not changed.
+// main.js keeps its fighters to the modules; the recorder serves a copy that also hands them to
+// the page, so a scan can see which moves start. The file is not changed. It takes main.js (which
+// ends with its exports) or the tests' one script of every module (which ends with })();), and an
+// older main.js, a closure, as bench.mjs --main serves.
 export function exposeFighters(src) {
-  const end = /requestAnimationFrame\(frame\);\s*\}\)\(\);\s*$/;
-  if (!end.test(src)) throw new Error('main.js no longer ends with requestAnimationFrame(frame); })();');
-  return src.replace(end, 'window.__fighters = () => fighters;\nrequestAnimationFrame(frame);\n})();\n');
+  const end = /\nrequestAnimationFrame\(frame\);\s*(\}\)\(\);|export \{[^}]*\};)\s*$/;
+  if (!end.test(src)) throw new Error('main.js no longer ends with requestAnimationFrame(frame); and then its exports or })();');
+  return src.replace(end, (m, rest) => '\nwindow.__fighters = () => fighters;\nrequestAnimationFrame(frame);\n' + rest + '\n');
 }
 
 // Runs before main.js: a clock and requestAnimationFrame that only move when the recorder
@@ -51,16 +54,16 @@ export const fixedClock = () => `(() => {
 export const pageQuery = (query, seed) => query + (query.includes('?') ? '&' : '?') + 'seed=' + (seed >>> 0);
 
 // query replaces the demo's query string; init is more code run before main.js, after the clock;
-// size is the window's { width, height }; source changes main.js's text as served (the benchmark
-// times update and render with it), never the file
-export async function openPage(browser, seed, { query = QUERY, init = '', size = { width: WIDTH, height: HEIGHT }, source = s => s } = {}) {
+// size is the window's { width, height }; source(text, name) changes a module's text as served
+// (the benchmark times update and render with it), never the file; file(name) may name another
+// file to serve in a module's place. The page comes from a server of its own on 127.0.0.1, as
+// Chrome runs no module script from file:// (#620), which stops when the page closes.
+export async function openPage(browser, seed, { query = QUERY, init = '', size = { width: WIDTH, height: HEIGHT }, source = s => s, file } = {}) {
+  const server = await serve({ file, unref: true, transform: (name, text) => name === 'main.js' ? exposeFighters(source(text, name)) : source(text, name) });
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
+  page.once('close', () => server.close());
   await page.addInitScript(fixedClock() + init);
-  await page.route('**/main.js', route => route.fulfill({
-    contentType: 'text/javascript',
-    body: exposeFighters(source(fs.readFileSync(path.join(ROOT, 'wallpaper', 'main.js'), 'utf8'))),
-  }));
-  await page.goto(pathToFileURL(path.join(ROOT, 'wallpaper', 'index.html')).href + pageQuery(query, seed));
+  await page.goto(server.url + 'index.html' + pageQuery(query, seed));
   await page.waitForFunction(() => typeof window.__fighters === 'function');
   return page;
 }

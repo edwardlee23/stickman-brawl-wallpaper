@@ -3,10 +3,9 @@
 // to how fk applies it would leave every other test green.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { loadMain } from './load-main.mjs';
+import { loadMain, source } from './load-main.mjs';
 
-const src = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8');
+const src = source;   // Every module, as the tests' loader runs them (#620)
 
 function load() {
   return loadMain({ search: '?count=6&mode=ffa' }).game;

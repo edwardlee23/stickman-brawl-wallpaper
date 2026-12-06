@@ -1,0 +1,367 @@
+// Rounds: the round's state, the score board, round rules and the tournament (issue #620)
+import { cfg, SEED } from './config.js';
+import { clamp, mulberry, setFightRand, rand, pick } from './util.js';
+import { L, GUARD, lerpPose, VICTORY } from './skeleton.js';
+import {
+  ctx, SW, SH, dpr, S, worldW, DEPTH, TEAM_COLOR, TEAM_NAME, fighters, setFighters, sparks, fx,
+  shots, setShake, setFreeze, setFreezeGap, setSlowmoT, setSlowmoOn, setLastKO, startSlowmo, stats
+} from './world.js';
+import { WALL, pickDrifts, resetDrift } from './platforms.js';
+import { sfx } from './sound.js';
+import { Fighter } from './fighter.js';
+import { burst } from './shots.js';
+import { clearItems } from './items.js';
+import { layoutProps } from './props.js';
+import { pickWeather } from './weather.js';
+import { colorOf, labelOf } from './render.js';
+import { replayClear, startReplay } from './replay.js';
+
+let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
+let roundOver = false, roundTimer = 0, roundTime = 0, roundWinner = null;   // null: a draw
+function setRoundTime(v) { roundTime = v; }
+
+// ---------- Score board ----------
+// Wins per side across rounds: per team in teams mode, per fighter number in free-for-all.
+// Draws are not counted. The tally starts over when the fighter count or mode changes, since
+// fighter numbers mean something else then; other settings keep it.
+const score = { key: '', wins: [] };
+function scoreRound(n) {
+  const key = cfg.mode + n;
+  if (key !== score.key) { score.key = key; score.wins = new Array(cfg.mode === 'teams' ? 2 : n).fill(0); }
+}
+function scoreWin(w) { if (w) score.wins[cfg.mode === 'teams' ? w.team : w.id]++; }
+// Sets ctx.font to the text font at size px, or smaller where the text would be wider than max
+function fitFont(weight, px, text, max) {
+  const font = n => weight + ' ' + n + 'px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
+  ctx.font = font(px);
+  const w = ctx.measureText(text).width;   // A test's stub canvas may give no number
+  if (typeof w === 'number' && w > max) ctx.font = font(px * max / w);
+}
+// Draws the score line in the top left corner: "RED 5 : 3 BLUE" in teams mode, the top three
+// fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text stays language-neutral.
+function drawScore() {
+  const parts = [];
+  if (cfg.mode === 'teams') {
+    parts.push([TEAM_NAME[0] + ' ' + score.wins[0], TEAM_COLOR[0]], [' : ', cfg.line], [score.wins[1] + ' ' + TEAM_NAME[1], TEAM_COLOR[1]]);
+  } else {
+    const top = score.wins.map((w, id) => ({ w, id })).filter(o => o.w > 0).sort((a, b) => b.w - a.w || a.id - b.id).slice(0, 3);
+    for (const o of top) {
+      if (parts.length) parts.push(['  ', null]);
+      const f = fighters[o.id];
+      parts.push([(f ? labelOf(f) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f) : cfg.line]);
+    }
+  }
+  if (!parts.length) return;
+  ctx.globalAlpha = 0.85;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  // Shrunk to fit between the margins on a narrow screen with long names (issue #249)
+  fitFont('700', 14, parts.map(p => p[0]).join(''), worldW - 28);
+  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000';
+  let x = 14;
+  for (const [text, col] of parts) {
+    if (col) { ctx.strokeText(text, x, 24); ctx.fillStyle = col; ctx.fillText(text, x, 24); }
+    x += ctx.measureText(text).width;
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- Rounds ----------
+// decided: the round before ended with a winner or a draw and its banner ran out. Any other
+// new round (a time-out, a reset from the settings panel, the first) restores everyone.
+function newRound(decided = false) {
+  // Each round starts its own sequence, so a round plays the same from its seed however long
+  // the banner before it ran, in steps, at this refresh rate and Speed (#619)
+  setFightRand(mulberry((SEED ^ Math.imul(++roundNo, 0x9E3779B1)) >>> 0));
+  const prev = fighters;
+  setFighters([]); sparks.length = 0; fx.length = 0; shots.length = 0;
+  clearItems();
+  resetDrift();
+  roundOver = false; roundTime = 0; setShake(0); setFreeze(0); setFreezeGap(0);
+  setSlowmoT(-1); setSlowmoOn(null); setLastKO(null);
+  replayClear();
+  const n = clamp(Math.round(cfg.count), 2, 16);
+  scoreRound(n);
+  const per = Math.ceil(n / 2);
+  for (let i = 0; i < n; i++) {
+    const team = cfg.mode === 'teams' ? i % 2 : 0;
+    let x;
+    if (cfg.mode === 'teams') {
+      // Red and blue pair off one-on-one across the whole screen instead of crowding the middle
+      const k = Math.floor(i / 2);
+      x = 40 + (worldW - 80) * (k + 0.5) / per + (team ? 30 : -30);
+    } else {
+      x = 40 + (worldW - 80) * (i + 0.5) / n + rand(-10, 10);
+    }
+    const f = new Fighter(i, x, rand(0, DEPTH), team, (i * 360 / n + 10) % 360);
+    f.facing = cfg.mode === 'teams' ? (team ? -1 : 1) : x < worldW / 2 ? 1 : -1;
+    fighters.push(f);
+  }
+  applyRoundRules(prev, decided);
+  pickDrifts();    // Which ledges drift this round (#625)
+  layoutProps();   // Broken props come back (#625)
+  pickWeather();
+}
+// The win banner is built from the winner each frame, so a name, Unique colors or Line color
+// changed while it shows is seen at once, as on the name tags and the score (issue #391)
+const winnerText = () => !roundWinner ? 'DRAW' : cfg.mode === 'teams' ? TEAM_NAME[roundWinner.team] + ' WINS!'
+  : labelOf(roundWinner) + (tourney && tourney.champion === roundWinner.id ? ' CHAMPION!' : ' WINS!');
+const winnerColor = () => (roundWinner ? colorOf(roundWinner) : cfg.line);
+// real: the real time that has passed, which the win banner counts down, like the slow-motion
+// finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
+// a stalled round ends after 150 real seconds at any Speed (issue #533). frame() counts the
+// time-out itself and passes real for the banner after the steps; a test or a call without
+// it counts game time as real.
+function checkRound(dt, real = dt) {
+  roundTime += real;
+  if (roundOver) { roundTimer -= real; if (roundTimer <= 0) newRound(true); return; }
+  const alive = fighters.filter(f => f.alive);
+  // Ladder: after a knockout the next waiting fighters step in before the round is judged, so
+  // after a double knockout the next pair fights on. One fighter left waiting then has nobody
+  // to fight, and wins nothing for it: the round is a draw.
+  let noBout = false;
+  if (ladderQueue.length && !tourney) {
+    noBout = alive.length === 1 && alive[0].state === 'wait';
+    // It stays waiting: stepped in, it would strike the victory pose under the DRAW banner (#313)
+    if (!noBout) ladderStepIn();
+  }
+  // Tournament: only the two in the match count; the fighters waiting at the sides are not in it
+  const bout = tourney ? alive.filter(f => f.state !== 'wait') : alive;
+  const sides = new Set(bout.map(f => (cfg.mode === 'teams' ? f.team : f.id)));
+  if (sides.size <= 1) {
+    roundOver = true; roundTimer = 4.5; stats.rounds++; sfx('win', worldW / 2);
+    const w = noBout ? null : bout[0] ?? null;
+    roundWinner = w;
+    scoreWin(w);
+    if (tourney && w) tourneyWin(w.id);
+    // Nothing may hurt the winners now: shots still in flight, some from fighters already
+    // knocked out, burst where they are
+    for (const s of shots) burst(s);
+    shots.length = 0;
+    startSlowmo();
+    startReplay();
+  } else if (roundTime > 150) {
+    newRound();
+  }
+}
+
+// Round rules (issue #89). Normal changes nothing. King: one fighter a round has double
+// health and a crown, and everyone else targets it first. Ladder: two fighters fight at a time
+// while the rest wait at the sides cheering; the winner stays and the next steps in. Survival:
+// a round's winners keep their health into the next round, unless below 15%. Tournament: a
+// single-elimination bracket, one match a round (see tourneyNew). King, Ladder and Tournament
+// are free-for-all rules: in teams mode they behave like Normal.
+let ladderQueue = [], lastKing = -1, tourney = null;
+function applyRoundRules(prev, decided) {
+  ladderQueue = [];
+  if (cfg.rules !== 'tournament' || cfg.mode === 'teams') tourney = null;
+  if (cfg.rules === 'survival' && decided && prev.length === fighters.length) {
+    for (const o of prev) {
+      const r = o.hp / o.maxHp;
+      if (o.alive && r >= 0.15) fighters[o.id].hp = Math.min(1, r) * fighters[o.id].maxHp;
+    }
+  }
+  if (cfg.mode === 'teams') return;
+  if (cfg.rules === 'king') {
+    // A new king each round where there is a choice
+    const k = pick(fighters.filter(f => f.id !== lastKing));
+    k.king = true; k.maxHp = k.hp = 200; lastKing = k.id;
+  } else if (cfg.rules === 'ladder') {
+    // Fisher-Yates: a sort with a random comparator is biased toward the starting order (issue #311)
+    const order = fighters.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rand(0, i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const [a, b] = order;
+    a.x = worldW * 0.4; b.x = worldW * 0.6; a.facing = 1; b.facing = -1;
+    // The rest wait at the sides, alternating left and right, facing the middle
+    const rest = order.slice(2);
+    for (const f of rest) { f.setState('wait'); ladderQueue.push(f); }
+    layoutWaiting(rest.filter((f, j) => j % 2 === 0), rest.filter((f, j) => j % 2));
+  } else if (cfg.rules === 'tournament') {
+    // A new tournament for a new Fighters count (the numbers in the bracket mean other fighters
+    // then) and after a champion; any other new round plays the next match, or the one a draw,
+    // a time-out or a settings change cut short again
+    if (!tourney || tourney.n !== fighters.length || tourney.champion !== null) tourney = tourneyNew(fighters.length);
+    const m = tourneyNext();
+    const a = fighters[m.a], b = fighters[m.b];
+    a.x = worldW * 0.4; b.x = worldW * 0.6; a.facing = 1; b.facing = -1;
+    // The rest wait at the sides as under Ladder, those still in the bracket nearest the bout in
+    // the order they fight, then those knocked out of it. Nobody steps in: the match is the round
+    const out = tourneyOut();
+    const order = tourney.rounds.flat().flatMap(o => [o.a, o.b]).filter(id => id !== null && id !== m.a && id !== m.b);
+    const rest = [...new Set([...order.filter(id => !out.has(id)), ...order.filter(id => out.has(id))])].map(id => fighters[id]);
+    for (const f of rest) { f.setState('wait'); ladderQueue.push(f); }
+    layoutWaiting(rest.filter((f, j) => j % 2 === 0), rest.filter((f, j) => j % 2));
+  }
+}
+
+// ---------- Tournament (issue #623) ----------
+// tourney: { n, size, rounds, champion }. rounds[r] lists round r's matches { a, b, w }: the ids
+// of its two fighters (null for a slot not yet decided, or a bye's empty slot) and of its winner
+// (null until played). size is the bracket's width, n rounded up to a power of two; its first
+// round has size - n byes, spread over the bracket so two byes meet as late as they can. The
+// winner of match k moves on to match k >> 1 of the next round.
+function tourneyNew(n) {
+  const size = 2 ** Math.ceil(Math.log2(n)), half = size / 2;
+  // Fisher-Yates, from the round's own random sequence, so a seed draws the same bracket
+  const order = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand(0, i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  // The byes go to the first-round matches in bit-reversed order (0, half / 2, half / 4, ...)
+  const bits = Math.log2(half), rev = k => { let r = 0; for (let b = 0; b < bits; b++) r |= ((k >> b) & 1) << (bits - 1 - b); return r; };
+  const bye = new Set([...Array(half).keys()].map(rev).slice(0, size - n));
+  const rounds = [];
+  for (let m = half; m >= 1; m /= 2) rounds.push(Array.from({ length: m }, () => ({ a: null, b: null, w: null })));
+  const t = { n, size, rounds, champion: null };
+  let i = 0;
+  rounds[0].forEach((m, k) => { m.a = order[i++]; if (!bye.has(k)) m.b = order[i++]; });
+  rounds[0].forEach((m, k) => { if (m.b === null) tourneyAdvance(t, 0, k, m.a); });
+  return t;
+}
+// Match k of round r won by id: the winner moves on, or is the champion after the final
+function tourneyAdvance(t, r, k, id) {
+  t.rounds[r][k].w = id;
+  if (r + 1 < t.rounds.length) t.rounds[r + 1][k >> 1][k & 1 ? 'b' : 'a'] = id;
+  else t.champion = id;
+}
+// The match to play now: the first with both fighters and no winner, round by round
+function tourneyNext() {
+  for (const ms of tourney.rounds) for (const m of ms) if (m.w === null && m.a !== null && m.b !== null) return m;
+  return null;
+}
+function tourneyWin(id) {
+  const m = tourneyNext();
+  if (!m || (m.a !== id && m.b !== id)) return;
+  const r = tourney.rounds.findIndex(ms => ms.includes(m));
+  tourneyAdvance(tourney, r, tourney.rounds[r].indexOf(m), id);
+}
+// The fighters a match has knocked out of the bracket
+function tourneyOut() {
+  const out = new Set();
+  for (const m of tourney.rounds.flat()) if (m.w !== null && m.b !== null) out.add(m.w === m.a ? m.b : m.a);
+  return out;
+}
+// The bracket drawn with Show score, in its own units: a row of BR_ROW a first-round slot, a
+// column of BR_COL a round, and one more for the champion. It is sized by the screen's height,
+// as a figure at 100% is, so a Figure size does not crowd the corner with it, and shrunk to at
+// most 40% of the screen's width and 45% of its height. It sits in the top right corner, below
+// the score line and the REPLAY tag. Returns its scale k and its box, in CSS pixels.
+const BR_ROW = 12, BR_COL = 42, BR_PAD = 4;
+function bracketBox() {
+  if (!tourney) return null;
+  const uw = BR_COL * (tourney.rounds.length + 1) + 2 * BR_PAD, uh = BR_ROW * tourney.size + 2 * BR_PAD;
+  const k = Math.min(SH / 540, SW * 0.4 / uw, SH * 0.45 / uh);
+  const w = uw * k, h = uh * k;
+  return { k, x: SW - w - 8 * k, y: Math.min(34 * S, SH - h), w, h };
+}
+// Who has won and who fights next: each round's slots in a column, joined to the match they
+// move on to; the two in the match being fought on bright lines, those knocked out faded.
+// Lines in the Line color and names in the fighters' colors outlined in black, as the score,
+// read on a light background and a dark one.
+function drawBracket(ox, oy) {
+  const g = bracketBox();
+  if (!g) return;
+  const t = tourney, R = t.rounds.length, out = tourneyOut(), now = roundOver ? null : tourneyNext();
+  ctx.setTransform(dpr * g.k, 0, 0, dpr * g.k, (g.x + ox + BR_PAD * g.k) * dpr, (g.y + oy + BR_PAD * g.k) * dpr);
+  // The line under slot j of column r (column R: the champion), and who is in it
+  const lineY = (r, j) => (j * 2 ** r + (2 ** r - 1) / 2) * BR_ROW + BR_ROW - 0.5;
+  const slot = (r, j) => (r === R ? t.champion : t.rounds[r][j >> 1][j & 1 ? 'b' : 'a']);
+  const inNow = (r, j) => r < R && now === t.rounds[r][j >> 1];
+  ctx.lineCap = 'round'; ctx.strokeStyle = cfg.line;
+  for (let r = 0; r < R; r++) {
+    const n = t.size / 2 ** r, x = r * BR_COL, xe = x + BR_COL - 4;
+    for (let j = 0; j < n; j += 2) {
+      const bye = r === 0 && t.rounds[0][j >> 1].b === null;
+      const y1 = lineY(r, j), y2 = lineY(r, j + 1), ym = lineY(r + 1, j >> 1);
+      ctx.globalAlpha = inNow(r, j) ? 1 : 0.45; ctx.lineWidth = inNow(r, j) ? 1.8 : 1;
+      ctx.beginPath();
+      ctx.moveTo(x, y1); ctx.lineTo(xe, y1);
+      if (bye) ctx.lineTo(xe, ym);
+      else { ctx.moveTo(x, y2); ctx.lineTo(xe, y2); ctx.moveTo(xe, y1); ctx.lineTo(xe, y2); }
+      ctx.moveTo(xe, ym); ctx.lineTo(x + BR_COL, ym);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 0.45; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(R * BR_COL, lineY(R, 0)); ctx.lineTo(R * BR_COL + BR_COL - 4, lineY(R, 0)); ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+  for (let r = 0; r <= R; r++) {
+    const n = r === R ? 1 : t.size / 2 ** r;
+    for (let j = 0; j < n; j++) {
+      const id = slot(r, j);
+      if (id === null) continue;
+      const f = fighters.find(o => o.id === id), text = f ? labelOf(f) : '#' + (id + 1);
+      fitFont('700', r === R ? 11 : 9.5, text, BR_COL - 6);
+      // Faded where this slot's match knocked its fighter out
+      const lost = r < R && t.rounds[r][j >> 1].w !== null && t.rounds[r][j >> 1].w !== id;
+      ctx.globalAlpha = lost ? 0.35 : inNow(r, j) || r === R ? 1 : 0.85;
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#000000'; ctx.strokeText(text, r * BR_COL + 1, lineY(r, j) - 2);
+      ctx.fillStyle = f ? colorOf(f) : cfg.line; ctx.fillText(text, r * BR_COL + 1, lineY(r, j) - 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
+}
+// Ladder's waiting rows, left and right, each listed from the bout outward: in queue order, so the
+// next in line stands nearest the bout and does not walk through the others to step in (issue #592).
+// A side's row runs from the edge to 30 short of the bout, packed tighter when it would not fit
+// (issue #171).
+function layoutWaiting(left, right) {
+  const per = Math.max(left.length, right.length), near = Math.max(WALL, worldW * 0.4 - 30);
+  const from = clamp(near - 24 * (per - 1), WALL, 30), step = per > 1 ? Math.min(24, (near - from) / (per - 1)) : 0;
+  left.forEach((f, k) => { f.x = from + (left.length - 1 - k) * step; f.facing = 1; });
+  right.forEach((f, k) => { f.x = worldW - from - (right.length - 1 - k) * step; f.facing = -1; });
+}
+// Who a fighter must target under the round rules, or undefined to pick as usual
+function ruleTarget(me) {
+  if (cfg.mode === 'teams') return undefined;
+  if (cfg.rules === 'king') {
+    const k = fighters.find(f => f.king && f.alive);
+    return k && k !== me ? k : undefined;
+  }
+  if (cfg.rules === 'ladder' || cfg.rules === 'tournament') return fighters.find(f => f !== me && f.alive && f.state !== 'wait') ?? null;
+  return undefined;
+}
+// Ladder: waiting fighters cheer, and the next steps in whenever fewer than two are fighting
+function roundRulesStep() {
+  if (!ladderQueue.length) return;
+  // Only a draw ends a round with fighters still waiting (see checkRound): they stand in guard
+  // until the next round, neither cheering nor stepping in (issue #313)
+  if (roundOver) { for (const f of ladderQueue) Object.assign(f.pose, GUARD); return; }
+  for (const f of ladderQueue) lerpPose(GUARD, VICTORY, 0.5 + 0.5 * Math.sin(f.time * 5 + f.id), f.pose);
+  ladderStepIn();
+}
+function ladderStepIn() {
+  if (tourney) return;   // A tournament's match is the round: nobody steps in after it
+  let active = fighters.filter(f => f.alive && f.state !== 'wait').length;
+  while (active < 2 && ladderQueue.length) {
+    const f = ladderQueue.shift();
+    if (!f.alive || f.state !== 'wait') continue;
+    f.setState('idle'); f.cool = rand(0.3, 0.8); f.target = null; f.retarget = 0;
+    active++;
+    roundTime = 0;   // Each bout gets the full time before the round times out
+  }
+}
+// Drawn at the king's alpha, so it fades with the body in a teleport or smoke escape. It sits
+// on top of the head as the head is turned, along the neck, so an upside-down king (launched
+// or thrown) wears it below the head rather than over the neck (issue #250)
+function drawCrown(J, alpha) {
+  const h = J.head, dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d, uy = dy / d;   // From the neck up through the head
+  const x = h.x + ux * (L.head + 1), y = h.y + uy * (L.head + 1);
+  ctx.globalAlpha = alpha; ctx.fillStyle = '#ffd43b'; ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  // a across the head, b up it: on an upright head, along x and against y as before
+  for (const [a, b] of [[-7, 0], [-7, -7], [-3.5, -3], [0, -8], [3.5, -3], [7, -7], [7, 0]]) ctx.lineTo(x - uy * a - ux * b, y + ux * a - uy * b);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+export {
+  roundOver, roundTimer, roundTime, setRoundTime, score, fitFont, drawScore, newRound, winnerText,
+  winnerColor, checkRound, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting, ruleTarget,
+  roundRulesStep, drawCrown
+};

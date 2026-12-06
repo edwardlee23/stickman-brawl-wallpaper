@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadMain, source } from './load-main.mjs';
 
 // A copy of main.js that adds up, in window.__sim, the game time handed to update()
-const SIM_ANCHOR = 'freezeGap -= dt;';
+const SIM_ANCHOR = 'setFreezeGap(freezeGap - dt);';
 const counted = source.replace(SIM_ANCHOR, SIM_ANCHOR + ' window.__sim += dt;');
 
 // Loads the wallpaper and returns its debug hook, its settings listener, a

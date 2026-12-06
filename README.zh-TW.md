@@ -215,7 +215,8 @@
 
 ### 在瀏覽器中
 
-用一般瀏覽器開啟時，`wallpaper/index.html` 也會讀取網址參數 `count`、`mode`、
+要用一般瀏覽器開啟，先執行 `node scripts/serve.mjs` 提供這個資料夾，再開啟它印出的網址：桌布由
+JavaScript 模組組成，瀏覽器不會在以檔案開啟的頁面中執行模組。這樣開啟時，`index.html` 也會讀取網址參數 `count`、`mode`、
 `speed`、`reducemotion`、`sound`、`volume` 和 `seed`，例如 `index.html?count=8&mode=teams`
 或 `index.html?sound=1&volume=50`。`count`（2 到 16）、`speed`（0.25 到 3，1 代表
 100%）和 `volume`（0 到 100）會限制在面板的範圍內，而且必須是一般的十進位數字（`0x10`
@@ -227,7 +228,9 @@
 
 ## 開發
 
-沒有建置步驟：`wallpaper/index.html` 直接載入 `wallpaper/main.js`。指令與規則見
+沒有建置步驟：`wallpaper/index.html` 以 JavaScript 模組載入 `wallpaper/main.js`，再由它直接匯入 `wallpaper/`
+中的其他模組。在瀏覽器中直接以檔案開啟 `index.html` 現在只會是空白頁：請改為執行 `node scripts/serve.mjs`，
+再開啟它印出的網址。指令與規則見
 [AGENTS.md](AGENTS.md)，開 pull request 前請先看 [CONTRIBUTING.md](CONTRIBUTING.md)。`npm run check`
 執行測試，含 soak 測試的快速部分；`node scripts/soak.mjs` 執行 soak 測試的完整矩陣，與每晚的 workflow 相同。
 
