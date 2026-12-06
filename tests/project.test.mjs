@@ -6,10 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { source, modules } from './load-main.mjs';
 
 const DIR = new URL('../wallpaper/', import.meta.url);
 const project = JSON.parse(readFileSync(new URL('project.json', DIR), 'utf8'));
-const main = readFileSync(new URL('main.js', DIR), 'utf8');
+const main = source;   // Every module, as the tests' loader runs them (#620)
 const { properties, localization } = project.general;
 
 test('the entry file and preview image exist', () => {
@@ -17,9 +18,17 @@ test('the entry file and preview image exist', () => {
   assert.ok(existsSync(new URL(project.preview, DIR)), project.preview);
 });
 
+// The modules are main.js and what it imports, each once (#620)
 test('the wallpaper folder holds only the files Wallpaper Engine needs', () => {
-  const want = ['index.html', 'main.js', 'preview.jpg', 'project.json'];
+  const want = ['index.html', 'preview.jpg', 'project.json', ...modules.map(m => m.name)].sort();
   assert.deepEqual(readdirSync(DIR).sort(), want);
+});
+
+test('index.html loads main.js as a module, after the stand-in settings listener (#620)', () => {
+  const html = readFileSync(new URL('index.html', DIR), 'utf8');
+  const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(m => m[1].trim());
+  assert.deepEqual(scripts, ['', 'type="module" src="main.js"']);
+  assert.match(html, /window\.wallpaperPropertyListener = \{/);
 });
 
 test('every label is a ui_ token translated in every language', () => {

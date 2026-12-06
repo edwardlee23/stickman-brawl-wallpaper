@@ -1,5 +1,10 @@
-// Loads wallpaper/main.js in a vm sandbox with a fake window, canvas and document, for the
-// tests (issue #432). Every option has the default most tests want:
+// Loads the wallpaper's modules in a vm sandbox with a fake window, canvas and document, for the
+// tests (issue #432). The modules (issue #620) run as one script, as wallpaper/main.js was before
+// them: each in the order a browser runs them (the order main.js imports them in, each after
+// what it imports), with its import and export lines taken out, all inside one closure. That
+// keeps one scope, as the modules' imports share bindings, so patch and expose below reach any
+// module's names. source is that script; a test's line number in a stack trace is a line of it.
+// Every option has the default most tests want:
 //   search      the query string main.js reads from location ('?count=2&mode=ffa')
 //   width, height, dpr   the window's size and devicePixelRatio (1280 x 720 at 1)
 //   ctx         the screen's 2D context (a stub that answers every call)
@@ -28,7 +33,26 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-export const source = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8');
+const DIR = new URL('../wallpaper/', import.meta.url);
+const IMPORT = /^import\s+(?:\{[^}]*\}\s+from\s+)?'\.\/([\w-]+\.js)';\n/gm;
+const EXPORT = /^export\s+\{[^}]*\};\n/gm;
+// The modules in the order a browser runs them: depth first from main.js, each module after the
+// ones it imports, in the order it imports them, and once
+export function moduleOrder(read = name => readFileSync(new URL(name, DIR), 'utf8')) {
+  const order = [], seen = new Set();
+  const visit = name => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const text = read(name);
+    for (const m of text.matchAll(IMPORT)) visit(m[1]);
+    order.push({ name, text });
+  };
+  visit('main.js');
+  return order;
+}
+// Each module's text without its import and export lines
+export const modules = moduleOrder().map(({ name, text }) => ({ name, text, body: text.replace(IMPORT, '').replace(EXPORT, '') }));
+export const source = "(() => {\n'use strict';\n" + modules.map(m => m.body.replace(/\n+$/, '\n')).join('\n') + '})();\n';
 const END = 'requestAnimationFrame(frame);\n})();';
 // The line of main.js that hands out the fight's random numbers, and the one the loader puts in
 // its place to draw them from the sandbox's Math.random

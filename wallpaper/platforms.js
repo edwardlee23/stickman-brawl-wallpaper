@@ -1,0 +1,422 @@
+// Surfaces: the floor, the walls and the floating platforms, moving ones included (issue #620)
+import { cfg } from './config.js';
+import { clamp, rand } from './util.js';
+import { L } from './skeleton.js';
+import { ctx, worldW, floorTop, G, groundY, FIG_TOP, fighters, fx } from './world.js';
+import { DEBRIS_G } from './fx.js';
+import { items } from './items.js';
+import { props } from './props.js';
+
+// ---------- Surfaces ----------
+// What a point stands on, and where that surface ends (issue #627). The floor and each floating
+// ledge are surfaces. The floor's top is at groundY(z), so it depends on depth, and it spans the
+// side walls, WALL to worldW - WALL; a ledge's top is at one screen height y at every depth, and
+// it spans x0..x1 (FLOOR, or null, stands for the floor wherever a surface is taken). Standing,
+// landing and placing go through the functions in this section, for fighters, specials, items,
+// ragdolls, debris, cracks, puffs and shadows alike: no code outside it reads a ledge's ends or
+// height, the list of ledges, or the wall margin, so a rule fixed here holds for every move.
+//
+// Optional thin floating ledges (setting "Floating platforms", off by default). A platform is
+// a span x0..x1 at the screen height y; a fighter stands on it with its feet at y whatever its
+// depth, so its altitude there is groundY(z) - y. No top is higher on screen than FIG_TOP, so
+// heads stay on screen. At large figure sizes the two side ledges sit lower, down to about 30 above
+// the back of the floor at 200% (FIG_TOP, with floorTop near 140), so they always fit; the higher
+// middle one is left out when it does not. add() keeps a ledge at least 25 above the back of the
+// floor, a margin no figure size from 50 to 200% comes down to. The middle one also needs a world
+// at least 700 wide, so a narrow world has only the two side ledges, whether a large figure size
+// or the screen's shape (5:4, portrait) makes it narrow.
+const WALL = 14;                 // How close to a side wall a fighter's x comes
+const FLOOR = { floor: true };   // The floor, as a surface
+const isFloor = s => !s || s.floor;
+let platforms = [];
+function layoutPlatforms() {
+  const old = platforms;
+  platforms = [];
+  // A body at rest simulates again, so it falls if its platform moved or went away
+  for (const f of fighters) if (f.rag) f.rag.age = Math.min(f.rag.age, 3.5);
+  for (const it of items) if (it.alt > 0) it.rest = false;   // An item on a platform falls again too
+  if (cfg.platforms) {
+    // bx0, bx1, by: where the ledge is laid out; ox, oy: how far it has drifted from there (#625)
+    const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y, bx0: worldW * a, bx1: worldW * b, by: y, ox: 0, oy: 0, drift: null }); };
+    const low = Math.max(FIG_TOP, floorTop - 60);
+    add(0.1, 0.32, low); add(0.68, 0.9, low);
+    if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
+  }
+  // A drifting ledge drifts on over the new layout, from where its drift has it now; ledges
+  // turned on with Moving platforms on start drifting (#625)
+  platforms.forEach((p, i) => { if (old[i] && old[i].drift) redrift(p, old[i].drift); });
+  if (cfg.moving && !platforms.some(p => p.drift)) pickDrifts();
+  // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge (issue #541)
+  const gone = old.filter(p => !platforms.some(q => q.x0 === p.x0 && q.x1 === p.x1 && q.y === p.y));
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const o = fx[i];
+    if (o.type === 'crack' && o.kind === 'ground' && gone.some(p => o.x >= p.x0 && o.x <= p.x1 && Math.abs(o.y - p.y) <= 0.5)) fx.splice(i, 1);
+  }
+}
+// The platform whose top is at the screen height feet (within half a unit) under x, or null
+function platformAt(x, feet) {
+  for (const p of platforms) if (x >= p.x0 && x <= p.x1 && Math.abs(p.y - feet) <= 0.5) return p;
+  return null;
+}
+// The ledge whose top b (a fighter or an item: x, z and alt) stands on, or null on the floor or in the air
+function ledgeOf(b) {
+  return b.alt > 0 ? platformAt(b.x, groundY(b.z) - b.alt) : null;
+}
+// The surface b stands on: its ledge, or else the floor
+function surfaceOf(b) {
+  return ledgeOf(b) || FLOOR;
+}
+// The surface a point at x and depth z, with its feet at the screen height feet, stands on or
+// would land on: the highest ledge top under x at or below feet (within half a unit), or the floor
+function surfaceUnder(x, z, feet) {
+  let s = FLOOR, h = 0;
+  for (const p of platforms) {
+    if (x >= p.x0 && x <= p.x1 && p.y >= feet - 0.5 && groundY(z) - p.y > h) { h = groundY(z) - p.y; s = p; }
+  }
+  return s;
+}
+// The screen height of surface s's top at depth z
+function topY(s, z) {
+  return isFloor(s) ? groundY(z) : s.y;
+}
+// Altitude at depth z of the surface under x for feet at the screen height feet (surfaceUnder):
+// a ledge top's, or 0 for the floor
+function platformAlt(x, z, feet) {
+  return groundY(z) - topY(surfaceUnder(x, z, feet), z);
+}
+// Whether b is in the air: above the floor or, with ledges, above the top it would stand on
+function inAir(b) {
+  return platforms.length ? b.alt > platformAlt(b.x, b.z, groundY(b.z) - b.alt) + 0.5 : b.alt > 0;
+}
+// The stretch of surface s a fighter's x can be on, inside the walls
+function span(s) {
+  return isFloor(s) ? [WALL, worldW - WALL] : [Math.max(WALL, s.x0), Math.min(worldW - WALL, s.x1)];
+}
+// Whether x is on surface s, at least m in from its ends; off the end of a ledge is in mid-air,
+// off the floor's is in a wall
+function fits(s, x, m = 0) {
+  const [a, b] = span(s);
+  return x >= a + m && x <= b - m;
+}
+// x brought onto surface s, at least m in from its ends
+function placeOn(s, x, m = 0) {
+  const [a, b] = span(s);
+  return clamp(x, a + m, b - m);
+}
+// Speed vx of something at x on ledge s held so that this step ends on the ledge, not past its
+// end in mid-air (#344, #383, #505); on the floor it is left as it is, the walls stop it
+function stopAtEnds(s, x, vx, dt) {
+  return isFloor(s) ? vx : clamp(vx, (s.x0 - x) / dt, (s.x1 - x) / dt);
+}
+// Whether x is at a side wall
+function atWall(x) {
+  return x <= WALL || x >= worldW - WALL;
+}
+// The lowest ledge top above the screen height feet (by more than half a unit) over x, or over
+// the stretch between xa and xb: the first one a body there going up meets. -Infinity when none.
+function ceilingOver(feet, xa, xb) {
+  let y = -Infinity;
+  for (const p of platforms) {
+    const over = xb === undefined ? xa >= p.x0 && xa <= p.x1 : p.x1 > Math.min(xa, xb) && p.x0 < Math.max(xa, xb);
+    if (over && p.y < feet - 0.5) y = Math.max(y, p.y);
+  }
+  return y;
+}
+// Whether the point x, y is inside a ledge at or below the screen height feet: less than 40 under
+// its top, where a body thrown onto it would come down through it (#528)
+function inLedge(x, y, feet) {
+  return platforms.some(p => p.y >= feet - 0.5 && x >= p.x0 && x <= p.x1 && y > p.y && y < p.y + 40);
+}
+// Where the segment from A to B first crosses a platform top going down, as { x, y }, or null.
+// Shots and beams coming down stop at a platform, as lightning and landing fighters do; from
+// below they pass up through it, as fighters jump up through it (issue #217). With a margin m,
+// each platform counts as m longer at both ends (shorter for a negative m), for a reach model
+// that takes a line grazing an end as stopped there, or as passing it (#626).
+function firstHitDown(A, B, m = 0) {
+  if (!(B.y > A.y)) return null;
+  let best = null, bt = Infinity;
+  for (const p of platforms) {
+    if (A.y > p.y || B.y < p.y) continue;
+    const t = (p.y - A.y) / (B.y - A.y), x = A.x + (B.x - A.x) * t;
+    if (x >= p.x0 - m && x <= p.x1 + m && t < bt) { bt = t; best = { x, y: p.y }; }
+  }
+  return best;
+}
+// When a chip flung from x, y lands: y + vy t + G t^2 = h at the later root, on the first platform
+// top it comes down onto with its x (kept inside the walls, as drawn) over that platform, or else
+// on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500). A chip that
+// starts below a ledge top goes up past it and lands when it comes back down to it (issue #540).
+function chipLand(x, y, vx, vy, fy) {
+  const down = h => (-vy + Math.sqrt(vy * vy + 4 * DEBRIS_G * (h - y))) / (2 * DEBRIS_G);
+  let tl = down(fy);
+  for (const p of platforms) {
+    if (p.y >= fy || vy * vy + 4 * DEBRIS_G * (p.y - y) < 0) continue;   // Below the floor, or above its peak
+    const t = down(p.y), px = clamp(x + vx * t, 0, worldW);
+    if (t < tl && px >= p.x0 && px <= p.x1) tl = t;
+  }
+  return tl;
+}
+// A ragdoll point that crossed a platform top from above this step lands on it, as on the floor
+function ragPlatform(o, k) {
+  for (const p of platforms) {
+    const top = p.y - (k === 'head' ? L.head : 1.5);
+    if (o.x >= p.x0 && o.x <= p.x1 && o.sy <= top + 0.5 && o.y > top) {
+      const vy = o.y - o.py, vx = o.x - o.px;
+      o.y = top; o.py = top + vy * 0.3; o.px = o.x - vx * 0.75;
+    }
+  }
+}
+// A ragdoll made from body b, standing or lying on a ledge, starts with each point inside the
+// ledge that rests just under the line a point lands on put on that line, as the floor puts a
+// point under it. The joints have the feet on the top, 1.5 under the line, and the lying pose
+// rests a hand 6.6 below the top, so ragPlatform, which lands only a point that comes down
+// onto the line from above, would let them fall through until a bone held them (issue #641).
+// A point deeper in the ledge is left to pass up through it (#217, #527).
+function ragOnLedge(r, b) {
+  const s = ledgeOf(b);
+  if (!s) return;
+  for (const k in r.pts) {
+    const o = r.pts[k], top = s.y - (k === 'head' ? L.head : 1.5);
+    if (o.x >= s.x0 && o.x <= s.x1 && o.y > top && o.y <= top + 9) { o.py -= o.y - top; o.y = top; }
+  }
+}
+// A ragdoll lying on a platform does not hang through it. A bone across a platform's end, with
+// its end on the platform side on or above the top, is pushed off the corner. While any point
+// of the body rests on the top, a point under the platform with a bone up to the top, or one
+// that swings in under it from past an end, is put back out past the nearer end. Without this a
+// body tipping off an end could swing in under the platform with its legs still on top.
+function ragCorners(r) {
+  const P = r.pts;
+  for (const q of platforms) {
+    const top = q.y - 1.5;
+    const inside = o => o.x > q.x0 && o.x < q.x1;
+    const out = o => { const x = o.x - q.x0 < q.x1 - o.x ? q.x0 - 0.5 : q.x1 + 0.5; o.px += x - o.x; o.x = x; };
+    let on = false;
+    for (const k in P) if (inside(P[k]) && P[k].y <= q.y - (k === 'head' ? L.head : 1.5) + 0.5) on = true;
+    for (const [a, b] of r.bones) {
+      const A = P[a], B = P[b];
+      if (inside(A) && inside(B)) {
+        const [U, D] = A.y < B.y ? [A, B] : [B, A];
+        if (U.y <= top + 0.5 && D.y > top + 0.5 && D.sy <= top + 0.5 && D.y - D.py > -2) out(D);
+        continue;
+      }
+      for (const cx of [q.x0, q.x1]) {
+        if ((A.x - cx) * (B.x - cx) >= 0) continue;              // Not across this end
+        const s = (cx - A.x) / (B.x - A.x), y = A.y + (B.y - A.y) * s;
+        if (y <= top) continue;                                   // Over the corner
+        // A bone that already crossed this end under the top before the step came up from
+        // below or swung in beside it, not down onto the corner (issue #527)
+        const t = (cx - A.sx) / (B.sx - A.sx);
+        if (t > 0 && t < 1 && A.sy + (B.sy - A.sy) * t > top + 2) continue;
+        const inner = (A.x - cx) * (q.x0 + q.x1 - 2 * cx) > 0 ? A : B;
+        if (inner.y > top + 0.5) continue;                        // Under the platform, clear of it
+        // A point coming out past the end from under the platform, as a body that rose up through
+        // it does, is not on the corner either (issue #527)
+        const outer = inner === A ? B : A;
+        if (outer.sx > q.x0 && outer.sx < q.x1 && outer.sy > top + 0.5) continue;
+        // Push the bone off the corner along its normal, the shortest way: a steep bone hanging
+        // past the end moves sideways, not up by the whole depth it reaches below the top
+        const l = Math.hypot(B.x - A.x, B.y - A.y) || 1e-6, nx = -(B.y - A.y) / l, ny = (B.x - A.x) / l;
+        const m = (top - y) * ny / ((1 - s) * (1 - s) + s * s), mx = nx * m, my = ny * m;
+        A.x += mx * (1 - s); A.y += my * (1 - s); B.x += mx * s; B.y += my * s;
+      }
+    }
+    if (on) for (const k in P) {
+      const o = P[k];
+      if (inside(o) && o.y > top + 0.5 && (o.px <= q.x0 || o.px >= q.x1)) out(o);
+    }
+    // A body that rose up through the platform and came to rest on the top can leave a knee, a
+    // foot or its hip under it, which ragPlatform never lands, as they did not come down onto the
+    // line from above. Once such a point stops rising, with a bone to a point lying on the line,
+    // it is lifted toward the line a little each pass, so the body folds up onto the top instead
+    // of hanging through it (issue #647). So is one whose bone runs to a point held up just over
+    // the line by points lying on it, as a shoulder between a lying head and hip is, with the arm
+    // hanging from it through the top
+    if (on) {
+      const line = k => q.y - (k === 'head' ? L.head : 1.5);
+      const lies = k => inside(P[k]) && Math.abs(P[k].y - line(k)) <= 0.5;
+      const rests = new Set(Object.keys(P).filter(lies));
+      for (const [a, b] of r.bones) for (const [k, n] of [[a, b], [b, a]]) {
+        if (rests.has(n) && !rests.has(k) && inside(P[k]) && P[k].y <= line(k) + 0.5) rests.add(k);
+      }
+      for (const [a, b] of r.bones) for (const [k, n] of [[a, b], [b, a]]) {
+        const o = P[k];
+        if (rests.has(n) && inside(o) && o.y > line(k) + 0.5 && o.y - o.py > -0.5) { const m = Math.min(o.y - line(k), 1); o.y -= m; o.py -= m; }
+      }
+    }
+  }
+}
+function drawPlatforms() {
+  ctx.fillStyle = cfg.line;
+  for (const p of platforms) {
+    ctx.globalAlpha = 0.85; ctx.fillRect(p.x0, p.y, p.x1 - p.x0, 2.5);
+    ctx.globalAlpha = 0.15; ctx.fillRect(p.x0 + 3, p.y + 2.5, p.x1 - p.x0 - 6, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+// The ledges, for the debug hook
+function ledges() {
+  return platforms;
+}
+
+// Moving platforms (issue #625, part 2 of 3).
+// With "Moving platforms" on (and Floating platforms), each round some ledges drift slowly up and
+// down or side to side, each on a slow sine between two offsets from where it is laid out. A
+// ledge drifts only as far as leaves it between FIG_TOP and 25 above the back of the floor (the
+// heights a ledge is laid out at), DRIFT_GAP from the next ledge's end (each of two ledges takes
+// half the gap between them, so two never meet, a body on one is never carried under or into
+// another, and a body thrown down beside a ledge's end lies on the floor between, not on the next), and 16 in from a side wall past WALL, so nothing it carries is pushed into a wall or
+// off screen. It drifts at most DRIFT_SPEED, under half a unit a step, the margin within which a
+// body coming down lands on a top (platformAt, surfaceUnder), so a ledge rising to meet a falling
+// body still catches it. At the start of each step (driftLedges) a drifting ledge moves, and
+// carries with it whatever stands or lies on its top: fighters on their feet, lying or getting
+// up, a ragdoll at rest on it, items, props, a crack in it, and a thrown body bound to land on it.
+// The fighters jump at a drifting ledge where it will be at the top of the jump (chaseSurface).
+// With the setting off no ledge has a drift: nothing moves and no random number is drawn.
+const DRIFT_SPEED = 18;   // The fastest a ledge drifts, in units a second
+const DRIFT_MAX = 36;     // The farthest a ledge drifts either way from where it is laid out
+const DRIFT_GAP = 60;     // The least gap a drift leaves between the ends of two ledges: room for a body lying between
+const DRIFT_MIN = 12;     // The least room, end to end, worth drifting in
+let ledgeClock = 0;       // Seconds of drift this round
+let ledgeGen = 0;         // Counts the steps a ledge moved, for what remembers where they were
+// The offsets (from where it is laid out) ledge p can drift between on axis ('x' or 'y'), as
+// [lo, hi] with lo <= 0 <= hi: a ledge laid out nearer than the margins does not drift nearer
+function driftRoom(p, axis) {
+  let lo, hi;
+  if (axis === 'y') { lo = FIG_TOP - p.by; hi = floorTop - 25 - p.by; }
+  else {
+    let a = WALL + 16, b = worldW - WALL - 16;
+    for (const q of platforms) {
+      if (q.bx1 <= p.bx0) a = Math.max(a, (q.bx1 + p.bx0 + DRIFT_GAP) / 2);
+      else if (q.bx0 >= p.bx1) b = Math.min(b, (q.bx0 + p.bx1 - DRIFT_GAP) / 2);
+    }
+    lo = a - p.bx0; hi = b - p.bx1;
+  }
+  return [clamp(lo, -DRIFT_MAX, 0), clamp(hi, 0, DRIFT_MAX)];
+}
+// The axes ledge p has room to drift on
+const driftAxes = p => ['x', 'y'].filter(a => { const [lo, hi] = driftRoom(p, a); return hi - lo >= DRIFT_MIN; });
+// Ledge p's offset on its drift's axis at the time t
+function driftAt(d, t) {
+  return (d.lo + d.hi) / 2 + (d.hi - d.lo) / 2 * Math.sin(2 * Math.PI * (t - d.t0) / d.period + d.phase);
+}
+// Sets ledge p drifting on axis from where it is now, the way dir (1 or -1) first, over a period
+// of about per seconds, lengthened so it never passes DRIFT_SPEED
+function setDrift(p, axis, per, dir) {
+  const [lo, hi] = driftRoom(p, axis), half = (hi - lo) / 2, cur = axis === 'x' ? p.ox : p.oy;
+  const a = Math.asin(clamp((cur - (lo + hi) / 2) / half, -1, 1));
+  p.drift = { axis, lo, hi, period: Math.max(per, 2 * Math.PI * half / DRIFT_SPEED), t0: ledgeClock, phase: dir > 0 ? a : Math.PI - a };
+}
+// A ledge laid out again (a resize, Floating platforms turned off and on) takes the drift d of the
+// one it replaces, over its own room, and is put where that drift has it now
+function redrift(p, d) {
+  if (!driftAxes(p).includes(d.axis)) return;
+  const [lo, hi] = driftRoom(p, d.axis);
+  p.drift = { ...d, lo, hi, period: Math.max(d.period, Math.PI * (hi - lo) / DRIFT_SPEED) };
+  const o = driftAt(p.drift, ledgeClock);
+  if (d.axis === 'x') { p.ox = o; p.x0 += o; p.x1 += o; } else { p.oy = o; p.y += o; }
+}
+// Picks which ledges drift this round, and how: each one with room drifts more often than not,
+// and at least one does. Draws from fightRand only with the setting on.
+function pickDrifts() {
+  for (const p of platforms) p.drift = null;
+  if (!cfg.moving || !platforms.length) return;
+  const go = p => { const axes = driftAxes(p); setDrift(p, axes[Math.floor(rand(0, axes.length))], rand(7, 11), rand(0, 1) < 0.5 ? 1 : -1); };
+  for (const p of platforms) if (driftAxes(p).length && rand(0, 1) < 0.6) go(p);
+  const can = platforms.filter(p => driftAxes(p).length);
+  if (can.length && !platforms.some(p => p.drift)) go(can[Math.floor(rand(0, can.length))]);
+}
+// Every ledge back where it is laid out, drifting no more, as a round starts
+function resetDrift() {
+  ledgeClock = 0;
+  for (const p of platforms) {
+    p.drift = null;
+    if (p.ox || p.oy) { p.x0 = p.bx0; p.x1 = p.bx1; p.y = p.by; p.ox = p.oy = 0; ledgeGen++; }
+  }
+}
+// Where ledge p will be secs from now, as { x0, x1, y }: where it is, if it does not drift
+function ledgeAhead(p, secs) {
+  if (!p.drift) return p;
+  const d = driftAt(p.drift, ledgeClock + secs) - (p.drift.axis === 'x' ? p.ox : p.oy);
+  return p.drift.axis === 'x' ? { x0: p.x0 + d, x1: p.x1 + d, y: p.y } : { x0: p.x0, x1: p.x1, y: p.y + d };
+}
+// Where ledge s will be at the top of a jump from the screen height feet that clears its top by
+// 30, as [x0, x1, y]: its stretch inside the walls (span) and its top. A ledge that does not drift
+// is where it is.
+function jumpAt(s, feet) {
+  const at = s.drift ? ledgeAhead(s, Math.sqrt(2 * Math.max(0, feet - s.y + 30) / G)) : s;
+  return [Math.max(WALL, at.x0), Math.min(worldW - WALL, at.x1), at.y];
+}
+// The setting changed: turned on, the ledges start drifting from where they are; turned off,
+// they stop there until the next round lays them out again
+function driftSetting() {
+  if (!cfg.moving) for (const p of platforms) p.drift = null;
+  else if (!platforms.some(p => p.drift)) pickDrifts();
+}
+// keep(o, a, b, c) for each drifting ledge and each prop on one, so they are drawn on the way
+// between steps as the fighters are (takeBefore)
+function driftKeep(keep) {
+  for (const p of platforms) {
+    if (!p.drift) continue;
+    keep(p, 'x0', 'x1', 'y');
+    for (const q of props) if (q.s === p) keep(q, 'x', 'y');
+  }
+}
+// Where the ledges are, for a knockout replay's record, once one has drifted (else null); and
+// putting them where such a record has them, which returns where they were (null: left as they are)
+function ledgeSnap() {
+  return platforms.some(p => p.ox || p.oy) ? platforms.map(p => [p.x0, p.x1, p.y]) : null;
+}
+function ledgePut(s) {
+  if (!s || s.length !== platforms.length) return null;
+  const was = platforms.map(p => [p.x0, p.x1, p.y]);
+  platforms.forEach((p, k) => { [p.x0, p.x1, p.y] = s[k]; });
+  return was;
+}
+// Each drifting ledge moves on by this step's share of its drift, carrying what is on it
+function driftLedges(dt) {
+  ledgeClock += dt;
+  for (const p of platforms) {
+    if (!p.drift) continue;
+    const x = p.drift.axis === 'x', d = driftAt(p.drift, ledgeClock) - (x ? p.ox : p.oy);
+    if (d) carryLedge(p, x ? d : 0, x ? 0 : d);
+  }
+}
+// Moves ledge p by dx, dy and whatever is on its top with it. A ragdoll lying across its end
+// down to the floor is not carried whole: it simulates again, to slide or fall as the ledge goes.
+function carryLedge(p, dx, dy) {
+  const on = (x, y, r) => x >= p.x0 && x <= p.x1 && Math.abs(y - (p.y - r)) <= 1;
+  const riders = [], rags = [];
+  for (const f of fighters) {
+    if (f.state === 'wait') continue;
+    if (f.rag) {
+      const P = f.rag.pts, line = k => (k === 'head' ? L.head : 1.5);
+      if (!Object.keys(P).some(k => on(P[k].x, P[k].y, line(k)))) continue;
+      if (Object.keys(P).some(k => P[k].y >= groundY(f.z) - line(k) - 2)) f.rag.age = Math.min(f.rag.age, 3.5);
+      else rags.push(f.rag);
+    } else if (f.state === 'thrown' ? f.th && f.th.on === p : f.alt > 0 && !f.aloft() && ledgeOf(f) === p) riders.push(f);
+  }
+  const its = items.filter(it => it.rest && it.alt > 0 && ledgeOf(it) === p);
+  const marks = fx.filter(o => o.type === 'crack' && o.kind === 'ground' && on(o.x, o.y, 0));
+  p.x0 += dx; p.x1 += dx; p.y += dy; p.ox += dx; p.oy += dy;
+  ledgeGen++;
+  for (const f of riders) {
+    if (f.state === 'thrown') { f.th.hx1 += dx; f.th.hy1 += dy; } else f.x += dx;
+    f.alt -= dy;
+    if (f.settle) { f.settle.x += dx; f.settle.y += dy; }
+  }
+  for (const r of rags) {
+    for (const k in r.pts) { const o = r.pts[k]; o.x += dx; o.px += dx; o.y += dy; o.py += dy; if (o.sx !== undefined) { o.sx += dx; o.sy += dy; } }
+  }
+  for (const it of its) { it.x += dx; it.alt -= dy; }
+  for (const q of props) if (q.s === p) { q.x += dx; q.y += dy; }
+  // A crack's lines may be shared with a knockout replay's record, so they are copied
+  for (const o of marks) { o.x += dx; o.y += dy; o.lines = o.lines.map(l => l.map(([x, y]) => [x + dx, y + dy])); }
+}
+
+export {
+  WALL, FLOOR, isFloor, layoutPlatforms, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
+  platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
+  chipLand, ragPlatform, ragOnLedge, ragCorners, drawPlatforms, ledges, ledgeGen, pickDrifts,
+  resetDrift, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
+};

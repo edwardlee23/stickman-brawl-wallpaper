@@ -3,11 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { exposeFighters, parseArgs, launchOptions } from '../scripts/record-demo.mjs';
+import { source } from './load-main.mjs';
 
 test('the demo recorder can hand the fighters to the page', () => {
   const src = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8');
-  const out = exposeFighters(src);
-  assert.match(out, /window\.__fighters = \(\) => fighters;\nrequestAnimationFrame\(frame\);\n\}\)\(\);\n$/);
+  assert.match(exposeFighters(src), /window\.__fighters = \(\) => fighters;\nrequestAnimationFrame\(frame\);\nexport \{[^}]*\};\n$/);
+  // The tests' one script of every module (#620), and a single-file main.js from before them
+  assert.match(exposeFighters(source), /window\.__fighters = \(\) => fighters;\nrequestAnimationFrame\(frame\);\n\}\)\(\);\n$/);
+  assert.match(exposeFighters('(() => {\nrequestAnimationFrame(frame);\n})();\n'), /window\.__fighters = \(\) => fighters;\nrequestAnimationFrame\(frame\);\n\}\)\(\);\n$/);
 });
 
 test('the demo recorder refuses a main.js it cannot patch', () => {

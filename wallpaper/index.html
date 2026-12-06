@@ -11,6 +11,16 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<script src="main.js"></script>
+<script>
+  // main.js is a module, and a module runs only once the page is parsed. Settings Wallpaper
+  // Engine hands over before then wait here, and main.js applies them once it has started.
+  window.wallpaperPropertyListener = {
+    early: [],
+    applyUserProperties(p) { this.early.push(['applyUserProperties', p]); },
+    applyGeneralProperties(p) { this.early.push(['applyGeneralProperties', p]); },
+    setPaused(v) { this.early.push(['setPaused', v]); },
+  };
+</script>
+<script type="module" src="main.js"></script>
 </body>
 </html>

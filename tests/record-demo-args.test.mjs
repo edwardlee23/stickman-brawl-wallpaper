@@ -2,8 +2,8 @@
 // and the scan counts move styles from the fighters main.js really has (issue #224).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { source } from './load-main.mjs';
 import { exposeFighters, fixedClock, countMoveStyles, parseArgs } from '../scripts/record-demo.mjs';
 
 test('--seed takes 0 to 4294967295, the seeds ?seed= takes', () => {
@@ -50,7 +50,7 @@ function page(seed) {
   });
   context.window = context;
   vm.runInContext(fixedClock(seed), context);
-  const src = exposeFighters(readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8'));
+  const src = exposeFighters(source);   // Every module as one script (#620)
   vm.runInContext(src, context, { filename: 'wallpaper/main.js' });
   return context;
 }

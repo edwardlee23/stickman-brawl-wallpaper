@@ -2,7 +2,11 @@
 // pinned so that a change to any of them fails a test instead of passing unnoticed (#508).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SECS } from '../scripts/record-demo.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -49,9 +53,26 @@ test('Dependabot updates merge themselves by squash, once the check passes (#508
   assert.equal(merges[0].trim(), 'run: gh pr merge --auto --squash "$PR_URL"');
 });
 
-test('npm run check checks the syntax of main.js, then runs the tests (#508)', () => {
+test('npm run check checks the syntax of every module, then runs the tests (#508, #620)', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.equal(pkg.scripts.check, 'node --check wallpaper/main.js && node --test');
+  assert.equal(pkg.scripts.check, 'node scripts/check-syntax.mjs && node --test');
+  // The modules are read as ES modules: export and import are only allowed there
+  assert.equal(pkg.type, 'module');
+});
+
+test('the syntax check fails on a module with a syntax error, and passes wallpaper/ (#620)', () => {
+  const script = fileURLToPath(new URL('../scripts/check-syntax.mjs', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'check-syntax-'));
+  try {
+    writeFileSync(join(dir, 'a.js'), "export const a = 1;\n");
+    writeFileSync(join(dir, 'b.js'), "import { a } from './a.js';\nexport const b = a +;\n");
+    assert.equal(spawnSync(process.execPath, [script, dir]).status, 1);
+    writeFileSync(join(dir, 'b.js'), "import { a } from './a.js';\nexport const b = a + 1;\n");
+    assert.equal(spawnSync(process.execPath, [script, dir]).status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(spawnSync(process.execPath, [script]).status, 0);
 });
 
 test('the demo records six fighters for 14 seconds, as its header and the README say (#508)', () => {

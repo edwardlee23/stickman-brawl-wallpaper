@@ -1,0 +1,68 @@
+// AI: whom a fighter goes for, and which move it picks (issue #620)
+import { cfg } from './config.js';
+import { rand } from './util.js';
+import { MOVES, SPECIALS } from './moves.js';
+import { worldW, groundY, isEnemy, fighters } from './world.js';
+import { platformAlt } from './platforms.js';
+import { reachable } from './reach.js';
+import { musicSpecial } from './music.js';
+import { ruleTarget } from './rounds.js';
+
+function pickTarget(me) {
+  const forced = ruleTarget(me); if (forced !== undefined) return forced;
+  let best = null, bs = Infinity;
+  for (const e of fighters) {
+    if (!e.alive || !isEnemy(me, e)) continue;
+    // Opponents already targeted by many fighters score lower, so big crowds split into several fights instead of one pile.
+    let crowd = 0;
+    for (const o of fighters) if (o !== me && o.alive && o.target === e) crowd++;
+    const s = crowd * 30 + Math.abs(e.x - me.x) + Math.abs(e.z - me.z) * 2 + (e.hittable ? 0 : 80) +
+      (e === me.target ? -20 : 0) + rand(0, 40);
+    if (s < bs) { bs = s; best = e; }
+  }
+  return best;
+}
+// The target's altitude seen from me's depth: its height above the surface it stands on or
+// would land on, plus that surface's altitude at me's depth. A ledge top is at one screen height
+// at every depth, so two fighters on one ledge are level whatever their depths (#350).
+function altSeen(me, t) {
+  return platformAlt(t.x, t.z, groundY(t.z) - t.alt) > 0 ? t.alt + me.z - t.z : t.alt;
+}
+function pickMove(me, t, dist) {
+  let items = [];
+  // Height is measured from the surface the fighter stands on, so a ledge is not the air
+  const tAir = t && altSeen(me, t) - me.surfaceAlt() > 50, meAir = me.aloft();
+  for (const m of MOVES) {
+    if (!cfg.styles[m.style] || meAir) continue;
+    items.push([m, m.w * (tAir ? 0.15 : 1)]);
+  }
+  for (const m of SPECIALS) {
+    if (!cfg.styles[m.style] || m.reactive || (meAir && !m.air) || (t && !reachable(me, m, t))) continue;
+    if (m.needWall && Math.min(me.x, worldW - me.x) > 320) continue;
+    items.push([m, m.w * 1.6 * (tAir && m.antiAir ? 3 : 1) * musicSpecial()]);
+  }
+  // Every special of the styles that are on ruled out for this target, as from a ledge over it:
+  // still one of those specials rather than a move of a style that is off (#459). On the ground it
+  // waits to start until the fighter has moved to where it fits (see updIdle). Not in the air,
+  // where it would start at once: the martial-arts moves below are never started there, so the
+  // fighter waits instead (#338)
+  if (!items.length && !meAir) {
+    for (const m of SPECIALS) {
+      if (!cfg.styles[m.style] || m.reactive) continue;
+      if (m.needWall && Math.min(me.x, worldW - me.x) > 320) continue;
+      items.push([m, m.w]);
+    }
+  }
+  // Every style turned off: fight with all the martial-arts moves rather than stand still (see README)
+  if (!items.length) for (const m of MOVES) items.push([m, m.w]);
+  // Given a distance, only the moves that reach it, when any of them does
+  if (dist !== undefined) {
+    const near = items.filter(([m]) => dist >= m.range[0] && dist <= m.range[1]);
+    if (near.length) items = near;
+  }
+  let r = rand(0, items.reduce((s, it) => s + it[1], 0));
+  for (const [m, w] of items) { r -= w; if (r <= 0) return m; }
+  return items[items.length - 1][0];
+}
+
+export { pickTarget, altSeen, pickMove };

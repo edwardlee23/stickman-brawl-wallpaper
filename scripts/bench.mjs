@@ -15,7 +15,8 @@
 //   node scripts/bench.mjs --gpu                  # GPU canvas instead of software
 //   node scripts/bench.mjs --profile --res 4k --count 16   # also the functions that cost most
 //   node scripts/bench.mjs --json out.json        # also write every case's numbers
-//   node scripts/bench.mjs --main old/main.js     # time another copy of main.js, to compare
+//   node scripts/bench.mjs --main old/main.js     # time a single-file main.js from before the modules
+//   node scripts/bench.mjs --main old/wallpaper   # time another copy of the wallpaper folder
 //   node scripts/bench.mjs --weather rain         # with Weather on too: rain, snow or random (#625)
 //
 // Chrome records what a canvas draws and paints it later, so each frame reads one pixel back to
@@ -43,10 +44,15 @@ export const HEAVY = {
 };
 
 // main.js with update() and render() timed: each is renamed and called from a wrapper that adds
-// its real time to window.__bench. What they do is not changed.
-export function instrument(src) {
+// its real time to window.__bench. What they do is not changed. With partial, a module that has
+// only one of them, or neither, is served with what it has wrapped (the modules, #620); runCase
+// checks that both were timed.
+export function instrument(src, { partial = false } = {}) {
   const wrap = (s, head, name, params) => {
-    if (!s.includes(head)) throw new Error('main.js no longer has ' + head);
+    if (!s.includes(head)) {
+      if (partial) return s;
+      throw new Error('main.js no longer has ' + head);
+    }
     return s.replace(head, `function ${name}(${params}) { const t0 = __benchNow(); try { return ${name}__(${params}); } finally { __bench.${name} += __benchNow() - t0; } }
 ` + head.replace(name + '(', name + '__('));
   };
@@ -131,8 +137,12 @@ function topFunctions(profile, n = 25) {
 }
 
 async function runCase(browser, opt, res, count, seed) {
+  // --main names a single-file main.js from before the modules (#620), served in main.js's place,
+  // or a wallpaper folder, whose modules are served instead of these
+  const dir = opt.main && fs.statSync(opt.main).isDirectory();
   const page = await openPage(browser, seed, { query: '?count=' + count + '&mode=ffa&sound=0', init: benchInit(), size: RES[res],
-    source: src => instrument(opt.main ? fs.readFileSync(opt.main, 'utf8') : src) });
+    file: name => !opt.main ? null : dir ? path.join(opt.main, name) : name === 'main.js' ? opt.main : null,
+    source: (src, name) => instrument(src, { partial: !(opt.main && !dir && name === 'main.js') }) });
   try {
     await page.evaluate(`window.__musicFrame = ${musicFrame}`);
     await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), opt.weather ? { ...HEAVY, weather: v(opt.weather) } : HEAVY);
@@ -142,6 +152,8 @@ async function runCase(browser, opt, res, count, seed) {
     if (opt.profile) { cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.start'); }
     const rows = await page.evaluate(runFrames, [Math.round(opt.seconds * FPS), 0]);
     const top = cdp ? topFunctions((await cdp.send('Profiler.stop')).profile) : null;
+    const timed = await page.evaluate(() => window.__bench);
+    if (!(timed.update > 0 && timed.render > 0)) throw new Error('update() and render() were not both timed: ' + JSON.stringify(timed));
     return { res, count, seed, ...summarize(rows), top };
   } finally {
     await page.close();
