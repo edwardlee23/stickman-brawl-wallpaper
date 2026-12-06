@@ -1347,6 +1347,7 @@ class Fighter {
     this.startMove(MOVE_BY.substitute, true);
     // Hidden until u_substitute fades it in: render() may draw it before its next update (#310)
     this.alpha = 0;
+    this.retake();
   }
 
   u_wallrun(dt) {
@@ -1885,6 +1886,18 @@ class Fighter {
       const J = this.joints();
       this.x += H.x - J.hip.x; this.alt -= H.y - J.hip.y;
     }
+    this.retake();
+  }
+
+  // Takes the joints the step keeps and draws (W, V) again where the body now is. The step takes
+  // them before the hits land, so a hit that moves its target (a substitution behind the attacker,
+  // the ice holding a body by its hip, which lifts it onto the ledge beside it) left them where the
+  // body had been for a step: on the floor under the ledge it now stood on, or a foot sunk into
+  // that ledge (#718). A body not yet placed (no W) or a ragdoll has nothing to take again
+  retake() {
+    if (!this.W || this.rag) return;
+    this.W = this.settled(this.joints());
+    this.V = this.viewJoints();
   }
 
   launch(vx, va, quiet) {
