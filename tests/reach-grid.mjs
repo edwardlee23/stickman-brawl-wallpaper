@@ -84,3 +84,55 @@ export function runGrid(group) {
 
 // The cells of a move where the model and the hit disagree
 export const misses = cells => cells.filter(c => c.pred !== c.hit);
+
+// Depths of the target for an attacker in the air: in reach of every move, at the edge of a shot's
+// 16 (#670: 18 and 19 are past it, within the 20 the air once took), of the beam's 22, and past it
+export const AIR_DEPTHS = [0, 12, 16, 18, 19, 25];
+// The grid with the attacker in the air (#670): every special a fighter starts in the air, the
+// attacker 80 above the floor, its target standing on the floor at each depth and distance. In
+// each cell, started notes whether updAir starts the move (pickMove made to pick it), pred what
+// inReach says, and hit whether the move, run for real, lands. Returns { [move id]: [{ at, pred, started, hit }] }
+export function runAirGrid() {
+  const out = {};
+  const { game, window } = loadMain({ seed: 1, look: false, expose: EXPOSE, properties: { platforms: { value: false } },
+    patch: src => {
+      const at = 'const m = pickMove(this, t);';
+      if (!src.includes(at)) throw new Error('updAir no longer has ' + at);
+      return src.replace(at, () => 'const m = window.__force || pickMove(this, t);');
+    } });
+  const inn = window.__in, Wd = game.worldW;
+  let n = 0;
+  for (const m of movesOf(game, inn, 'specials').filter(m => m.air)) {
+    const cells = out[m.id] ??= [];
+    const r0 = m.range[0], r1 = Math.min(m.range[1], 500);
+    for (const dz of AIR_DEPTHS) for (const k of SHARES) {
+      const dir = n++ % 2 ? -1 : 1, dist = r0 + (r1 - r0) * k, z = 40, ax = Wd / 2 - dir * dist / 2, ex = ax + dir * dist;
+      const [a, e] = game.fighters;
+      game.shots.length = 0; game.items.length = 0;
+      a.setState('idle'); e.setState('idle');
+      Object.assign(a, { x: ax, z, alt: 80, va: 0, vx: 0, vz: 0, facing: dir, hp: 1000, cool: 0, retarget: 99, target: e,
+        hover: false, invis: false, alpha: 1, held: null, evade: 0, dash: 0, dashed: true, dj: true, subFrom: null });
+      Object.assign(e, { x: ex, z: z + dz, alt: 0, va: 0, vx: 0, vz: 0, facing: -dir, hp: 1000,
+        cool: 99, retarget: 99, target: a, hover: false, invis: false, alpha: 1, held: null, evade: 0, dash: 0, subFrom: null });
+      a.setState('air'); a.dashed = true; a.dj = true; a.cool = 0;
+      e.setState('hit'); e.dur = 99; e.st = 1; e.pose = inn.clonePose(inn.GUARD);
+      e.update = () => { e.W = e.joints(); };
+      for (const f of game.fighters) f.W = f.joints();
+      const pred = inn.inReach(a, m, e);
+      window.__force = m;
+      a.updAir(DT);
+      window.__force = null;
+      const started = a.state === 'attack' && a.move === m;
+      if (!started) { a.setState('air'); a.startMove(m); }
+      let hit = false;
+      for (let t = 0; t < 4; t += DT) {
+        game.update(DT, 0);
+        if (e.hp < 1000 || e.state !== 'hit' || e.st < 1) { hit = true; break; }
+        if (a.state !== 'attack') { if (!game.shots.length) break; if (a.state !== 'hit') { a.setState('hit'); a.dur = 99; } }
+      }
+      delete e.update;
+      cells.push({ at: `in the air at the floor, ${Math.round(dist)} away, depth ${dz}`, pred, started, hit });
+    }
+  }
+  return out;
+}

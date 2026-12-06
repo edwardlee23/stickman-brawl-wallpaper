@@ -633,9 +633,10 @@ class Fighter {
       addFx({ type: 'ring', x: this.x, y: groundY(this.z) - this.alt, r0: 3, r1: 22, dur: 0.2, w: 1.5, flat: true });
     } else {
       const m = pickMove(this, t);
-      const dist = Math.abs(dx);
-      // As on the ground, no move starts at a target that cannot be hit (#338)
-      if (m && m.type && m.air && t.hittable && dist >= m.range[0] && dist <= m.range[1] && Math.abs(t.z - this.z) < 20) this.startMove(m);
+      // As on the ground, no move starts at a target that cannot be hit (#338), nor at one out of
+      // the move's reach: its range, its depth (16 for a shot, which flies at the thrower's) and
+      // what else its reach model asks (#670)
+      if (m && m.type && m.air && t.hittable && inReach(this, m, t)) this.startMove(m);
       else this.cool = rand(0.15, 0.4);
     }
   }
