@@ -153,7 +153,7 @@ test('the shot check catches the changes #468 names', () => {
 
 // The captions these GIFs have in README.md name events a shifted random sequence can lose
 // (#466); --check replays each clip and asserts that what shows lists happens
-test('each GIF whose caption names an event lists it in shows, for --check (#466)', () => {
+test('each GIF whose caption names an event lists it in shows, for --check (#466, #683)', () => {
   const want = {
     'styles-sumo': { moves: ['tsuppari', 'oshidashi', 'uwatenage'] },
     'styles-super': { moves: ['blast', 'wallrun', 'slam'] },
@@ -163,7 +163,25 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'slow-motion': { ko: true },
     items: { item: 'boomerang' },
     'click-blast': { launched: 1 },
+    props: { fx: ['planks'] },
+    weather: { moves: ['fireball'] },
+    tournament: { ko: true },
+    'knockout-replay': { ko: true },
   };
+  // GIFs whose caption names nothing shows can check: no move, effect, item, launch or knockout
+  // (#683). Each one moved here needs a reason
+  const nothing = {
+    platforms: 'fighters jumping between ledges: no event, the ledges are in every frame',
+    'moving-platforms': 'ledges drifting: they move in every frame',
+    ladder: 'two fight while the rest cheer: the cheer is a pose, in every frame',
+    music: 'lines glowing on each beat: the recorder feeds the beat',
+  };
+  const gifs = SHOTS.filter(s => s.secs).map(s => s.name);
+  for (const name of gifs) {
+    assert.ok((name in want) !== (name in nothing), name + (name in want ? ' is listed both as showing events and as having none' : ' is a GIF with no shows: give it one, or name it in nothing with a reason'));
+  }
+  for (const name of [...Object.keys(want), ...Object.keys(nothing)]) assert.ok(gifs.includes(name), name + ' is not a GIF in the list');
+  for (const name of Object.keys(nothing)) assert.equal(SHOTS.find(s => s.name === name).shows, undefined, name + ' has shows: pin it in want');
   for (const [name, shows] of Object.entries(want)) assert.deepEqual(SHOTS.find(s => s.name === name).shows, shows, name);
   // The items clip waits for the boomerang its caption names, not for whatever drops first
   assert.equal(SHOTS.find(s => s.name === 'items').item.kind, 'boomerang');
