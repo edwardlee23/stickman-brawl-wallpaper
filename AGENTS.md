@@ -18,7 +18,7 @@ other modules in `wallpaper/` (#620).
 ```bash
 npm ci            # installs nothing today, but keeps CI and local runs alike
 npm run check     # syntax check of every module in wallpaper/, then the tests in tests/
-node scripts/soak.mjs   # the soak test's full matrix (about 5 minutes)
+node scripts/soak.mjs   # the soak test's full matrix (about 15 minutes)
 ```
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
@@ -36,9 +36,7 @@ each); the nightly workflow
 `.github/workflows/soak.yml` runs the full matrix, seeds 1 to 3, two minutes
 each. A failure prints its case, seed and step; replay it with
 `node scripts/soak.mjs --case "<case>" --seed <n>` (`--seconds`, `--stress 0`
-for a plain fight, `--list` for the cases). Breaks already filed are listed in
-`KNOWN` in `tests/soak.mjs`, each with its issue, and skipped;
-`--known <name>` checks one again, and its fix sets the entry to `null`.
+for a plain fight, `--list` for the cases).
 
 To see the wallpaper in a browser, run `node scripts/serve.mjs` and open the
 address it prints (`?count=8&mode=teams` works there): Chrome runs no module
@@ -54,7 +52,7 @@ before the modules have run: a stand-in `wallpaperPropertyListener` in
 applies what it kept just before its first frame. The tests' loader
 (`tests/load-main.mjs`) runs the modules as one script, in the order a browser
 runs them, without their `import` and `export` lines, so a test can patch or
-reach any module's names; a top-level name is therefore used by one module only.
+reach any module's names; a top-level name is therefore defined in one module only.
 The recorders and the benchmark serve `wallpaper/` from a server of their own.
 
 Re-record `demo.gif` after a change people can see in the fight, such as a
@@ -98,8 +96,9 @@ same order. The tests check that the list, `docs/images/` and the READMEs agree.
 
 The benchmark (`scripts/bench.mjs`, #621) measures what a frame costs: fixed
 seeds at 1080p and 4K with 2, 8 and 16 fighters and every heavy setting on
-(Floating platforms, Items, React to music fed a beat, Day and night, health
-bars, names, headgear, the score, flashes and shake). It runs on the
+(Floating platforms, Moving platforms, Items, Props, React to music fed a beat,
+Day and night, health bars, names, headgear, the score, the slow-motion finish,
+Knockout replay, flashes and shake). It runs on the
 recorders' clock, 1/60 s a frame, so a seed gives the same fight every run,
 and prints each case's frame time (median and p95) and the share spent in
 `update()`, in `render()` and in painting the canvas. The canvas is drawn in
