@@ -19,7 +19,7 @@ import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
 import { bg, bgHash, drawRand, drawBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
-import { drawTitle } from './letters.js';
+import { bannerSpot, drawTitle } from './letters.js';
 import { paused } from './main.js';
 
 // A shadowBlur of px device pixels as at 1280 x 720, dpr 1 and figure size 100% (a world scale
@@ -663,9 +663,9 @@ function drawScene() {
   if (replay.phase === 'play') drawReplayTag();
   // The win banner waits for a knockout replay to end (#624)
   else if (roundOver && !replay.phase) {
-    ctx.globalAlpha = clamp(roundTimer, 0, 1);
     // Lettered in drawn strokes, or in the font for a name the letters do not cover (#731)
-    drawTitle(winnerText(), worldW / 2, worldH * 0.2, 26, worldW - 28, 'center', winnerColor(), 6);
+    const text = winnerText(), at = bannerSpot(text);
+    drawTitle(text, at.x, at.y, at.px, at.max, 'center', winnerColor(), 6, clamp(roundTimer, 0, 1));
   }
   ctx.globalAlpha = 1;
 }

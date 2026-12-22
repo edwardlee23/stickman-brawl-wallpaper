@@ -123,9 +123,8 @@ const replayTagWidth = () => titleWidth(REPLAY_TEXT, REPLAY_PX, worldW / 3);
 const replayTagLeft = () => worldW - 12 - replayTagWidth() - 11;
 function drawReplayTag() {
   const x = worldW - 12, y = 26;
-  ctx.globalAlpha = 0.9;
-  const { x0 } = drawTitle(REPLAY_TEXT, x, y, REPLAY_PX, worldW / 3, 'right', '#ffffff', 4);
-  ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(x0 - 7, y - 6, 4, 0, Math.PI * 2); ctx.fill();
+  const { x0 } = drawTitle(REPLAY_TEXT, x, y, REPLAY_PX, worldW / 3, 'right', '#ffffff', 4, 0.9);
+  ctx.globalAlpha = 0.9; ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(x0 - 7, y - 6, 4, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
 }
 
