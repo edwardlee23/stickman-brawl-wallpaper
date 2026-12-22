@@ -156,7 +156,8 @@ and `docs/images/` recorded again must come out byte for byte the same.
   (a gate that passes only when both shards of the `test` job, each running
   `npm run check` on half the test files, passed; #637; `scripts/shard.mjs` splits the
   files by the times in `scripts/shard-times.json`, so the two take about as long, #687:
-  run `node scripts/shard.mjs --measure` again when a test file that takes long is added),
+  run `node scripts/shard.mjs --measure` again when a test file that takes long is added;
+  a test fails once more than 10 files have no time, #789),
   run on a branch that is up to date with `main` (`strict`, #553): a pull
   request behind `main` is rebased and checked again before it merges, so two
   pull requests that pass alone cannot break `main` together. Merge by squash

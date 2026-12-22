@@ -111,16 +111,29 @@ test('Tournament: the waiting fighters do not step in during a match', () => {
 function texts(props, width = 1280, height = 720) {
   const drawn = [];
   const ctx = new Proxy({}, { get: (o, k) => k === 'fillText' ? (t, x, y) => drawn.push(t) : k === 'measureText' ? t => ({ width: String(t).length * 5 }) : () => ({ addColorStop() {} }), set: () => true });
-  const { game } = load(5, { props, load: { ctx, width, height } });
+  const { game, we } = load(5, { props, load: { ctx, width, height } });
   drawn.length = 0;
   game.render();
-  return { drawn, game };
+  return { drawn, game, we };
 }
 test('Tournament: the bracket shows only with Show score on', () => {
   const off = texts({ showscore: { value: false } }).drawn;
   const on = texts({ showscore: { value: true } }).drawn;
   assert.ok(on.length >= off.length + 5, 'no bracket labels drawn with Show score on');
   assert.ok(!off.some(t => /^#\d+$/.test(t)), 'bracket labels drawn with Show score off');
+});
+test('Tournament: a switch to any team mode drops the tournament and takes its bracket off the screen (#788)', () => {
+  for (const mode of ['teams', 'teams3', 'teams4']) {
+    const { drawn, game, we } = texts({ showscore: { value: true } });
+    assert.ok(game.tournament && drawn.some(t => /^#\d+$/.test(t)), 'no bracket before the switch');
+    we.applyUserProperties({ gamemode: { value: mode } });
+    assert.equal(game.tournament, null, mode + ': the tournament goes on');
+    assert.equal(game.bracketBox(), null, mode + ': the bracket keeps its place');
+    drawn.length = 0;
+    game.render();
+    assert.ok(drawn.length, mode + ': no score drawn');
+    assert.deepEqual(drawn.filter(t => /^#\d+$/.test(t)), [], mode + ': bracket labels still drawn');
+  }
 });
 for (const [w, h] of [[1280, 720], [1280, 1024], [720, 1280], [3840, 2160]]) {
   for (const scale of [50, 100, 200]) {

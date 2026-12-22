@@ -80,6 +80,8 @@ for (const [mode, teams] of MODES) {
         const at = n + ' fighters, ' + width + ' x ' + height, row = [...game.fighters].sort((a, b) => a.x - b.x);
         assert.equal(new Set(row.map(f => f.team)).size, Math.min(teams, n), at);
         for (let i = 1; i < n; i++) assert.notEqual(row[i].team, row[i - 1].team, at + ': ' + row.map(f => f.team));
+        // Fighters face right and left in turn, as with two teams, not each team one way (#788)
+        assert.deepEqual(Array.from(game.fighters, f => f.facing), Array.from(game.fighters, (_, i) => (i % 2 ? -1 : 1)), at + ': facing');
         const gap = (game.worldW - 80) / n;
         for (const [i, f] of row.entries()) assert.ok(Math.abs(f.x - (40 + gap * (i + 0.5))) < 1e-6, at + ': #' + (f.id + 1) + ' at ' + f.x);
         // As even as the count allows

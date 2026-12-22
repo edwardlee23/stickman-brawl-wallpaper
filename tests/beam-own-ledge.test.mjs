@@ -6,11 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
+import { REACHABLE, picksOf } from './frozen-picks.mjs';
 
 const DT = 1 / 60;
 
 function load(seed) {
-  return loadMain({ seed, look: false, properties: { platforms: { value: true } } }).game;
+  return loadMain({ seed, look: false, expose: REACHABLE, properties: { platforms: { value: true } } });
 }
 const byId = (game, id) => [...game.MOVES, ...game.SUPER, ...game.MAGIC, ...game.NINJA].find(m => m.id === id);
 const middle = game => game.platforms.reduce((q, r) => (r.y < q.y ? r : q));   // The middle ledge is the highest
@@ -20,13 +21,12 @@ const middle = game => game.platforms.reduce((q, r) => (r.y < q.y ? r : q));   /
 // 400 picks, and, when the beam is fired, whether it ended on a's own ledge all through its firing (after its
 // first 0.1 s, while the hands still swing up from the charge) and whether it hit e.
 function shot(x, tx, side) {
-  const game = load(1);
+  const loaded = load(1), { game } = loaded;
   const p = middle(game), z = 40, [a, e] = game.fighters;
   Object.assign(a, { x, z, alt: game.groundY(z) - p.y, va: 0, vx: 0, vz: 0, facing: side, state: 'idle', hp: 1000, cool: 99, retarget: 99, target: e });
   Object.assign(e, { x: side > 0 ? p.x1 + tx : p.x0 - tx, z, alt: 0, va: 0, vx: 0, vz: 0, facing: -side, state: 'hit', st: 0, dur: 99, hp: 1000, cool: 99, retarget: 99, target: a });
   for (const f of game.fighters) f.W = f.joints();
-  let picks = 0;
-  for (let i = 0; i < 400; i++) if (game.pickMove(a, e).id === 'beam') picks++;
+  const picks = picksOf(loaded, a, e, 'beam');
   a.startMove(byId(game, 'beam'));
   let fired = 0, own = true;
   for (let t = 0; t < 4 && a.state === 'attack'; t += DT) {
@@ -46,7 +46,7 @@ function shot(x, tx, side) {
 let kept = null;
 function cases(each) {
   if (!kept) {
-    const p = middle(load(1));
+    const p = middle(load(1).game);
     kept = [];
     for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
       for (let tx = 40; tx <= 684; tx += 40) kept.push([shot(x, tx, side), `side ${side} x ${x.toFixed(0)} target ${tx} out`]);
