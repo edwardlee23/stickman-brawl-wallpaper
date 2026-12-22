@@ -50,11 +50,12 @@ function scene(search, w, h, props = {}) {
   const won = f => (game.cfg.mode === 'teams' ? f.team === 0 : f === game.fighters[0]);
   const tourney = game.tournament;
   if (tourney) {
-    const bout = game.fighters.filter(f => f.alive && !f.waiting);
+    const bout = game.fighters.filter(f => f.alive && f.state !== 'wait');
     for (const f of bout.slice(1)) { f.hp = 0; f.ko(0, 0); }
   } else for (const f of game.fighters) if (!won(f)) { f.hp = 0; f.ko(0, 0); }
   game.checkRound(0);
   assert.ok(game.roundOver, 'the round did not end');
+  assert.notEqual(game.winnerText, 'DRAW', 'nobody won, so the banner is not the long name it should be');
   // Every side has won some, so the score line is as long as it gets
   for (let i = 0; i < game.score.wins.length; i++) game.score.wins[i] = 9 - (i % 9);
   texts.length = 0; game.render();

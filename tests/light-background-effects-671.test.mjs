@@ -3,22 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, mulberry32 } from './load-main.mjs';
+import { parse } from './color-math.mjs';
 
 const DT = 1 / 120;
 
-// '#rgb', '#rrggbb', 'rgb()', 'rgba()' or 'hsl()' as [r, g, b] in 0 to 255
-function parse(c) {
-  let m;
-  if ((m = /^#([0-9a-f]{6})$/i.exec(c))) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
-  if ((m = /^#([0-9a-f]{3})$/i.exec(c))) return [...m[1]].map(h => parseInt(h + h, 16));
-  if ((m = /^rgba?\(([^)]*)\)$/.exec(c))) return m[1].split(',').slice(0, 3).map(Number);
-  if ((m = /^hsl\(([\d.]+),([\d.]+)%,([\d.]+)%\)$/.exec(c))) {
-    const h = +m[1], s = m[2] / 100, l = m[3] / 100, k = n => (n + h / 30) % 12;
-    const a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
-    return [f(0) * 255, f(8) * 255, f(4) * 255];
-  }
-  throw new Error('cannot read the color ' + c);
-}
 // WCAG relative luminance and contrast ratio
 const lum = c => { const [r, g, b] = parse(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
