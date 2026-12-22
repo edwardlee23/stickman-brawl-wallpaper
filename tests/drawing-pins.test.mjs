@@ -303,7 +303,7 @@ test('a crack stays 5 s, and a floor crack is squashed flat for perspective', ()
 });
 
 // ---------- Text ----------
-test('the score board is drawn at the top left, 24 px down, mostly opaque', () => {
+test('the score board is drawn at the top center, 24 px down, mostly opaque (#728)', () => {
   const w = load();
   w.we.applyUserProperties({ showscore: { value: true } });
   w.frames();
@@ -311,7 +311,8 @@ test('the score board is drawn at the top left, 24 px down, mostly opaque', () =
   w.render();
   const i = w.screen.findIndex(e => e[0] === 'fillText');
   assert.ok(i >= 0, 'no score drawn');
-  assert.equal(w.screen[i][2], 14);
+  // Centered on the world's width (1280 / S): the stub measures every text 40 wide
+  assert.equal(w.screen[i][2], 1280 / S / 2 - 40 / 2);
   assert.equal(w.screen[i][3], 24);
   const alpha = w.screen.slice(0, i).filter(e => e[0] === '=globalAlpha').pop();
   assert.deepEqual(alpha, ['=globalAlpha', 0.85]);

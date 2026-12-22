@@ -14,7 +14,7 @@ import { clearItems } from './items.js';
 import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
 import { colorOf, labelOf } from './render.js';
-import { replayClear, startReplay } from './replay.js';
+import { replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
 let roundOver = false, roundTimer = 0, roundTime = 0, roundWinner = null;   // null: a draw
@@ -37,8 +37,12 @@ function fitFont(weight, px, text, max) {
   const w = ctx.measureText(text).width;   // A test's stub canvas may give no number
   if (typeof w === 'number' && w > max) ctx.font = font(px * max / w);
 }
-// Draws the score line in the top left corner: "RED 5 : 3 BLUE" in teams mode, the top three
-// fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text stays language-neutral.
+// Draws the score line at the top center: "RED 5 : 3 BLUE" in teams mode, the top three
+// fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text stays language-neutral. The top left
+// corner is where Windows puts the desktop icons (issue #728). The line keeps left of where the
+// REPLAY tag is drawn in the top right corner, so it does not move when a replay starts: one too
+// long to be centered clear of the tag moves left, and one too long for that is shrunk. The
+// bracket sits below it, and the win banner lower down.
 function drawScore() {
   const parts = [];
   if (cfg.mode === 'teams') {
@@ -53,11 +57,15 @@ function drawScore() {
   }
   if (!parts.length) return;
   ctx.globalAlpha = 0.85;
+  const right = replayTagLeft() - 8;   // Sets ctx.font, so before the line's own font
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  // Shrunk to fit between the margins on a narrow screen with long names (issue #249)
-  fitFont('700', 14, parts.map(p => p[0]).join(''), worldW - 28);
+  // Shrunk to fit between the left margin and the REPLAY tag on a narrow screen with long names
+  // (issue #249)
+  fitFont('700', 14, parts.map(p => p[0]).join(''), right - 14);
   ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000';
-  let x = 14;
+  let w = 0;
+  for (const [text] of parts) { const m = ctx.measureText(text).width; w += typeof m === 'number' ? m : 0; }
+  let x = Math.max(14, Math.min(worldW / 2 - w / 2, right - w));
   for (const [text, col] of parts) {
     if (col) { ctx.strokeText(text, x, 24); ctx.fillStyle = col; ctx.fillText(text, x, 24); }
     x += ctx.measureText(text).width;

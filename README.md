@@ -83,12 +83,12 @@ look, as below.
 
 ### Show score
 
-"Show score" (off by default) keeps a running tally of round wins in the top
-left corner: `RED 5 : 3 BLUE` in teams mode, or the top three fighters as
-`#3 ×4  #1 ×2` in free-for-all. Draws are not counted, and the tally starts
+"Show score" (off by default) keeps a running tally of round wins at the top
+center of the screen, clear of the desktop icons: `RED 5 : 3 BLUE` in teams
+mode, or the top three fighters as `#3 ×4  #1 ×2` in free-for-all. Draws are not counted, and the tally starts
 over when the number of fighters or the mode changes.
 
-![The score in the top left corner after a red win](docs/images/show-score.png)
+![The score at the top center after a red win](docs/images/show-score.png)
 
 ### Fighter names and head gear
 
