@@ -237,6 +237,8 @@ Each changes the fight a little: in rain a fireball burns paler and does less
 damage, and in snow a fighter knocked back slides a shorter way. Rain and snow
 never flash, with "Reduce flashing and screen shake" on they do not shake
 either, and they read on a light Background color and on every background.
+The Dojo is a room, so there they fall only behind its windows; they change
+the fight there just the same.
 
 ![Rain falling over a fight of fireballs](docs/images/weather.gif)
 
