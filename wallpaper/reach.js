@@ -1,15 +1,14 @@
 // Hit detection, and the reach of each move (#626) that the AI plans with (issue #620)
-import { cfg } from './config.js';
 import { clamp, approach, sgn, mid } from './util.js';
 import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt } from './world.js';
 import {
-  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, ledgeGen, platformAlt
+  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, platformAlt
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG } from './items.js';
-import { slideDrag, reelSlide } from './fx.js';
+import { reelSlide } from './fx.js';
 
 // ---------- Hit detection ----------
 function segDist(px, py, a, b) {
@@ -159,18 +158,10 @@ function reachOf(m) {
 // Whether a height difference d is inside reach R's band, when it has one
 const inBand = (R, d) => R.alt === undefined || Math.abs(d) < R.alt;
 function reachable(me, m, t) {
-  // Remembered per fighter and move while nothing it reads has changed: pickMove asks for every
-  // special, and updIdle asks every step for the move it has queued
-  let memo = REACH_MEMO.get(me);
-  if (!memo) REACH_MEMO.set(me, memo = new Map());
-  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, t.state, motionKey(t), worldW, cfg.platforms, ledgeGen].join(), c = memo.get(m);
-  if (c && c.t === t && c.key === key && c.mw === me.W && c.tw === t.W) return c.v;
-  const R = reachOf(m), v = inBand(R, altSeen(me, t) - me.alt) && (!R.fits || R.fits(me, t, R)) &&
+  const R = reachOf(m);
+  return inBand(R, altSeen(me, t) - me.alt) && (!R.fits || R.fits(me, t, R)) &&
     !(R.soonest && liesBy(t, R.soonest(me, t, R, m)));
-  memo.set(m, { t, key, mw: me.W, tw: t.W, v });
-  return v;
 }
-const REACH_MEMO = new WeakMap();
 // Whether t, tumbling through the air (launched), will have come down lying within T seconds, as
 // updLaunched has it fall: it lands lying on the first surface it comes down onto slower than a
 // bounce, and lying it cannot be hit until it is up again (#668). A body that is not tumbling, or that
@@ -295,11 +286,6 @@ function clonesFit(me, t, R) {
 }
 // Specials that carry their fighter along at a speed of their own instead of slowing it
 const CARRIED = new Set(['barrage', 'rising', 'dive', 'slam', 'teleport', 'wallrun', 'clones', 'smoke']);
-// What aheadX reads of t besides its place, speed and state, for reachable's memo
-function motionKey(t) {
-  const m = t.state === 'attack' ? t.move : null;
-  return [t.dash > 0 ? t.dash : 0, t.evade > 0 ? t.evade : 0, t.rushing, t.facing, m && m.id, m && !m.type ? t.st : 0, slideDrag()].join();
-}
 // The x t will be at T seconds from now if it does nothing new (#750): a dash or a dodge runs for
 // what is left of it, then t slows to its walking speed, or stops, as after a dodge or a rush; a
 // leap slows to the speed it drifts at in the air until it lands; a strike lunges on until it is
