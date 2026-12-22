@@ -81,7 +81,9 @@ function layoutProps() {
 // whose ledge went goes with it, as a crack in it does (#541). The fighters keep their x, so a prop
 // slid onto a body lying or knocked out would break at once: it moves along its surface to the
 // nearest spot clear of bodies and of the other props, and goes, unbroken, when there is none (#677).
-// A resize calls this once the bodies are where it puts them.
+// So does one that would stand inside another prop, as a far narrower world brings them together,
+// and an item left inside a prop moves out of it in depth (#755).
+// A resize calls this once the bodies and the items are where it puts them.
 function placeProps() {
   const ls = ledges();
   for (let i = props.length - 1; i >= 0; i--) {
@@ -92,13 +94,22 @@ function placeProps() {
     }
     const [a, b] = span(p.s);
     p.x = a + p.u * (b - a); p.y = topY(p.s, p.z);
-    if (clearOfBodies(p.kind, p.s, p.x, p.z)) continue;
-    const ok = x => x >= a + p.w / 2 && x <= b - p.w / 2 && clearOfBodies(p.kind, p.s, x, p.z) &&
-      !props.some(q => q !== p && q.s === p.s && Math.abs(q.x - x) < (q.w + p.w) / 2 + 10);
+  }
+  for (let i = props.length - 1; i >= 0; i--) {
+    const p = props[i], [a, b] = span(p.s);
+    // Whether p at x is at least gap away from every other prop on its surface
+    const apart = (x, gap) => !props.some(q => q !== p && q.s === p.s && Math.abs(q.x - x) < (q.w + p.w) / 2 + gap);
+    if (apart(p.x, 0) && clearOfBodies(p.kind, p.s, p.x, p.z)) continue;
+    const ok = x => x >= a + p.w / 2 && x <= b - p.w / 2 && clearOfBodies(p.kind, p.s, x, p.z) && apart(x, 10);
     let to = null;
     for (let d = 8; d <= 160 && to === null; d += 8) to = ok(p.x - d) ? p.x - d : ok(p.x + d) ? p.x + d : null;
     if (to === null) props.splice(i, 1);
     else p.x = to;
+  }
+  for (const it of items) {
+    const z = it.z;
+    clearOfProps(it);
+    if (it.alt > 0) it.alt = Math.max(0, it.alt + it.z - z);   // At the same screen height, on its ledge's top
   }
 }
 // Planks of a broken prop flung from x, y toward dir (0: both ways), landing as debris chips do
@@ -187,11 +198,16 @@ function bodiesBreakProps() {
     }
   }
 }
-// An item dropping over a prop is moved in depth to land clear of it
+// An item dropping over a prop, or left inside one by a resize, is moved in depth to lie clear of
+// it: to the nearest depth clear of every prop near its x, as two may stand close together after a
+// resize (#755). There is always one: each prop takes 26 of the depth, and few are that near.
 function clearOfProps(it) {
-  for (const p of props) {
-    if (Math.abs(it.x - p.x) < p.w / 2 + 8 && Math.abs(it.z - p.z) < PROP_D + 4) it.z = p.z + (it.z >= p.z ? 1 : -1) * (PROP_D + 4);
-  }
+  // One at rest is only in the way of the props on its own surface
+  const near = props.filter(p => Math.abs(it.x - p.x) < p.w / 2 + 8 && (!it.rest || p.s === surfaceOf(it)));
+  const clear = z => z >= 0 && z <= DEPTH && !near.some(p => Math.abs(z - p.z) < PROP_D + 4 - 1e-6);   // Give or take float error
+  if (clear(it.z)) return;
+  const spots = near.flatMap(p => [p.z + PROP_D + 4, p.z - PROP_D - 4]).filter(clear);
+  if (spots.length) it.z = spots.reduce((m, z) => (Math.abs(z - it.z) < Math.abs(m - it.z) ? z : m));
 }
 // A crate (a frame of planks and a brace) or a barrel (bulging staves and two hoops), in wood with
 // a dark outline, which reads on a dark or a light backdrop and on every theme; a cracked one shows it

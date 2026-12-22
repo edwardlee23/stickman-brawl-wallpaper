@@ -85,11 +85,11 @@ function resize() {
   // A body settling from a landing (#630) lies where it lands at once: its eased joints are in
   // the world as it was before the resize
   for (const f of fighters) if (f.W) { f.settle = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
-  // The props slide along their surfaces once the bodies are where the resize puts them, so one is
-  // not slid onto a body lying there (#677)
-  placeProps();
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
+  // The props slide along their surfaces once the bodies and the items are where the resize puts
+  // them, so one is not slid onto a body lying there (#677) and no item is left inside one (#755)
+  placeProps();
   // A lightning mark moves as the fighters do, onto the surface now under it, and the bolt falls on
   // it, or a narrower screen leaves both past the wall (issue #753)
   for (const o of fx) {

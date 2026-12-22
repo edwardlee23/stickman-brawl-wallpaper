@@ -42,9 +42,10 @@ function layoutPlatforms() {
     add(0.1, 0.32, low); add(0.68, 0.9, low);
     if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
   }
-  // A drifting ledge drifts on over the new layout, from where its drift has it now; ledges
-  // turned on with Moving platforms on start drifting (#625)
-  platforms.forEach((p, i) => { if (old[i] && old[i].drift) redrift(p, old[i].drift); });
+  // A drifting ledge drifts on over the new layout, from where its drift has it now, and one that
+  // stopped away from its place stays there (#756); ledges turned on with Moving platforms on
+  // start drifting (#625)
+  platforms.forEach((p, i) => { if (old[i]) redrift(p, old[i]); });
   if (cfg.moving && !platforms.some(p => p.drift)) pickDrifts();
   // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge
   // (issue #541). A drifting ledge laid out again where it was comes back off by float error
@@ -311,14 +312,24 @@ function setDrift(p, axis, per, dir) {
   const a = Math.asin(clamp((cur - (lo + hi) / 2) / half, -1, 1));
   p.drift = { axis, lo, hi, period: Math.max(per, 2 * Math.PI * half / DRIFT_SPEED), t0: ledgeClock, phase: dir > 0 ? a : Math.PI - a };
 }
-// A ledge laid out again (a resize, Floating platforms turned off and on) takes the drift d of the
-// one it replaces, over its own room, and is put where that drift has it now
-function redrift(p, d) {
-  if (!driftAxes(p).includes(d.axis)) return;
-  const [lo, hi] = driftRoom(p, d.axis);
-  p.drift = { ...d, lo, hi, period: Math.max(d.period, Math.PI * (hi - lo) / DRIFT_SPEED) };
-  const o = driftAt(p.drift, ledgeClock);
-  if (d.axis === 'x') { p.ox = o; p.x0 += o; p.x1 += o; } else { p.oy = o; p.y += o; }
+// Ledge p, laid out again (a resize, Floating platforms sent again), takes over from q, the one it
+// replaces: q's drift, if any, over p's own room, put where that drift has it now, and q's offset
+// on an axis it does not drift on, as far as p's room there goes. Moving platforms turned off
+// leaves a ledge such an offset with no drift, and turned on again it may drift on the other
+// axis (#756).
+function redrift(p, q) {
+  const d = q.drift, axes = driftAxes(p);
+  const offset = (axis, was) => {
+    const [lo, hi] = driftRoom(p, axis);
+    if (!d || d.axis !== axis || !axes.includes(axis)) return clamp(was, lo, hi);
+    p.drift = { ...d, lo, hi, period: Math.max(d.period, Math.PI * (hi - lo) / DRIFT_SPEED) };
+    return driftAt(p.drift, ledgeClock);
+  };
+  p.ox = offset('x', q.ox); p.oy = offset('y', q.oy);
+  // Nothing changed: exactly where it was, not off by the float error of adding the steps up again,
+  // which would take the ledge from under a fighter held at its very end
+  if (p.bx0 === q.bx0 && p.bx1 === q.bx1 && p.by === q.by && p.ox === q.ox && p.oy === q.oy) { p.x0 = q.x0; p.x1 = q.x1; p.y = q.y; return; }
+  p.x0 += p.ox; p.x1 += p.ox; p.y += p.oy;
 }
 // Picks which ledges drift this round, and how: each one with room drifts more often than not,
 // and at least one does. Draws from fightRand only with the setting on.
