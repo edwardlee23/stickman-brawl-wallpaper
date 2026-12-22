@@ -44,6 +44,7 @@ test('the check lists each event a clip names that did not happen (#466)', () =>
   assert.deepEqual(shortfall({ item: 'boomerang' }, seen), ['no boomerang drops', 'no boomerang picked up']);
   assert.deepEqual(shortfall({ launched: 1 }, seen), ['0 fighters launched by the clicks, not at least 1']);
   assert.deepEqual(shortfall({ ko: true }, seen), ['no knockout']);
+  assert.deepEqual(shortfall({ replay: true }, seen), ['no replay']);
   assert.deepEqual(shortfall({ moves: ['ice'], fx: ['focus'], item: 'staff' }, seen), []);
   assert.deepEqual(shortfall(undefined, seen), []);
 });
@@ -60,7 +61,7 @@ test('the clip watcher notes what starts in the clip, not what was there before 
   win.__fighters = () => [f];
   win.__stickmanBrawl.fx.push({ type: 'focus' });
   assert.deepEqual(watchClip([3, []], win),
-    { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false });
+    { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false, replay: false });
 });
 
 test('the clip watcher notes a knockout in the clip, not one before it (#508)', () => {

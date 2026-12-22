@@ -101,22 +101,27 @@ export function summarize(rows) {
 export function parseArgs(argv) {
   const opt = { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null };
   const list = (v, ok) => v.split(',').map(x => { if (!ok(x)) throw new Error('Bad value: ' + x); return x; });
+  const given = new Set();
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    // A second value would silently replace the first (#757)
+    if (given.has(a)) throw new Error(a + ' is given twice');
+    given.add(a);
     if (a === '--gpu') { opt.gpu = true; continue; }
     if (a === '--profile') { opt.profile = true; continue; }
     const v = argv[++i];
     if (v === undefined) throw new Error(a + ' needs a value');
-    if (a === '--res') opt.res = list(v, x => x in RES);
+    if (a === '--res') opt.res = list(v, x => Object.hasOwn(RES, x));
     else if (a === '--count') opt.count = list(v, x => /^\d+$/.test(x) && +x >= 2 && +x <= 16).map(Number);
     else if (a === '--seeds') {
       const m = /^(\d+)(?:-(\d+))?$/.exec(v);
-      if (!m || +(m[2] ?? m[1]) < +m[1]) throw new Error('--seeds takes a seed or a range such as 1-3');
+      // main.js takes a 32-bit seed: a larger one would run another seed's fight under its label
+      if (!m || +(m[2] ?? m[1]) < +m[1] || +(m[2] ?? m[1]) > 0xFFFFFFFF) throw new Error('--seeds takes a seed or a range such as 1-3, from 0 to 4294967295');
       opt.seeds = [];
       for (let s = +m[1]; s <= +(m[2] ?? m[1]); s++) opt.seeds.push(s);
     } else if (a === '--seconds') {
       opt.seconds = Number(v);
-      if (!(opt.seconds > 0)) throw new Error('--seconds takes a number above 0');
+      if (!Number.isFinite(opt.seconds) || Math.round(opt.seconds * FPS) < 1) throw new Error('--seconds takes a number long enough for one frame (1/' + FPS + ' s), not ' + v);
     } else if (a === '--json') opt.json = path.resolve(v);
     else if (a === '--main') opt.main = path.resolve(v);
     else if (a === '--weather') {

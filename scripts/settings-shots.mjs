@@ -3,7 +3,8 @@
 // into docs/images/ by scripts/record-settings.mjs. Each one is a GIF of a few seconds (secs)
 // or a still PNG (no secs). Fields:
 //   name      file name in docs/images/, without the extension
-//   seed      the page's ?seed=, as for demo.gif; scan again after a change to main.js
+//   seed      the page's ?seed=, as for demo.gif; scan again after a change to any
+//             module of the fight (main.js, fighter.js, ai.js, items.js, rounds.js and others)
 //   query     the page's query string (count and mode; sound stays off)
 //   props     settings passed to applyUserProperties, as Wallpaper Engine passes them
 //   skip      seconds of fight run before the picture, so rounds, items or a knockout come
@@ -16,7 +17,8 @@
 //   shows     for a GIF, the events its caption in README.md names, which
 //             record-settings.mjs --check asserts happen in the clip: moves (move ids that
 //             start), fx (effect types drawn), item (a kind that drops and is picked up),
-//             launched (at least this many fighters launched by the clicks), ko (a knockout)
+//             launched (at least this many fighters launched by the clicks), ko (a knockout),
+//             replay (a knockout replay that starts to play)
 //   tiles     several pictures side by side (2 or 4, 4 as a 2 x 2 grid), each with its own
 //             fields over the shared ones
 // A still is 640 x 360 (each tile of a grid too); a GIF 480 x 270.
@@ -57,7 +59,7 @@ export const SHOTS = [
   { name: 'slow-motion', seed: 1, query: '?count=2&mode=ffa', ko: 1, secs: 3,
     props: { slowmofinish: v(true), reducemotion: v(false) }, shows: { ko: true } },
   { name: 'knockout-replay', seed: 1, query: '?count=2&mode=ffa', ko: 0.5, secs: 6.5,
-    props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true } },
+    props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true, replay: true } },
   { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3, props: { roundrules: v('king') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
   { name: 'tournament', seed: 1, query: '?count=6&mode=ffa', ko: 1, secs: 6, props: { roundrules: v('tournament'), showscore: v(true) },

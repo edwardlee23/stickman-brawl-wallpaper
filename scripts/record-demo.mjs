@@ -10,9 +10,10 @@
 //   node scripts/record-demo.mjs --scan 1-40   # count the move styles each seed shows
 //   node scripts/record-demo.mjs --seed <n>    # record a seed that shows all nine to demo.gif
 //
-// A change to main.js can shift the random sequence, so scan again before each recording:
-// a seed that showed every style once may miss some now. Chrome draws the canvas in
-// software (no GPU), so with the same Chrome and ffmpeg a seed gives the same GIF.
+// A change to any module of the fight (main.js, fighter.js, ai.js, items.js, rounds.js and
+// others) can shift the random sequence, so scan again before each recording: a seed
+// that showed every style once may miss some now. Chrome draws the canvas in software (no GPU), so
+// with the same Chrome and ffmpeg a seed gives the same GIF.
 //
 // The browser is the installed Google Chrome; set CHROME to another Chromium's
 // executable to use that instead. Set FFMPEG if ffmpeg is not on PATH.

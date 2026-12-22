@@ -9,7 +9,7 @@ const cfg = {
   scale: 1,
   showHP: true,
   colorful: true,
-  showScore: false,    // running score board in a top corner
+  showScore: false,    // running score board at the top center (#728)
   bg: '#111318',
   bgTheme: 'plain',     // 'plain' | 'dojo' | 'rooftop' | 'comic' | 'daynight'
   line: '#ececec',

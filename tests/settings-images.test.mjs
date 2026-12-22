@@ -111,6 +111,7 @@ function shotProblems(shot) {
     if (s.item !== undefined && !ITEM_KINDS.includes(s.item)) out.push(name + ': shows: no item kind ' + s.item);
     if (s.launched !== undefined && !(Number.isInteger(s.launched) && s.launched > 0 && shot.clicks)) out.push(name + ': shows: launched needs clicks and a count');
     if (s.ko !== undefined && s.ko !== true) out.push(name + ': shows: ko is true or left out');
+    if (s.replay !== undefined && !(s.replay === true && shot.props?.knockoutreplay?.value === true)) out.push(name + ': shows: replay is true, with knockoutreplay on, or left out');
   }
   for (const [t] of shot.clicks || []) {
     if (!shot.secs || !(t >= 0 && t < shot.secs)) out.push(name + ': a click at ' + t + ' s is outside the ' + (shot.secs || 0) + ' s clip');
@@ -146,7 +147,9 @@ test('the shot check catches the changes #468 names', () => {
   noMove.shows = { moves: ['kamehameha'] };
   const noFx = shot('reduce-motion-off');
   noFx.shows = { fx: ['sparkle'] };
-  for (const bad of [dayNight, backgrounds, click, slow, music, fractional, sword, noLead, stillShows, noMove, noFx]) {
+  const noReplay = shot('slow-motion');
+  noReplay.shows = { ko: true, replay: true };
+  for (const bad of [noReplay, dayNight, backgrounds, click, slow, music, fractional, sword, noLead, stillShows, noMove, noFx]) {
     assert.notDeepEqual(shotProblems(bad), [], bad.name + ' passes the check');
   }
 });
@@ -166,7 +169,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     props: { fx: ['planks'] },
     weather: { moves: ['fireball'] },
     tournament: { ko: true },
-    'knockout-replay': { ko: true },
+    'knockout-replay': { ko: true, replay: true },
   };
   // GIFs whose caption names nothing shows can check: no move, effect, item, launch or knockout
   // (#683). Each one moved here needs a reason

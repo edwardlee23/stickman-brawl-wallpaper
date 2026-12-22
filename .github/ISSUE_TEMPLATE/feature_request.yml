@@ -22,7 +22,7 @@ body:
       label: New setting
       description: >-
         Does it need a new option in the settings panel? If so, what should it
-        be called? Every setting needs English, Traditional Chinese and
-        Simplified Chinese labels; suggestions are welcome but not required.
+        be called? Every setting needs English, Traditional Chinese, Simplified
+        Chinese and Japanese labels; suggestions are welcome but not required.
     validations:
       required: false

@@ -1,7 +1,8 @@
 # Sound Effects Implementation Plan
 
 > **Historical plan.** This is the plan the sound effects were built from; the code has moved on
-> since, and `wallpaper/main.js` is what holds. Known differences: the master gain goes through a
+> since, and `wallpaper/sound.js` is what holds. Known differences: the code was in
+> `wallpaper/main.js` until it was split into modules (#620), the master gain goes through a
 > limiter (a `DynamicsCompressor`) before `destination` instead of straight to it, `charge` is a
 > triangle wave, not a sawtooth, and the volume setting's English label is "Volume (%)". The design
 > spec, `docs/superpowers/specs/2026-11-24-sound-effects-design.md`, matches the code.
