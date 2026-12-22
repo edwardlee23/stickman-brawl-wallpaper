@@ -1,7 +1,7 @@
 // What is drawn in the Line color or in a fixed color of its own can be seen on every backdrop: the
 // ledges, the floor, shadows and other faint parts (issue #780), the lightning's warning ring, the
 // staff and the boomerang (issue #781), a line too faint for 3:1 (issue #782), and a dark Line
-// color on the drawn Backgrounds (issue #783). With the default colors nothing changes.
+// color on the drawn Backgrounds (issue #783), and a mid-tone one in the bracket (issue #807). With the default colors nothing changes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -186,4 +186,23 @@ test("on a drawn Background a black Line color gives the bracket's lines 3:1 or 
     assert.ok(lines.length > 0, theme + ': no bracket');
     for (const e of lines) for (const tone of tones) assert.ok(at(e, parse(tone)) >= 3, theme + ': ' + e.strokeStyle + ' on ' + tone);
   }
+});
+
+// ---------- #807 ----------
+test("on each drawn Background a mid-tone Line color gives the bracket's lines 3:1 or more, and the default is kept (#807)", () => {
+  const dim = [], dark = { backgroundcolor: v(parse(TONES.dojo[0]).map(x => x / 255).join(' ')) };
+  for (const [theme, tones] of [...Object.entries(TONES), ['plain', TONES.dojo]]) {
+    for (const line of [null, '0.4 0.4 0.4', '0.5 0.5 0.5', '0.6 0.6 0.6', '0.8 0.2 0.2', '0.2 0.4 0.9']) {
+      const w = load(null, { backgroundtheme: v(theme), ...(line && { linecolor: v(line) }), ...(theme === 'plain' && dark), roundrules: v('tournament'), showscore: v(true) }, '?count=8&mode=ffa');
+      hide(w);
+      const lines = w.draw().filter(e => e.k === 'stroke' && near(e.globalAlpha, 0.45));
+      assert.ok(lines.length > 0, theme + ': no bracket');
+      for (const e of lines) for (const tone of tones) {
+        if (!line) assert.equal(e.strokeStyle, LINE, theme);
+        const r = at(e, parse(tone));
+        if (!(r >= 3)) dim.push(theme + ', Line color ' + line + ' on ' + tone + ': ' + r.toFixed(2) + ':1');
+      }
+    }
+  }
+  assert.deepEqual([...new Set(dim)], []);
 });
