@@ -98,13 +98,13 @@ test('the READMEs give main.js\'s staff strikes, item limit and king health in w
   const [king] = source(/k\.king = true; k\.maxHp = k\.hp = (\d+);/, 'the king\'s health');
   agreeWords('the king\'s health', king / full, {
     en: /a round (\S+) health/, tw: /回合有(\S+?)血量並戴上王冠/, cn: /回合有(\S+?)血量并戴上王冠/,
-    ja: /一人の体力を([^\\s、。]+?)にして王冠/ });
+    ja: /一人の体力を([^\s、。]+?)にして王冠/ });
 });
 
 test('the READMEs give main.js\'s slow-motion speed and the score\'s length in words', () => {
   const [cut] = source(/return 1 - ([\d.]+) \* k;/, 'the slow-motion rate');
   agreeWords('the slow-motion speed', 1 - cut, {
-    en: /slows the fight to a (\S+) speed/, tw: /慢到(\S+?)速度/, cn: /慢到(\S+?)速度/, ja: /試合を([^\\s、。]+?)の速度まで遅く/ });
+    en: /slows the fight to a (\S+) speed/, tw: /慢到(\S+?)速度/, cn: /慢到(\S+?)速度/, ja: /試合を([^\s、。]+?)の速度まで遅く/ });
   agreeWords('how many fighters the score shows', source(/\.slice\(0, (\d+)\);\s*for \(const o of top\)/, 'the score length')[0], {
     en: /or the top (\S+) fighters/, tw: /大亂鬥時顯示前(\S)名/, cn: /大乱斗时显示前(\S)名/, ja: /バトルロイヤルでは上位(\S)人/ });
 });
@@ -123,7 +123,7 @@ test('the READMEs give replay.js\'s replay length and rate, at any Speed', () =>
   const [step] = source(/const STEP = 1 \/ (\d+);/, 'STEP').map(n => 1 / n);
   assert.equal(steps * step, 2.5, 'the READMEs say two and a half seconds');
   agreeWords('the replay rate', rate, {
-    en: /at (\S+) the normal game speed/, tw: /以正常遊戲速度的(\S+?)重播/, cn: /以正常游戏速度的(\S+?)回放/, ja: /通常のゲーム速度の([^\\s、。]+?)で/ });
+    en: /at (\S+) the normal game speed/, tw: /以正常遊戲速度的(\S+?)重播/, cn: /以正常游戏速度的(\S+?)回放/, ja: /通常のゲーム速度の([^\s、。]+?)で/ });
   agree('how long the replay takes', [Math.round(steps * step / rate)], {
     en: /taking about (\d+) seconds whatever the "Speed \(%\)" setting/,
     tw: /約 (\d+) 秒，不論「速度 \(%\)」設多少/, cn: /约 (\d+) 秒，不论“速度 \(%\)”设多少/,
