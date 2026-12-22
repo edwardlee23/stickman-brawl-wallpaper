@@ -152,6 +152,13 @@ function newRound(decided = false) {
 const winnerText = () => !roundWinner ? 'DRAW' : teamCount() ? TEAM_NAME[roundWinner.team] + ' WINS!'
   : labelOf(roundWinner) + (tourney && tourney.champion === roundWinner.id ? ' CHAMPION!' : ' WINS!');
 const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : lineText());
+// The fighters in the bout. A throw takes the health at once and the knockout waits for the
+// landing: one falling without health is still in while somebody with health is left to fight,
+// and out with the last of them, so it cannot win after its thrower goes down (issue #784)
+function inBout() {
+  const on = fighters.filter(f => f.alive && !ladderQueue.includes(f));   // Those waiting at the sides are not in it
+  return on.some(f => f.hp > 0) ? on : [];
+}
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
 // a stalled round ends after 150 real seconds at any Speed (issue #533). Every hit that takes
@@ -162,22 +169,16 @@ const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : lineText()
 function checkRound(dt, real = dt) {
   roundTime += real;
   if (roundOver) { roundTimer -= real; if (roundTimer <= 0) newRound(true); return; }
-  const alive = fighters.filter(f => f.alive);
   // Ladder: after a knockout the next waiting fighters step in before the round is judged, so
   // after a double knockout the next pair fights on. One fighter left waiting then has nobody
   // to fight, and wins nothing for it: the round is a draw.
-  let noBout = false;
-  if (ladderQueue.length && !tourney) {
-    noBout = alive.length === 1 && alive[0].state === 'wait';
-    // It stays waiting: stepped in, it would strike the victory pose under the DRAW banner (#313)
-    if (!noBout) ladderStepIn();
-  }
+  ladderStepIn();
   // Tournament: only the two in the match count; the fighters waiting at the sides are not in it
-  const bout = tourney ? alive.filter(f => f.state !== 'wait') : alive;
+  const bout = inBout();
   const sides = new Set(bout.map(f => (teamCount() ? f.team : f.id)));
   if (sides.size <= 1) {
     roundOver = true; roundTimer = 4.5; stats.rounds++; sfx('win', worldW / 2);
-    const w = noBout ? null : bout[0] ?? null;
+    const w = bout.find(f => f.hp > 0) ?? null;
     roundWinner = w;
     scoreWin(w);
     if (tourney && w) tourneyWin(w.id);
@@ -386,7 +387,10 @@ function roundRulesStep() {
 }
 function ladderStepIn() {
   if (tourney) return;   // A tournament's match is the round: nobody steps in after it
-  let active = fighters.filter(f => f.alive && f.state !== 'wait').length;
+  let active = inBout().length;
+  // One left waiting after a double knockout stays waiting: stepped in, it would strike the
+  // victory pose under the DRAW banner (#313)
+  if (!active && ladderQueue.length < 2) return;
   while (active < 2 && ladderQueue.length) {
     const f = ladderQueue.shift();
     if (!f.alive || f.state !== 'wait') continue;
