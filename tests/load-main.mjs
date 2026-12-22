@@ -60,7 +60,16 @@ export function stripModule(name, text) {
   };
   return text.replace(IMPORT, plain).replace(EXPORT, plain);
 }
-export const modules = moduleOrder().map(({ name, text }) => ({ name, text, body: stripModule(name, text) }));
+// One change to one module, for scripts/mutate.mjs (#779): STICKMAN_MUTANT holds it as JSON, { file, at,
+// old, new }, with at the place of old in the file. It is made here, in memory: the file keeps its
+// text, and so does the module's text below. With the variable unset, nothing changes.
+const MUTANT = process.env.STICKMAN_MUTANT ? JSON.parse(process.env.STICKMAN_MUTANT) : null;
+function mutated(name, text) {
+  if (MUTANT?.file !== name) return text;
+  if (!text.startsWith(MUTANT.old, MUTANT.at)) throw new Error(name + ' no longer has ' + JSON.stringify(MUTANT.old) + ' at ' + MUTANT.at);
+  return text.slice(0, MUTANT.at) + MUTANT.new + text.slice(MUTANT.at + MUTANT.old.length);
+}
+export const modules = moduleOrder().map(({ name, text }) => ({ name, text, body: stripModule(name, mutated(name, text)) }));
 export const source = "(() => {\n'use strict';\n" + modules.map(m => m.body.replace(/\n+$/, '\n')).join('\n') + '})();\n';
 const END = 'requestAnimationFrame(frame);\n})();';
 // The line of util.js that hands out the fight's random numbers, and the one the loader puts in

@@ -19,6 +19,7 @@ other modules in `wallpaper/` (#620).
 npm ci            # installs nothing today, but keeps CI and local runs alike
 npm run check     # syntax check of every module in wallpaper/, then the tests in tests/
 node scripts/soak.mjs   # the soak test's full matrix (about 15 minutes)
+node scripts/mutate.mjs --changed   # which lines of this branch no test would notice breaking
 ```
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
@@ -38,6 +39,29 @@ each); the nightly workflow
 each. A failure prints its case, seed and step; replay it with
 `node scripts/soak.mjs --case "<case>" --seed <n>` (`--seconds`, `--stress 0`
 for a plain fight, `--list` for the cases).
+
+The mutation runner (`scripts/mutate.mjs`, #779) changes one thing at a time in
+`wallpaper/` (a number moved, a comparison turned, `&&` and `||` swapped, a
+condition negated, a call or an assignment removed), runs the tests that execute
+that place, and prints each change every one of them lets through, and each place
+no test executes. The change is made in memory by `tests/load-main.mjs`: nothing
+writes to `wallpaper/`. Run `--changed` before opening a pull request that changes
+the modules. It is no required check, since a survivor needs judgment: add a test, or, for
+a change that makes no difference or is not worth a test, an entry with its
+reason in `scripts/mutate-accepted.json`. The first run after a change to
+`wallpaper/` runs every test file once to learn what each executes; after that,
+only the test files that changed. A change nothing notices runs every test file that
+executes its place, so untested lines take long: 17 of them took 39 minutes on a busy
+machine, and 6 once they had a test. The weekly workflow
+`.github/workflows/mutate.yml` runs a sample, a new one each week, and fails when
+one survives.
+
+```bash
+node scripts/mutate.mjs --changed                       # this branch's lines against origin/main
+node scripts/mutate.mjs --file reach.js --lines 20-60   # one place
+node scripts/mutate.mjs --sample 20 --seed 7            # the weekly run's sample of that seed
+node scripts/mutate.mjs --id reach.js:31:14:turn        # one mutant again (--list prints them)
+```
 
 To see the wallpaper in a browser, run `node scripts/serve.mjs` and open the
 address it prints (`?count=8&mode=teams` works there): Chrome runs no module
@@ -209,6 +233,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `scripts/bench.mjs` | Times frames (update, render, paint) at 1080p and 4K with every heavy setting on; needs Playwright. |
 | `scripts/serve.mjs` | Serves `wallpaper/` on 127.0.0.1 for a browser; the recorders and the benchmark use it too. |
 | `scripts/check-syntax.mjs` | Syntax check of every module, the first step of `npm run check`. |
+| `scripts/mutate.mjs`, `scripts/mutate-hooks.mjs`, `scripts/mutate-accepted.json` | The mutation runner; its test reporter and coverage; the survivors that need no test, with the reason for each. |
 | `scripts/shard.mjs`, `scripts/shard-times.json` | Split the test files into CI's two shards by how long each takes; `--measure` times them again. |
 | `tests/` | `node:test` tests: behavior simulations of fights, frames and sound, plus checks that the files agree with each other. |
 
