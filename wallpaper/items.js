@@ -10,7 +10,7 @@ import { sfx } from './sound.js';
 import { shotPath, REACH, inReach } from './reach.js';
 import { roundOver } from './rounds.js';
 import { burst } from './shots.js';
-import { props, clearOfProps } from './props.js';
+import { props, clearOfProps, moveClear } from './props.js';
 import { path, ink, lineInk } from './render.js';
 
 // ---------- Items ----------
@@ -209,6 +209,8 @@ function updateItems(dt) {
       if (it.alt <= base) {
         it.alt = base; it.va = 0; it.rest = true;
         spawnSparks(it.x, groundY(it.z) - base, 'rgba(200,200,200,0.6)', 4, true);
+        // A moving ledge may have carried a prop under it since it appeared (#792)
+        if (props.length) moveClear(it);
       }
     }
     // Once the round is decided nobody picks one up: Survival would carry a heart taken during
