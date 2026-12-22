@@ -97,8 +97,9 @@ const MOVE_END_KEEPS = new Set(['aura']);
 // from); entering any other state ends them (#169, #342, #586), stopping the dash's speed first
 // where the state keeps the speed it had (startMove, warn)
 const DASH_ENDS = { dash: 0, trailOn: false };
-// The states that cut a dodge short: the rest of it (evade) counts down only while idle, and would
-// hold the fighter rooted once it is back on its feet (#752). A fall off a ledge ends it in updIdle
+// The states that cut a dodge short, so the rest of it (evade) does not hold the fighter rooted once
+// it is back on its feet (#752). A fall off a ledge ends it in updIdle; a jump, a block or a move of
+// its own leaves it on, and its time runs on meanwhile (update(), #786)
 const DODGE_ENDS = new Set(['hit', 'frozen', 'launched', 'thrown', 'fall', 'splat', 'down', 'ko']);
 // What entering each state sets. On purpose, some fields carry on:
 // - launched: launch() turns the afterimages on after entering it, for a launch that is not quiet
@@ -347,6 +348,9 @@ class Fighter {
     if (this.flash > 0) this.flash -= dt;
     this.aura = Math.max(0, this.aura - dt * 2);
     if (this.subFrom && (this.subT -= dt) <= 0) this.subFrom = null;
+    // A dodge's time runs on through a jump, a block or a move, and ends when the attack has passed
+    // (#786); updIdle counts it down in idle, where it slows the fighter too
+    if (this.evade > 0 && this.state !== 'idle') this.evade -= dt;
     switch (this.state) {
       case 'idle': this.updIdle(dt); break;
       case 'air': this.updAir(dt); break;
