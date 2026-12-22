@@ -68,12 +68,12 @@ const END = 'requestAnimationFrame(frame);\n})();';
 export const RAND = 'const rand = (a, b) => fightRand(a, b);';
 const SANDBOX_RAND = 'const rand = (a, b) => a + Math.random() * (b - a);';
 
-// A 2D context that takes every call and every property; a gradient it returns takes colour stops
 // Code to pass as expose: each title drawTitle draws (the win banner and REPLAY, lettered in
 // strokes since #731, not drawn with fillText) is marked by a call ctx.__title(text, x, y, color,
 // box) right after it, so a test whose recording context logs every method call finds the banner
 // in its log. box: the drawn box's left and right x (x0, x1) and the size it was drawn at (px).
 export const TITLES = 'const __drawTitle = drawTitle; drawTitle = (...a) => { const r = __drawTitle(...a); ctx.__title(a[0], a[1], a[2], a[6], r); return r; };';
+// A 2D context that takes every call and every property; a gradient it returns takes colour stops
 export const stubContext = () => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 
 // The LCG the tests seed Math.random with (issue #161), as a function outside the sandbox
