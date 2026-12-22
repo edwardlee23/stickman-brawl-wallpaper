@@ -28,6 +28,7 @@ export const TOL = {
   ledgeEnd: 2,      // A lying body's hip and head are over its ledge
   sink: 4,          // A joint of a body the fight lifts onto the floor is no deeper below it: a lying head rests 3 into it
   ledgeSink: 8,     // A joint over a ledge is no deeper below its top: the lying pose rests a hand 6.6 below it
+  through: 4,       // A bone of a body draped over a ledge's end crosses its top no farther in from the end
   screen: 1,        // A head or a joint is inside the walls, and below the top of the screen
   jump: 99,         // One body length (torso, neck, head and leg): the hip moves no farther in a step past its speed
   flinch: 20,       // A flinch on the feet moves the hip no farther past its speed (pose changes reach about 19)
@@ -90,6 +91,15 @@ const moveOf = (p) => (p.move ? p.move.id : '-');
 // States a body breaks a prop in, and the steps each fighter on its feet has stood inside one (#625)
 const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
 const propSteps = new WeakMap();
+// The steps in a row each ragdoll has had a bone through a ledge (#802)
+const throughSteps = new WeakMap();
+// Whether the bone [a, b] of ragdoll r goes down through the top of ledge q, more than m in from its ends
+const boneThrough = (r, [a, b], q, m) => {
+  const [U, D] = r.pts[a].y < r.pts[b].y ? [r.pts[a], r.pts[b]] : [r.pts[b], r.pts[a]];
+  if (U.y > q.y || D.y - q.y <= TOL.ledgeSink) return false;
+  const x = U.x + (D.x - U.x) * (q.y - U.y) / (D.y - U.y);
+  return x > q.x0 + m && x < q.x1 - m;
+};
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
   ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
   ' get weather() { return weather; }, get weatherT() { return weatherT; } };';
@@ -498,12 +508,7 @@ export const INVARIANTS = [
             // The floor can be less than 40 under a ledge at large figure sizes. A point resting on it is
             // held up by the floor, as a foot of a body draped round the ledge's end is, unless a bone
             // of the body goes down through the ledge (#773)
-            const through = f.rag.bones.some(([a, b]) => {
-              const [U, D] = f.rag.pts[a].y < f.rag.pts[b].y ? [f.rag.pts[a], f.rag.pts[b]] : [f.rag.pts[b], f.rag.pts[a]];
-              if (U.y > q.y || D.y - q.y <= TOL.ledgeSink) return false;
-              const x = U.x + (D.x - U.x) * (q.y - U.y) / (D.y - U.y);
-              return x > q.x0 + 1 && x < q.x1 - 1;
-            });
+            const through = f.rag.bones.some((b) => boneThrough(f.rag, b, q, 1));
             for (const [k, o] of pts) {
               const d = o.y + (k === 'head' ? L.head : 0) - q.y;
               if (!through && Math.abs(o.y - (floor - (k === 'head' ? L.head : 1.5))) <= 1) continue;
@@ -523,6 +528,24 @@ export const INVARIANTS = [
             out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - ledge.y).toFixed(1) + ' below the top of its ledge');
           }
         }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'bone-through-ledge',
+    about: 'No knocked-out body that has stopped rising keeps a bone down through a ledge for more than half a second, however fast its points read (#802)',
+    check({ fighters, game }) {
+      const out = [];
+      for (const f of fighters) {
+        if (!f.rag) continue;
+        let bone = null;
+        for (const q of game.platforms) bone ||= f.rag.bones.find((b) => boneThrough(f.rag, b, q, TOL.through));
+        // A body still going up passes through a ledge (#217): only one that has stopped rising counts
+        const pts = Object.values(f.rag.pts), rising = pts.reduce((s, o) => s + o.y - o.py, 0) / pts.length <= -0.5;
+        const n = bone && !rising ? (throughSteps.get(f.rag) || 0) + 1 : 0;
+        throughSteps.set(f.rag, n);
+        if (n === 31) out.push('#' + f.id + ' ragdoll ' + bone[0] + '-' + bone[1] + ' through a ledge for half a second');
       }
       return out;
     },

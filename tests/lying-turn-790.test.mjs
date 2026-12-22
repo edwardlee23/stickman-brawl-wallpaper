@@ -26,7 +26,7 @@ function onto(side, out, u, facing, how) {
   if (how === 'fall') { Object.assign(a, at, { alt, va: 0, rot: 0, state: 'idle' }); a.knockDown(1, 0.35); }
   else Object.assign(a, at, { alt: alt + 2, va: -220, rot: how, rotV: 0, state: 'launched' });
   Object.assign(e, { x: game.worldW / 2, z: 0, alt: 0, va: 0, vx: 0, vz: 0, state: 'hit', st: 0, dur: 99, hp: 1000, cool: 99, retarget: 99, target: a });
-  return { game, a, p };
+  return { game, a, p, again: () => window.__in.setDrift(p, 'x', 1, side) };
 }
 
 for (const [side, name] of [[-1, 'left'], [1, 'right']]) {
@@ -54,6 +54,26 @@ for (const [side, name] of [[-1, 'left'], [1, 'right']]) {
     assert.deepEqual(bad.slice(0, 5), [], bad.length + ' in all');
   });
 }
+
+// A body already lying is not judged by where its ledge may still drift (issue #804): one that lay
+// down with its head to the wall on a ledge stopped out from it stays so as the ledge drifts again
+test('a body lying with its head to the wall on a stopped ledge does not turn as Moving platforms is turned on again (#804)', () => {
+  let towards = 0;
+  for (const side of [-1, 1]) for (const u of [0, 0.3, 0.7, 1]) for (const facing of [-1, 1]) {
+    const { game, a, p, again } = onto(side, 8, u, facing, 'fall');
+    p.drift = null;
+    for (let i = 0; i < 120 && !(a.state === 'down' && a.st > 0.1); i++) game.update(DT);
+    assert.equal(a.state, 'down', 'never lay down');
+    const was = a.W.head.x - a.W.hip.x;
+    if (was * side > 0) towards++;
+    again();
+    for (let i = 0; i < 3; i++) {
+      game.update(DT);
+      assert.ok(Math.abs(a.W.head.x - a.W.hip.x - was) < 20, `side ${side}, at ${u}, facing ${facing}: turned at ledge ${p.x0.toFixed(1)}`);
+    }
+  }
+  assert.ok(towards > 0, 'no body lay with its head to the wall');
+});
 
 test('the soak reports a lying body that turns head for feet in one step, and not one getting up (#790)', () => {
   const rule = INVARIANTS.find((r) => r.id === 'lying-turn');
