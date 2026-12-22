@@ -18,6 +18,21 @@ test('a bad value or an unknown argument is refused', () => {
   }
 });
 
+test('a seed ?seed= does not take, a flag given twice, a run of no frame and a name every object has are refused (#757)', () => {
+  // main.js takes a 32-bit seed: a larger one ran another seed's fight under its label
+  assert.deepEqual(parseArgs(['--seeds', '4294967295']).seeds, [4294967295]);
+  for (const v of ['4294967296', '4294967297', '4294967295-4294967297']) assert.throws(() => parseArgs(['--seeds', v]), /--seeds takes .* from 0 to 4294967295/, v);
+  for (const [a, v, w] of [['--count', '2', '16'], ['--res', '4k', '1080p'], ['--seeds', '1', '2'], ['--seconds', '1', '2'],
+    ['--json', 'a.json', 'b.json'], ['--main', 'a', 'b'], ['--weather', 'rain', 'snow']]) {
+    assert.throws(() => parseArgs([a, v, a, w]), new RegExp(a + ' is given twice'), a);
+  }
+  for (const a of ['--gpu', '--profile']) assert.throws(() => parseArgs([a, a]), new RegExp(a + ' is given twice'), a);
+  // 0.001 s is no frame at 60 a second, and its table was NaN
+  for (const v of ['0.001', 'Infinity', 'NaN', '-1', 'abc']) assert.throws(() => parseArgs(['--seconds', v]), /--seconds takes/, v);
+  assert.equal(parseArgs(['--seconds', '0.05']).seconds, 0.05);
+  for (const v of ['toString', '4k,constructor']) assert.throws(() => parseArgs(['--res', v]), /Bad value: (toString|constructor)/, v);
+});
+
 test('the timed main.js runs the same fight and adds up the time of update and render', () => {
   const run = patch => {
     let next = null, t = 0;

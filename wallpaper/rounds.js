@@ -352,8 +352,9 @@ function ruleTarget(me) {
 // Ladder: waiting fighters cheer, and the next steps in whenever fewer than two are fighting
 function roundRulesStep() {
   if (!ladderQueue.length) return;
-  // Only a draw ends a round with fighters still waiting (see checkRound): they stand in guard
-  // until the next round, neither cheering nor stepping in (issue #313)
+  // In Ladder only a draw ends a round with fighters still waiting (see checkRound); in Tournament
+  // most matches do (#623). They stand in guard until the next round, neither cheering nor
+  // stepping in (issue #313)
   if (roundOver) { for (const f of ladderQueue) Object.assign(f.pose, GUARD); return; }
   for (const f of ladderQueue) lerpPose(GUARD, VICTORY, 0.5 + 0.5 * Math.sin(f.time * 5 + f.id), f.pose);
   ladderStepIn();

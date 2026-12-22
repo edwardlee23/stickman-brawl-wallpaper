@@ -30,7 +30,7 @@ on air or past a ledge's end, no move walking off a ledge, no joint sunk into a
 surface, no crack on air, no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), the round's weather the Weather
-setting's.
+setting's, every position, speed and joint a finite number (#757).
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow
 `.github/workflows/soak.yml` runs the full matrix, seeds 1 to 3, two minutes
@@ -56,9 +56,10 @@ reach any module's names; a top-level name is therefore defined in one module on
 The recorders and the benchmark serve `wallpaper/` from a server of their own.
 
 Re-record `demo.gif` after a change people can see in the fight, such as a
-new move style. Playwright is a tool for this one script, not a dependency,
-so it is installed without saving it; the script also needs Google Chrome
-(or `CHROME=<path to a Chromium>`) and ffmpeg:
+new move style. Playwright is a tool for the recorders and the benchmark
+(`scripts/record-demo.mjs`, `record-settings.mjs` and `bench.mjs`), not a
+dependency, so it is installed without saving it; they also need Google Chrome
+(or `CHROME=<path to a Chromium>`), and the recorders ffmpeg:
 
 ```bash
 npm install --no-save playwright-core
@@ -66,22 +67,23 @@ node scripts/record-demo.mjs --scan 1-40   # move styles each seed shows
 node scripts/record-demo.mjs --seed <n>    # record that seed to demo.gif
 ```
 
-Scan first, every time: a change to `main.js` can shift the random sequence,
-so a seed that showed every style before may miss some now. Pick a seed whose
-scan shows all nine styles, and name it in the commit message. The recorder
-draws the canvas in software, so with the same Chrome and ffmpeg a seed gives
+Scan first, every time: a change to any module of the fight (`main.js`,
+`fighter.js`, `ai.js`, `items.js`, `rounds.js` and others) can shift the random
+sequence, so a seed that showed every style before may miss some now. Pick a
+seed whose scan shows all nine styles, and name it in the commit message. The
+recorder draws the canvas in software, so with the same Chrome and ffmpeg a seed gives
 the same GIF byte for byte.
 
 The pictures of the settings in the READMEs (`docs/images/`) are listed in
 `scripts/settings-shots.mjs` and recorded the same way. Record them again
-after a change people can see in a setting, or a change to `main.js` that can
-shift the random sequence, and look at each one: a picture whose knockout,
-item drop or move no longer shows needs another seed or start in the list.
+after a change people can see in a setting, or a change to any module of the
+fight that can shift the random sequence, and look at each one: a picture whose
+knockout, item drop or move no longer shows needs another seed or start in the list.
 Then run the check: it replays each GIF in the browser, as the recorder does,
 and fails when an event its `shows` field names (the caption's moves, a
-knockout, a flash or other effect, the item that drops, a fighter launched by
-the click) does not happen in the clip. The check covers only the GIFs:
-nothing checks a still PNG, so look at each one against its caption yourself
+knockout, a knockout replay, a flash or other effect, the item that drops, a
+fighter launched by the click) does not happen in the clip. The check covers
+only the GIFs: nothing checks a still PNG, so look at each one against its caption yourself
 (the score in Show score, the crown in King).
 
 ```bash

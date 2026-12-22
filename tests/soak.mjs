@@ -189,7 +189,7 @@ export function caseName(c) {
   ].join(' ');
 }
 
-function load(c, seed, patch) {
+export function load(c, seed, patch) {
   const listeners = {};
   const [width, height] = SIZES[c.size];
   const properties = {
@@ -290,7 +290,7 @@ function act(game, a, es, rnd, pick) {
 // ends of a ledge (#383, #505), a fighter walking off one, as it does to chase a target below
 // (chaseSurface), acts there; and at the edge of a grab's height window (#46, #585), a fighter on
 // its feet grabs an enemy in the air beside it, as a grabber on a ledge does one jumping past
-function hotspots(game, rnd) {
+export function hotspots(game, rnd) {
   const S = game.window.__soak;
   const enemies = (a) => game.fighters.filter((e) => e !== a && e.alive && e.state !== 'wait' && (game.cfg.mode === 'ffa' || e.team !== a.team) && e.hittable);
   // A teleport whose target goes down while its fighter is unseen ends where it vanished (#260):
@@ -311,9 +311,10 @@ function hotspots(game, rnd) {
     e.takeHit({ facing: Math.sign(e.x - by.x) || 1, owner: by }, game.MAGIC.find((m) => m.type === 'ice') || game.MOVES[0], 'body', e.bodyPoint(), { freeze: 0.5 });
     return 'freeze #' + e.id + ' tumbling high';
   }
+  const grabs = game.MOVES.filter((m) => m.grab);
   for (const a of game.fighters) {
     if (a.state !== 'idle' || a.aloft() || rnd() > 0.3) continue;
-    const m = game.MOVES.filter((m) => m.grab)[Math.floor(rnd() * 4)];
+    const m = grabs[Math.floor(rnd() * grabs.length)];
     const e = enemies(a).find((e) => e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
     if (!e) continue;
     a.facing = Math.sign(e.x - a.x) || a.facing;
@@ -341,6 +342,21 @@ const onSurface = (S, platforms, x, y, tol) =>
   platforms.some((p) => Math.abs(y - p.y) <= tol && x >= p.x0 - tol && x <= p.x1 + tol);
 
 export const INVARIANTS = [
+  {
+    id: 'finite',
+    about: "Every fighter's position, speed and joints are finite numbers: the rules below compare with >, which is false for NaN, so none of them sees one (#757)",
+    check({ fighters }) {
+      const out = [];
+      for (const f of fighters) {
+        const bad = ['x', 'z', 'alt', 'vx', 'va', 'vz'].filter((k) => !Number.isFinite(f[k])).map((k) => k + ' ' + f[k]);
+        for (const [k, j] of Object.entries((f.rag ? f.rag.pts : f.W) || {})) {
+          if (!Number.isFinite(j.x) || !Number.isFinite(j.y)) bad.push(k + ' at ' + j.x + ', ' + j.y);
+        }
+        if (bad.length) out.push('#' + f.id + ' ' + f.state + ' ' + moveOf(f) + ' has ' + bad.join('; '));
+      }
+      return out;
+    },
+  },
   {
     id: 'state-fields',
     about: 'A field one state or move sets does not carry into the next (#628): a move and its look only in attack, afterimages only while dashing, in a move that leaves them, tumbling or knocked out, a dash only on the feet or in the air, no turn of the body on guard',

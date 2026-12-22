@@ -40,7 +40,7 @@ The owner picked approach 1.
 
 ## Design
 
-- A `// ---------- Sound ----------` section in `main.js` with
+- A `// ---------- Sound ----------` section in `sound.js` with
   `sfx(kind, x, strength)`. The `AudioContext` is created lazily, on the
   first sound while sound is on. All sounds go through one master gain set
   from the volume setting.
@@ -48,8 +48,9 @@ The owner picked approach 1.
   (ground boom), wall `crack` (crash), `ko()` (knockout thud), blast
   charge and release, wall-run steps, and the round-end sting (three short
   notes) in `checkRound`, where the round is decided.
-- Hooks added with the magic and ninjutsu styles and the items, after this
-  spec was first written, so every kind in `SFX` in `main.js` is listed:
+- Hooks added with the magic and ninjutsu styles, the items and the props,
+  after this spec was first written, so every kind in `SFX` in `sound.js` is
+  listed:
   - `charge` and `fire` also play for a fireball's wind-up and throw, and
     `fire` for each shot of an energy-blast volley.
   - `zap`: a lightning bolt striking the ground.
@@ -60,6 +61,8 @@ The owner picked approach 1.
     escape, and a substitution.
   - `shield`: a magic shield going up, a shield stopping a hit or the rest
     of a shuriken fan or an energy-blast volley, and an item picked up.
+  - `boom` and `block` also play for a prop: `boom` when a crate or barrel
+    breaks, `block` when a hit cracks it without breaking it.
 - At most 6 sounds play at once; the same kind plays at most once per 40 ms.
   Knockout and win sounds (`ko`, `win`) are exempt from both (issue #473):
   they skip the 40 ms gap, and at the cap they cut off the oldest other sound,

@@ -18,9 +18,10 @@ function makeRag(J, vx, vy) {
   return { pts, bones, acc: 0, age: 0 };
 }
 // The points a ragdoll is drawn at: each moved on by the share of a step its clock has run
-// past the last one, at the speed of that step. A ragdoll steps every RAG_H s of game time,
-// so in slow motion or at a low Speed a frame often holds no step, and drawing the points as
-// they are would hold the body still for several frames at a time (issue #495).
+// past the last one, at the speed of that step (issue #495). A step of the fight is exactly two
+// ragdoll steps since #619, so in the wallpaper nothing is ever left on that clock and these are
+// the points as they are; in slow motion and at a low Speed, renderBetween() (main.js) draws the
+// body on the way between steps.
 function ragView(r) {
   const a = r.acc / RAG_H, p = r.pts, v = r.view || (r.view = {});
   for (const k in p) {

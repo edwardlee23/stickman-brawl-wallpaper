@@ -15,8 +15,9 @@
 // event its shows field names (from the caption in README.md) does not happen in the clip.
 // A clip with no shows prints skip, and a still's name is an error, since a still has no clip.
 //
-// After a change to main.js, record them again and look at each: a seed that showed a
-// knockout or an item drop may not any more, and the list's seed or skip then needs changing.
+// After a change to any module of the fight (main.js, fighter.js, ai.js, items.js, rounds.js and
+// others), record them again and look at each: a seed that showed a knockout or an item
+// drop may not any more, and the list's seed or skip then needs changing.
 // CHROME and FFMPEG work as for scripts/record-demo.mjs.
 
 import fs from 'node:fs';
@@ -30,8 +31,9 @@ import { SHOTS } from './settings-shots.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = path.join(ROOT, 'docs', 'images');
 // What a shot's shows field can name, for --check: move ids started, fx types drawn, an item
-// kind that drops and is picked up, fighters launched by the clicks, a knockout
-export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko'];
+// kind that drops and is picked up, fighters launched by the clicks, a knockout, a knockout
+// replay that starts to play
+export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko', 'replay'];
 export const fileOf = shot => shot.name + (shot.secs ? '.gif' : '.png');
 
 // Run before main.js: the local clock stopped at that hour, for the Day and night background
@@ -136,7 +138,7 @@ export function watchClip([n, clicks], win = window) {
   const sb = win.__stickmanBrawl, at = new Map(clicks);
   const moves = new Set(), fx = new Set(), drops = new Set(), pickups = new Set();
   const oldFx = new WeakSet(), oldItems = new WeakSet(), move = new WeakMap(), held = new WeakMap(), alive = new WeakMap();
-  let launched = 0, ko = false;
+  let launched = 0, ko = false, replay = false, playing = false;
   // Notes what changed since the last look; the first look, before the clip, only notes
   const look = clip => {
     for (const f of win.__fighters()) {
@@ -146,6 +148,9 @@ export function watchClip([n, clicks], win = window) {
       if (clip && !f.alive && alive.get(f)) ko = true;
       move.set(f, m); held.set(f, h); alive.set(f, f.alive);
     }
+    const play = !!sb.replay && sb.replay.phase === 'play';
+    if (clip && play && !playing) replay = true;
+    playing = play;
     for (const o of sb.fx) if (!oldFx.has(o)) { oldFx.add(o); if (clip) fx.add(o.type); }
     for (const o of sb.items) if (!oldItems.has(o)) { oldItems.add(o); if (clip) drops.add(o.kind); }
   };
@@ -162,7 +167,7 @@ export function watchClip([n, clicks], win = window) {
     win.__step();
     look(true);
   }
-  return { moves: [...moves], fx: [...fx], drops: [...drops], pickups: [...pickups], launched, ko };
+  return { moves: [...moves], fx: [...fx], drops: [...drops], pickups: [...pickups], launched, ko, replay };
 }
 
 // What shows names that the clip did not show (seen, from watchClip), as messages
@@ -177,6 +182,7 @@ export function shortfall(shows, seen) {
   }
   if (shows.launched !== undefined && seen.launched < shows.launched) out.push(seen.launched + ' fighters launched by the clicks, not at least ' + shows.launched);
   if (shows.ko && !seen.ko) out.push('no knockout');
+  if (shows.replay && !seen.replay) out.push('no replay');
   return out;
 }
 

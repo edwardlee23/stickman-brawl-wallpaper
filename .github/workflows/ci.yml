@@ -8,7 +8,10 @@ on:
 
 # A newer push to a pull request replaces its older run. Every other run (a
 # push to main, a manual run) gets a group of its own, since a group keeps at
-# most one pending run, so every merged commit keeps a completed check (#358).
+# most one pending run, so every push to main keeps a completed check (#358).
+# A pull request the Dependabot workflow merges has no run on main: GitHub starts
+# no push run for a merge made with GITHUB_TOKEN. Its pull request was checked up
+# to date with main, and the nightly soak (soak.yml) covers main itself.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
