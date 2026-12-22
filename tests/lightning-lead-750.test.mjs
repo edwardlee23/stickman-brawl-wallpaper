@@ -8,13 +8,14 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 const EXPOSE = 'window.__in = { inReach, REACH, aheadX };';
 
-// a casts lightning at e, dist to its right; start(e, a) sets e moving at step at of the cast. With
+// a casts lightning at e, dist to its right, both on the left ledge with ledge; start(e, a) sets e moving at step at of the cast. With
 // Math.random at 0.99 nobody jumps, dashes or reacts, so e does nothing new after that.
-function cast(dist, start, { at = 8, x = 300 } = {}) {
-  const { game, window } = loadMain({ random: () => 0.99, look: false, expose: EXPOSE });
+function cast(dist, start, { at = 8, x = 300, ledge = false } = {}) {
+  const { game, window } = loadMain({ random: () => 0.99, look: false, expose: EXPOSE, properties: { platforms: { value: ledge } } });
   const [a, e] = game.fighters, inn = window.__in, m = game.MOVE_BY.lightning;
   Object.assign(a, { x, z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: 1, hp: 1000, cool: 99, retarget: 99, target: e });
   Object.assign(e, { x: x + dist, z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: -1, hp: 1000, cool: 99, retarget: 99, target: a });
+  if (ledge) for (const f of game.fighters) f.alt = game.groundY(50) - game.platforms[0].y;
   for (const f of game.fighters) { f.setState('idle'); f.W = f.joints(); }
   if (at === 0) start(e, game);
   const reach = inn.inReach(a, m, e);
@@ -59,6 +60,33 @@ test('lightning lands on a target sliding in a flinch, a dodge or behind a block
   lands(cast(300, e => { e.setState('hit'); e.dur = 0.9; e.vx = 300; }));
   lands(cast(300, e => { e.setState('block'); e.dur = 0.9; e.vx = 300; }));
   lands(cast(300, e => { e.evade = 0.3; e.vx = 230; }));
+});
+
+test('lightning lands on a walking target that begins a cast, which slows it to a stop (#750, #787)', () => {
+  lands(cast(600, (e, game) => { e.vx = -110; e.startMove(game.MOVE_BY.fireball, true); }));
+});
+
+// The left ledge ends at 307.2
+for (const [what, start] of [
+  ['lunge', (e, game) => { e.startMove(game.MOVE_BY.tachiai, true); e.facing = 1; }],
+  ['back-step', e => { e.evade = 0.3; e.vx = 230; }],
+]) {
+  test(`lightning lands on a target whose ${what} stops at its ledge's end (#750, #787)`, () => {
+    const r = cast(182, start, { x: 120, ledge: true });
+    assert.ok(r.target > 302 && r.target <= 307.21, `the target stopped at ${r.target}`);
+    lands(r);
+  });
+}
+
+test('a dodge that ends in the air does not slow the target once it lands (#786)', () => {
+  const { game, window } = loadMain({ expose: EXPOSE }), e = game.fighters[1], { aheadX } = window.__in;
+  const leap = evade => {
+    Object.assign(e, { x: 300, z: 50, alt: 1, va: 240, vx: 250, facing: 1, dash: 0, evade });
+    e.setState('air');
+    return aheadX(e, 0.6);
+  };
+  assert.equal(leap(0.2), leap(0));
+  assert.ok(leap(0.6) < leap(0) - 1, 'a dodge still on at the landing does');
 });
 
 test('a rush that ends beside its target is not led past where it stops (#750)', () => {

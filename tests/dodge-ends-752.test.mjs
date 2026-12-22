@@ -1,7 +1,8 @@
-// evade, the time left of a dodge, counts down only while the fighter is idle, so a fighter struck
-// in the middle of a long dodge (a sidestep from a far shot) had the rest of it when it was back on
-// its feet, and stood rooted until it ran out (issue #752). Being hit, launched, thrown, frozen or
-// knocked down, or falling, ends the dodge.
+// evade, the time left of a dodge, counted down only while the fighter was idle, so a fighter
+// struck in the middle of a long dodge (a sidestep from a far shot) had the rest of it when it was
+// back on its feet, and stood rooted until it ran out (issue #752). Being hit, launched, thrown,
+// frozen or knocked down, or falling, ends the dodge. A jump, a block or a move of its own does not:
+// the dodge's time runs on through it (issue #786).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -61,6 +62,39 @@ test('a fighter knocked down in a dodge walks as soon as one that was not dodgin
   };
   assert.equal(walkAfter(DODGE), walkAfter(0));
 });
+
+// What a fighter does of its own in a dodge, which leaves the dodge on
+const PAUSES = {
+  jump: ({ a }) => { a.va = 560; a.alt = 1; a.setState('air'); },
+  block: ({ a }) => { a.setState('block'); a.dur = 0.5; },
+  jab: ({ game, a }) => a.startMove(jab(game), true),
+};
+// The seconds from the start of act until a, with evade left of a dodge, is idle again (back), and
+// until it has walked 1 px from there (walk)
+function pause(act, evade) {
+  const w = dodging(), { game, a, b } = w;
+  Object.assign(b, { state: 'hit', dur: 999 });   // One to walk to
+  a.evade = evade;
+  act(w);
+  assert.notEqual(a.state, 'idle');
+  let t = 0;
+  for (; t < 6 && a.state !== 'idle'; t += DT) game.update(DT);
+  assert.equal(a.state, 'idle', 'it never was idle again');
+  Object.assign(a, { cool: 999, nextMove: jab(game), vx: 0 });
+  const back = t, x = a.x;
+  for (; t < 6 && Math.abs(a.x - x) < 1; t += DT) game.update(DT);
+  return { back, walk: t };
+}
+for (const [name, act] of Object.entries(PAUSES)) {
+  test(`a dodge runs on through a ${name}: the fighter walks at once when its time has passed, else at its end (#786)`, () => {
+    const free = pause(act, 0);
+    const over = pause(act, free.back - 0.1), left = pause(act, DODGE);
+    assert.ok(free.back < DODGE - 0.2, 'the ' + name + ' outlasts the dodge');
+    assert.deepEqual(over, free);
+    const late = left.walk - (DODGE + free.walk - free.back);
+    assert.ok(Math.abs(late) <= 2 * DT, `it walked ${late.toFixed(2)} s after the dodge's end`);
+  });
+}
 
 test('a dodge that nothing interrupts runs its full time (#752)', () => {
   const { a } = dodging();

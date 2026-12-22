@@ -297,20 +297,21 @@ function aheadX(t, T) {
   if (t.state === 'launched' || (m && CARRIED.has(m.type))) return placeOn(FLOOR, t.x + t.vx * T);
   if (!m && t.state !== 'idle' && t.state !== 'air') return placeOn(FLOOR, t.x + reelSlide(t.vx, T));
   const dt = 1 / 60, n = Math.round(T / dt), out = m && !m.type ? m.wind + m.act : 0;
-  const on = m || t.evade > 0 ? surfaceOf(t) : FLOOR, dodged = t.evade > 0;
-  let { x, alt, va, vx, dash, evade } = t, air = t.state === 'air';
+  const on = m || t.evade > 0 ? surfaceOf(t) : FLOOR;
+  let { x, alt, va, vx, dash, evade } = t, air = t.state === 'air', dodged = false;
   for (let k = 1; k <= n; k++) {
     if (m) {
       if (m.type) vx = approach(vx, 0, 700 * dt);
       else vx = t.st + k * dt < out ? t.facing * m.lunge * 1.4 / out : approach(vx, 0, 500 * dt);
     } else if (air) {
+      if (evade > 0) evade -= dt;   // Runs on through a leap (#786)
       if (dash > 0) dash -= dt;
       else vx = approach(vx, t.facing * 90, 200 * dt);
       const feet = groundY(t.z) - alt;
       va -= G * dt; alt = Math.min(alt + va * dt, maxAlt(t.z));
       if (va <= 0 && alt <= platformAlt(x, t.z, feet)) air = false;
     } else {
-      if (evade > 0) { evade -= dt; vx = approach(vx, 0, 500 * dt); }
+      if (evade > 0) { evade -= dt; vx = approach(vx, 0, 500 * dt); dodged = true; }
       if (dash > 0) { dash -= dt; if (dash <= 0 && t.rushing) vx = 0; }
       if (evade <= 0 && dash <= 0) vx = approach(vx, dodged ? 0 : clamp(vx, -110, 110), 600 * dt);
     }

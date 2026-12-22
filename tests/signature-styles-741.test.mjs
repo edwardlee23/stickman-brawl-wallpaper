@@ -134,17 +134,17 @@ test('each fighter picks its main style clearly more often than the others do, a
   }
 });
 
-// Two fighters standing 30 apart, fighter 0 with the given main style
-function pair(main, random) {
+// Two fighters standing 30 apart, fighter 0 with the given main style, and a staff in its hands with staff
+function pair(main, random, staff) {
   const { game, window } = loadMain({ random, look: false, expose: 'window.__in = { followUp };' });
   const [a, b] = game.fighters;
-  Object.assign(a, { x: 600, z: 60, facing: 1, target: b, main }); Object.assign(b, { x: 630, z: 60, facing: -1, target: a });
+  Object.assign(a, { x: 600, z: 60, facing: 1, target: b, main, held: staff ? { kind: 'staff', n: 3 } : null }); Object.assign(b, { x: 630, z: 60, facing: -1, target: a });
   for (const f of [a, b]) f.W = f.joints();
   return { game, a, b, followUp: window.__in.followUp };
 }
 const ROLLS = Array.from({ length: 20 }, (_, i) => i / 20);
 // The styles act() has fighter 0 start a move of, over every roll
-const started = (main, act) => new Set(ROLLS.map(r => { const p = pair(main, r); act(p); return p.a.move && p.a.move.style; }));
+const started = (main, act, staff) => new Set(ROLLS.map(r => { const p = pair(main, r, staff); act(p); return p.a.move && p.a.move.style; }));
 
 test('the follow-up of a teleport prefers the main style, and takes any other without one there (#741)', () => {
   const follow = ({ a, followUp }) => followUp(a);
@@ -154,19 +154,25 @@ test('the follow-up of a teleport prefers the main style, and takes any other wi
   assert.ok(started('judo', follow).size > 2, 'judo has no follow-up');
 });
 
+// The styles with strikes a staff swing can stand for
+const STAFF_STYLES = ['boxing', 'muaythai', 'sumo', 'taekwondo'];
+
 test('the counter of a parry prefers the main style (#741)', () => {
   const parry = ({ game, a, b }) => { b.startMove(game.MOVE_BY.jab, true); a.parry(b, { x: 615, y: 300 }); };
   assert.ok(started(null, parry).size > 1);
   for (const s of ['boxing', 'sumo']) assert.deepEqual([...started(s, parry)], [s]);
+  // With a staff held, each strike becomes a staff swing of its own style (#787)
+  assert.deepEqual([...started(null, parry, true)].sort(), STAFF_STYLES);
+  for (const s of STAFF_STYLES) assert.deepEqual([...started(s, parry, true)], [s], s + ' with a staff');
 });
 
 test('a strike that meets a strike prefers the main style (#741)', () => {
   // The roll that has a warned fighter meet the strike, then one for which strike it throws
-  const meet = main => {
+  const meet = (main, staff) => {
     const out = new Set();
     for (const r of ROLLS) {
       const rolls = [];
-      const { game, a, b } = pair(main, () => (rolls.length ? rolls.shift() : 0.5));
+      const { game, a, b } = pair(main, () => (rolls.length ? rolls.shift() : 0.5), staff);
       b.x = 640; b.W = b.joints(); a.nextMove = null;
       rolls.push(0.64, r);
       b.startMove(game.MOVE_BY.hook);
@@ -176,6 +182,8 @@ test('a strike that meets a strike prefers the main style (#741)', () => {
   };
   assert.deepEqual([...meet(null)].sort(), ['boxing', 'sumo']);
   for (const s of ['boxing', 'sumo']) assert.deepEqual([...meet(s)], [s]);
+  assert.deepEqual([...meet(null, true)].sort(), STAFF_STYLES);
+  for (const s of STAFF_STYLES) assert.deepEqual([...meet(s, true)], [s], s + ' with a staff');
 });
 
 test('the next strike of a combo prefers the main style (#741)', () => {
