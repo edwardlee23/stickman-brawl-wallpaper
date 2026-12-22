@@ -188,6 +188,7 @@
   "tests/repo-config-guards.test.mjs": 1.4,
   "tests/resize-walls.test.mjs": 0.3,
   "tests/resize.test.mjs": 0.2,
+  "tests/round-timeout-last-hit-744.test.mjs": 10,
   "tests/round-timeout-real-time.test.mjs": 0.9,
   "tests/round.test.mjs": 0.2,
   "tests/rules.test.mjs": 0.3,

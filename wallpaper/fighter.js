@@ -31,7 +31,7 @@ import {
 } from './reach.js';
 import { pickTarget, altSeen, pickMove } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
-import { roundOver } from './rounds.js';
+import { roundOver, setRoundTime } from './rounds.js';
 import { shotLife, fanComing } from './shots.js';
 import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem, u_boomerang } from './items.js';
 import { props, breakProp, propOnPath, avoidProps } from './props.js';
@@ -1694,7 +1694,7 @@ class Fighter {
   applyGrab(e) {
     const m = this.move, af = this.facing;
     if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
-    e.hp -= m.dmg * rand(0.9, 1.1); e.flash = 0.12; e.clearMove();
+    e.loseHp(m.dmg * rand(0.9, 1.1)); e.flash = 0.12; e.clearMove();
     e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1; stats.throws++;
     spawnSparks(e.W.sh.x, e.W.sh.y, '#ffe28a', 6);
@@ -1779,6 +1779,10 @@ class Fighter {
     for (const k in MOVE_FIELDS) if (!ran || !MOVE_END_KEEPS.has(k)) this[k] = MOVE_FIELDS[k];
   }
 
+  // Every loss of health goes through here: it restarts the round's time-out, which ends only a
+  // round in which nobody is hurt (issue #744)
+  loseHp(n) { this.hp -= n; setRoundTime(0); }
+
   // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
   // Returns 'sub' when a readied substitution took the hit instead.
   takeHit(att, m, zone, H, o = {}) {
@@ -1805,14 +1809,14 @@ class Fighter {
     if (!o.unblockable && this.state === 'block' && this.facing === -dir) {
       // A martial-arts strike blocked in time is parried, from the attacker itself (not a shot)
       if (!m.type && att === src && att.state === 'attack' && att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H); return; }
-      this.hp -= (o.dmg ?? m.dmg) * 0.15;
+      this.loseHp((o.dmg ?? m.dmg) * 0.15);
       this.vx = dir * (o.launch ? Math.abs(o.launch.vx) * 0.5 : (m.push || 30) * 1.2 + 60);
       spawnSparks(H.x, H.y, '#9fd4ff', 8); stats.blocked++; sfx('block', H.x);
       if (this.hp <= 0) this.ko(dir * 300, -250);
       return;
     }
     const dmg = (o.dmg ?? m.dmg) * (zone === 'head' ? 1.35 : zone === 'leg' ? 0.8 : 1) * rand(0.85, 1.15) * 0.85;
-    this.hp -= dmg; this.flash = 0.1;
+    this.loseHp(dmg); this.flash = 0.1;
     // Any hit shatters the ice; another ice shard does not freeze again, so nobody is frozen in a loop
     const wasFrozen = this.state === 'frozen';
     if (wasFrozen) shatterIce(H);

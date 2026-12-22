@@ -17,7 +17,8 @@ import { colorOf, labelOf, ink, lineText } from './render.js';
 import { replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
-let roundOver = false, roundTimer = 0, roundTime = 0, roundWinner = null;   // null: a draw
+let roundOver = false, roundTimer = 0, roundWinner = null;   // null: a draw
+let roundTime = 0;   // Real seconds since the round or bout started or a hit last took health (issue #744)
 function setRoundTime(v) { roundTime = v; }
 
 // ---------- Score board ----------
@@ -118,7 +119,9 @@ const winnerText = () => !roundWinner ? 'DRAW' : cfg.mode === 'teams' ? TEAM_NAM
 const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : lineText());
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
-// a stalled round ends after 150 real seconds at any Speed (issue #533). frame() counts the
+// a stalled round ends after 150 real seconds at any Speed (issue #533). Every hit that takes
+// health restarts it (loseHp in fighter.js), so a round fought to its end is never cut short,
+// however long it takes at a low Speed (issue #744). frame() counts the
 // time-out itself and passes real for the banner after the steps; a test or a call without
 // it counts game time as real.
 function checkRound(dt, real = dt) {
