@@ -4,7 +4,7 @@ import { clamp, approach, sgn, fxRand, rand } from './util.js';
 import { L } from './skeleton.js';
 import { WOOD } from './moves.js';
 import { ctx, worldW, DEPTH, groundY, fighters, stats } from './world.js';
-import { FLOOR, isFloor, surfaceOf, topY, span, chipLand, ledges } from './platforms.js';
+import { FLOOR, isFloor, surfaceOf, topY, span, fits, placeOn, chipLand, ledges } from './platforms.js';
 import { spawnSparks, addFx, dust, debris } from './fx.js';
 import { sfx } from './sound.js';
 import { items } from './items.js';
@@ -20,9 +20,10 @@ import { path, lineInk } from './render.js';
 // fighter in a prop. A body thrown, knocked flying, falling, lying or knocked out into one breaks
 // it (bodiesBreakProps), and so does a fireball, an energy blast or an energy beam; a shuriken, an
 // ice shard or a boomerang stops at one and cracks it, and a second breaks it. An item dropping
-// over one lands clear of it. Every round lays them out again. All of it runs only while there are
-// props, and the layout draws from fightRand only with the setting on, so with it off the fight a
-// seed gives, and every picture of it, is what it was.
+// over one, or onto one a moving ledge carried under it, lands clear of it (#792). Every round lays
+// them out again. All of it runs only while there are props, and the layout draws from fightRand
+// only with the setting on, so with it off the fight a seed gives, and every picture of it, is what
+// it was.
 const props = [];
 const PROP_D = 9;                 // Half a prop's depth
 const PROP_STAND = PROP_D + 7;    // How near in depth to a prop's middle a standing fighter comes
@@ -77,11 +78,13 @@ function layoutProps() {
     if (clear(kind, s, x, z)) addProp(kind, s, li, x, z);
   });
 }
-// After a resize or a change of the ledges: each prop keeps its place along its surface, and one
+// After a resize or a change of the ledges: each prop keeps its place along its surface, brought
+// whole inside its ends where the surface is now so short that it would stick out (#792), and one
 // whose ledge went goes with it, as a crack in it does (#541). The fighters keep their x, so a prop
 // slid onto a body lying or knocked out would break at once: it moves along its surface to the
 // nearest spot clear of bodies and of the other props, and goes, unbroken, when there is none (#677).
 // So does one that would stand inside another prop, as a far narrower world brings them together,
+// and one on a ledge now shorter than the prop goes (#792),
 // and an item left inside a prop moves out of it in depth (#755).
 // A resize calls this once the bodies and the items are where it puts them.
 function placeProps() {
@@ -93,24 +96,20 @@ function placeProps() {
       p.s = ls[p.li];
     }
     const [a, b] = span(p.s);
-    p.x = a + p.u * (b - a); p.y = topY(p.s, p.z);
+    p.x = placeOn(p.s, a + p.u * (b - a), p.w / 2); p.y = topY(p.s, p.z);
   }
   for (let i = props.length - 1; i >= 0; i--) {
-    const p = props[i], [a, b] = span(p.s);
+    const p = props[i];
     // Whether p at x is at least gap away from every other prop on its surface
     const apart = (x, gap) => !props.some(q => q !== p && q.s === p.s && Math.abs(q.x - x) < (q.w + p.w) / 2 + gap);
-    if (apart(p.x, 0) && clearOfBodies(p.kind, p.s, p.x, p.z)) continue;
-    const ok = x => x >= a + p.w / 2 && x <= b - p.w / 2 && clearOfBodies(p.kind, p.s, x, p.z) && apart(x, 10);
+    if (fits(p.s, p.x, p.w / 2) && apart(p.x, 0) && clearOfBodies(p.kind, p.s, p.x, p.z)) continue;
+    const ok = x => fits(p.s, x, p.w / 2) && clearOfBodies(p.kind, p.s, x, p.z) && apart(x, 10);
     let to = null;
     for (let d = 8; d <= 160 && to === null; d += 8) to = ok(p.x - d) ? p.x - d : ok(p.x + d) ? p.x + d : null;
     if (to === null) props.splice(i, 1);
     else p.x = to;
   }
-  for (const it of items) {
-    const z = it.z;
-    clearOfProps(it);
-    if (it.alt > 0) it.alt = Math.max(0, it.alt + it.z - z);   // At the same screen height, on its ledge's top
-  }
+  for (const it of items) moveClear(it);
 }
 // Planks of a broken prop flung from x, y toward dir (0: both ways), landing as debris chips do
 function planks(x, y, n, dir, fy) {
@@ -198,9 +197,10 @@ function bodiesBreakProps() {
     }
   }
 }
-// An item dropping over a prop, or left inside one by a resize, is moved in depth to lie clear of
-// it: to the nearest depth clear of every prop near its x, as two may stand close together after a
-// resize (#755). There is always one: each prop takes 26 of the depth, and few are that near.
+// An item dropping over a prop, landing in one or left inside one by a resize, is moved in depth to
+// lie clear of it: to the nearest depth clear of every prop near its x, as two may stand close
+// together after a resize (#755). There is always one: each prop takes 26 of the depth, and few are
+// that near.
 function clearOfProps(it) {
   // One at rest is only in the way of the props on its own surface
   const near = props.filter(p => Math.abs(it.x - p.x) < p.w / 2 + 8 && (!it.rest || p.s === surfaceOf(it)));
@@ -208,6 +208,13 @@ function clearOfProps(it) {
   if (clear(it.z)) return;
   const spots = near.flatMap(p => [p.z + PROP_D + 4, p.z - PROP_D - 4]).filter(clear);
   if (spots.length) it.z = spots.reduce((m, z) => (Math.abs(z - it.z) < Math.abs(m - it.z) ? z : m));
+}
+// Moves an item that has landed, or that a resize left inside a prop, clear of the props (#755,
+// #792), at the same screen height, so one on a ledge stays on its top
+function moveClear(it) {
+  const z = it.z;
+  clearOfProps(it);
+  if (it.alt > 0) it.alt = Math.max(0, it.alt + it.z - z);
 }
 // A crate (a frame of planks and a brace) or a barrel (bulging staves and two hoops), in wood with
 // a dark outline, which reads on a dark or a light backdrop and on every theme; a cracked one shows it
@@ -239,5 +246,5 @@ function drawProp(p) {
 
 export {
   props, PROP_DARK, propsLaid, layoutProps, placeProps, breakProp, hitProp, propOnPath, standClear,
-  avoidProps, bodiesBreakProps, clearOfProps, drawProp
+  avoidProps, bodiesBreakProps, clearOfProps, moveClear, drawProp
 };

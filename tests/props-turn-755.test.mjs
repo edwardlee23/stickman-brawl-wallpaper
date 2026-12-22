@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
-const EXPOSE = 'window.__m = { props, items, spawnItem, addProp, clearOfProps, ledgeOf, span, FLOOR, PROP_D, DEPTH };';
+const EXPOSE = 'window.__m = { props, items, spawnItem, addProp, clearOfProps, ledgeOf, span, FLOOR, PROP_D, DEPTH, setDrift, driftLedges, updateItems };';
 
 function load(seed, [width, height], extra = {}) {
   const listeners = {};
@@ -86,4 +86,61 @@ test('an item on a ledge moved out of a prop there stays at the ledge top (#755)
   resize(1280, 720);
   assert.ok(!inside(M, it, M.props[0]), 'the item lies in the prop');
   assert.equal(M.ledgeOf(it), game.platforms[0], 'the item left the ledge');
+});
+
+// On a far narrower world a ledge is far shorter, so a prop's place along it can be nearer its end
+// than half the prop's width (#792)
+for (const [w, h] of [[1920, 1080], [3440, 1440], [3840, 1080]]) {
+  test(`${w}x${h} turned to portrait: each prop stands inside the ends of its surface, over 100 seeds (#792)`, () => {
+    const bad = [];
+    let onLedge = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const { M, resize } = load(seed, [w, h], { platforms: { value: true } });
+      const past = when => {
+        for (const p of M.props) {
+          const [a, b] = M.span(p.s), out = Math.max(a - (p.x - p.w / 2), p.x + p.w / 2 - b);
+          if (out > 1e-9) bad.push('seed ' + seed + ', ' + when + ': a ' + p.kind + ' ' + out.toFixed(1) + ' past an end');
+        }
+      };
+      past('before');
+      const was = new Map(Array.from(M.props, p => [p, p.x]));
+      resize(h, w); past('turned');
+      onLedge += M.props.filter(p => p.li >= 0).length;
+      resize(w, h); past('turned back');
+      for (const p of M.props) if (Math.abs(p.x - was.get(p)) > 1e-9) bad.push('seed ' + seed + ': a prop did not come back');
+    }
+    assert.deepEqual(bad, []);
+    assert.ok(onLedge > 50, 'only ' + onLedge + ' props on ledges after the turn');
+  });
+}
+
+test('a prop on a ledge that a resize leaves shorter than the prop goes (#792)', () => {
+  const { game, M, resize } = load(1, [1280, 720], { platforms: { value: true } });
+  M.props.length = 0;
+  const s = game.platforms[0];
+  M.addProp('crate', s, 0, (s.x0 + s.x1) / 2, 60);
+  resize(200, 1280);
+  const [a, b] = M.span(game.platforms[0]);
+  assert.ok(b - a < 30, 'the ledge is ' + (b - a) + ' long, room for the crate');
+  assert.equal(M.props.length, 0);
+});
+
+test('an item that lands in a prop a moving ledge carried under it is moved clear, on the ledge (#792)', () => {
+  for (const kind of ['crate', 'barrel']) for (const z of [30, 52, 60, 68, 90]) {
+    const { game, M } = load(1, [1280, 720], { platforms: { value: true }, items: { value: true } });
+    for (const f of game.fighters) f.x = game.worldW - 20;   // Nobody near to pick it up
+    M.props.length = 0; M.items.length = 0;
+    const s = game.platforms[0], x = (s.x0 + s.x1) / 2;
+    M.addProp(kind, s, 0, x, 60);
+    M.setDrift(s, 'x', 0, -1);   // To the left, where this ledge has the more room
+    const p = M.props[0], it = M.spawnItem('heart', x - p.w / 2 - 9, z, game.groundY(z) + 200);   // Long enough a fall to be carried under
+    assert.equal(it.z, z, 'the drop starts clear of the prop');
+    for (let i = 0; i < 240 && !it.rest; i++) { M.driftLedges(1 / 60); M.updateItems(1 / 60); }
+    const what = kind + ', dropped at depth ' + z;
+    assert.ok(it.rest, what + ': it never landed');
+    assert.ok(Math.abs(it.x - p.x) < p.w / 2, what + ': the ledge did not carry the prop under it');
+    assert.ok(!inside(M, it, p), what + ': it lies in the prop, at depth ' + it.z);
+    assert.equal(M.ledgeOf(it), s, what + ': it left the ledge');
+    if (Math.abs(z - 60) > 13) assert.equal(it.z, z, what + ': it was clear, and moved');
+  }
 });
