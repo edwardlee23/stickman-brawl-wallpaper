@@ -161,9 +161,11 @@ function chipLand(x, y, vx, vy, fy) {
   }
   return tl;
 }
-// A ragdoll point that crossed a platform top from above this step lands on it, as on the floor
-function ragPlatform(o, k) {
+// A ragdoll point that crossed a platform top from above this step lands on it, as on the floor,
+// unless the platform is skip, the one letting the body go (ragFree)
+function ragPlatform(o, k, skip) {
   for (const p of platforms) {
+    if (p === skip) continue;
     const top = p.y - (k === 'head' ? L.head : 1.5);
     if (o.x >= p.x0 && o.x <= p.x1 && o.sy <= top + 0.5 && o.y > top) {
       const vy = o.y - o.py, vx = o.x - o.px;
@@ -185,6 +187,31 @@ function ragOnLedge(r, b) {
     if (o.x >= s.x0 && o.x <= s.x1 && o.y > top && o.y <= top + 9) { o.py -= o.y - top; o.y = top; }
   }
 }
+// Where the bone from A to B goes down through the top of ledge q, more than 3 in from its ends
+// and to more than 4 under it, as { U, D, x }: its upper and lower points and where it crosses.
+// Null when it does not
+function ragBoneThrough(A, B, q) {
+  const [U, D] = A.y < B.y ? [A, B] : [B, A];
+  if (U.y > q.y || D.y <= q.y + 4) return null;
+  const x = U.x + (D.x - U.x) * (q.y - U.y) / (D.y - U.y);
+  return x > q.x0 + 3 && x < q.x1 - 3 ? { U, D, x } : null;
+}
+// A ragdoll that has stopped rising with a bone through a ledge is held there from both sides: the
+// top holds the points over it, and the rest hangs under it (issue #802). Once a bone has been
+// through for 0.1 s it is freed, the way most of the body already is. With its middle under the
+// top, the ledge lets the whole body go (r.free) until no point is left over the top. With its
+// middle over it, r.stuck has ragCorners bring the bones out. Called once a step.
+function ragFree(r) {
+  const P = Object.values(r.pts);
+  if (r.free && (!platforms.includes(r.free) || P.every(o => o.y > r.free.y) || P.every(o => o.y <= r.free.y))) r.free = null;
+  r.stuck = null;
+  const q = platforms.find(q => r.bones.some(([a, b]) => ragBoneThrough(r.pts[a], r.pts[b], q)));
+  let y = 0, vy = 0;
+  for (const o of P) { y += o.y / P.length; vy += (o.y - o.py) / P.length; }
+  r.held = q && vy > -0.5 ? (r.held || 0) + 1 : 0;
+  if (r.held < 12 || r.free) return;
+  if (y > q.y) r.free = q; else r.stuck = q;
+}
 // A ragdoll lying on a platform does not hang through it. A bone across a platform's end, with
 // its end on the platform side on or above the top, is pushed off the corner. While any point
 // of the body rests on the top, a point under the platform with a bone up to the top, or one
@@ -193,6 +220,7 @@ function ragOnLedge(r, b) {
 function ragCorners(r) {
   const P = r.pts;
   for (const q of platforms) {
+    if (q === r.free) continue;
     const top = q.y - 1.5;
     const inside = o => o.x > q.x0 && o.x < q.x1;
     const out = o => { const x = o.x - q.x0 < q.x1 - o.x ? q.x0 - 0.5 : q.x1 + 0.5; o.px += x - o.x; o.x = x; };
@@ -225,6 +253,15 @@ function ragCorners(r) {
         const m = (top - y) * ny / ((1 - s) * (1 - s) + s * s), mx = nx * m, my = ny * m;
         A.x += mx * (1 - s); A.y += my * (1 - s); B.x += mx * s; B.y += my * s;
       }
+    }
+    // A bone held through the top goes out past the nearer end or up onto the top, whichever is
+    // less far, a little each pass
+    if (q === r.stuck) for (const [a, b] of r.bones) {
+      const t = ragBoneThrough(P[a], P[b], q);
+      if (!t) continue;
+      const { U, D, x } = t, end = x - q.x0 < q.x1 - x ? q.x0 - x : q.x1 - x, up = D.y - top;
+      if (Math.abs(end) < up) { const m = clamp(end, -1, 1); for (const o of [U, D]) { o.x += m; o.px += m; } }
+      else { const m = Math.min(up, 1); D.y -= m; D.py -= m; }
     }
     if (on) for (const k in P) {
       const o = P[k];
@@ -458,6 +495,6 @@ function chipRests(o, b, on) {
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
-  chipLand, ragPlatform, ragOnLedge, ragCorners, drawPlatforms, ledges, pickDrifts,
+  chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

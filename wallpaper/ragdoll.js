@@ -1,7 +1,7 @@
 // Ragdoll: the verlet body a knockout turns a fighter into (issue #620)
 import { L } from './skeleton.js';
 import { worldW } from './world.js';
-import { ragPlatform, ragCorners } from './platforms.js';
+import { ragPlatform, ragCorners, ragFree } from './platforms.js';
 
 // ---------- ragdoll ----------
 const BONES = [['hip', 'sh'], ['sh', 'head'], ['sh', 'eB'], ['eB', 'hB'], ['sh', 'eF'], ['eF', 'hF'],
@@ -39,6 +39,7 @@ function stepRag(r, gy) {
     o.sx = o.x; o.sy = o.y;                      // Place before this step, for platforms
     o.x += vx; o.y += vy + 900 * RAG_H * RAG_H;
   }
+  ragFree(r);
   for (let it = 0; it < 6; it++) {
     for (const [a, b, len] of r.bones) {
       const A = p[a], B = p[b];
@@ -55,7 +56,7 @@ function stepRag(r, gy) {
         const vy = o.y - o.py, vx = o.x - o.px;
         o.y = fl; o.py = fl + vy * 0.3; o.px = o.x - vx * 0.75;
       }
-      ragPlatform(o, k);
+      ragPlatform(o, k, r.free);
       // The head is drawn as a circle round its point, so it stops its radius short (issue #265)
       const m = k === 'head' ? L.head : 4;
       if (o.y < m) { const vy = o.y - o.py; o.y = m; o.py = m + vy * 0.5; }
