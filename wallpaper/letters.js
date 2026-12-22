@@ -3,8 +3,9 @@
 // is in the fight's own hand, the same on every system, with no font file. It covers A to Z,
 // 0 to 9, the space and # ! : ×; a text with any other character (a name in Chinese, say) is
 // drawn whole in the system's font instead, as before.
-import { ctx } from './world.js';
-import { fitFont } from './rounds.js';
+import { cfg } from './config.js';
+import { ctx, S, worldW, worldH } from './world.js';
+import { fitFont, bracketBox } from './rounds.js';
 
 // Points along an ellipse at (cx, cy) with radii rx, ry, from angle a0 to a1 in degrees
 // (0 to the right, 90 down), a point every 15 degrees or less, as a flat [x, y, x, y, ...]
@@ -105,19 +106,63 @@ function titleWidth(text, px, max) {
   }
   return Math.min(lettersWidth(text, px * LETTER_CAP), max);
 }
+// The win banner's font size, the space kept free at each side of the screen, the gap kept to the
+// bracket, and how far a title reaches above and below its baseline (its outline and tilt, or a
+// font's accents and descenders, included), as shares of its font size
+const BANNER_PX = 26, BANNER_MARGIN = 14, BANNER_GAP = 8, TITLE_UP = 1.05, TITLE_DOWN = 0.4;
+// Where the win banner goes, as drawTitle's x, y, px and max: centered at a fifth of the screen's
+// height. Where the tournament bracket is in its way (a portrait screen, a large figure size), it
+// moves left until it is clear, or, too wide for that, stays centered and goes below the bracket
+// (#747); bracketBox() keeps the bracket short enough to leave room there.
+function bannerSpot(text) {
+  const max = worldW - 2 * BANNER_MARGIN, spot = { x: worldW / 2, y: worldH * 0.2, px: BANNER_PX, max };
+  const g = cfg.showScore ? bracketBox() : null;
+  if (!g) return spot;
+  const w = titleWidth(text, BANNER_PX, max), left = g.x / S - BANNER_GAP, bottom = (g.y + g.h) / S;
+  if (spot.x + w / 2 <= left || spot.y + TITLE_DOWN * BANNER_PX <= g.y / S || spot.y - TITLE_UP * BANNER_PX >= bottom) return spot;
+  if (left - w >= BANNER_MARGIN) spot.x = left - w / 2;
+  else spot.y = bottom + TITLE_UP * BANNER_PX;
+  return spot;
+}
+// Lays down what paint(g) draws at alpha, within the box x0 to x1 and y0 to y1. At full opacity it
+// is drawn straight on the screen. Fainter, its overlapping strokes would show through each other
+// in dark patches (#749), so it is drawn at full opacity on a canvas of its own, under the
+// screen's own transform moved by whole pixels, and that is laid down once at alpha.
+let layer = null;
+function asOne(alpha, x0, y0, x1, y1, paint) {
+  ctx.globalAlpha = alpha;
+  if (alpha >= 1 || typeof document.createElement !== 'function') { paint(ctx); return; }
+  const m = ctx.getTransform();   // A scale and a move, never a turn
+  const left = Math.floor(x0 * m.a + m.e), top = Math.floor(y0 * m.d + m.f);
+  const w = Math.ceil(x1 * m.a + m.e) - left, h = Math.ceil(y1 * m.d + m.f) - top;
+  if (!(w > 0 && h > 0)) return;
+  if (!layer) layer = document.createElement('canvas');
+  if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
+  const g = layer.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+  g.setTransform(m.a, 0, 0, m.d, m.e - left, m.f - top);
+  paint(g);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, 0, 0, w, h, left, top, w, h);
+  ctx.restore();
+}
 // Draws a title: text at font size px (smaller where it would be wider than max), its baseline
 // at y and aligned to x as textAlign would ('left', 'center' or 'right'), in color over a black
-// outline. Drawn letters where every character has one; else the text in the system's font
-// with an outline edge px wide, as before #731. Returns the drawn box's left and right x and the
-// size it was drawn at.
-function drawTitle(text, x, y, px, max, align, color, edge) {
+// outline, faded as one picture to alpha. Drawn letters where every character has one; else the
+// text in the system's font with an outline edge px wide, as before #731. Returns the drawn box's
+// left and right x and the size it was drawn at.
+function drawTitle(text, x, y, px, max, align, color, edge, alpha = 1) {
   ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
   if (!lettered(text)) {
     fitFont('900', px, text, max);
     const m = ctx.measureText(text).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
-    ctx.lineWidth = edge; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000'; ctx.strokeText(text, x, y);
-    ctx.fillStyle = color; ctx.fillText(text, x, y);
-    const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x, font = ctx.font;
+    asOne(alpha, x0 - edge, y - TITLE_UP * px - edge, x0 + w + edge, y + TITLE_DOWN * px + edge, g => {
+      if (g !== ctx) { g.font = font; g.textAlign = align; g.textBaseline = 'alphabetic'; }
+      g.lineWidth = edge; g.lineJoin = 'round'; g.strokeStyle = '#000000'; g.strokeText(text, x, y);
+      g.fillStyle = color; g.fillText(text, x, y);
+    });
     return { x0, x1: x0 + w, px };
   }
   let cap = px * LETTER_CAP;
@@ -144,19 +189,21 @@ function drawTitle(text, x, y, px, max, align, color, edge) {
     }
     gx += (g.w + LETTER_GAP) * cap;
   });
-  const stroke = (list, width) => {
-    ctx.lineWidth = width; ctx.beginPath();
-    for (const p of list) { ctx.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) ctx.lineTo(p[k], p[k + 1]); }
-    ctx.stroke();
-  };
-  ctx.save();
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#000000';
-  stroke(thick, cap * (LETTER_W + 2 * LETTER_EDGE)); stroke(thin, cap * (LETTER_W * LETTER_THIN + 2 * LETTER_EDGE));
-  ctx.strokeStyle = color;
-  stroke(thick, cap * LETTER_W); stroke(thin, cap * LETTER_W * LETTER_THIN);
-  ctx.restore();
+  asOne(alpha, x0 - edge, y - TITLE_UP * px - edge, x0 + w + edge, y + TITLE_DOWN * px + edge, g => {
+    const stroke = (list, width) => {
+      g.lineWidth = width; g.beginPath();
+      for (const p of list) { g.moveTo(p[0], p[1]); for (let k = 2; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); }
+      g.stroke();
+    };
+    g.save();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = '#000000';
+    stroke(thick, cap * (LETTER_W + 2 * LETTER_EDGE)); stroke(thin, cap * (LETTER_W * LETTER_THIN + 2 * LETTER_EDGE));
+    g.strokeStyle = color;
+    stroke(thick, cap * LETTER_W); stroke(thin, cap * LETTER_W * LETTER_THIN);
+    g.restore();
+  });
   return { x0, x1: x0 + w, px };
 }
 
-export { GLYPHS, lettered, lettersWidth, titleWidth, drawTitle };
+export { GLYPHS, lettered, lettersWidth, titleWidth, bannerSpot, drawTitle };

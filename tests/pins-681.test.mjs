@@ -34,6 +34,7 @@ function recorder() {
       if (k === 'restore') return () => { if (stack.length) Object.assign(st, stack.pop()); };
       if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') return () => ({ addColorStop() {} });
       if (k === 'measureText') return () => ({ width: 10 });
+      if (k === 'getTransform') return () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
       if (k in st) return st[k];
       return (...a) => { log.push({ op: k, a, alpha: st.globalAlpha, fill: st.fillStyle, stroke: st.strokeStyle }); };
     },
