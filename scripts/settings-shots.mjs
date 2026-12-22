@@ -41,9 +41,9 @@ export const SHOTS = [
   { name: 'styles-ninjutsu', seed: 11, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, styleninjutsu: v(true) },
     shows: { moves: ['shuriken', 'clones', 'smoke'] } },
   // Each fighter is named after the main style this seed deals it (tests/signature-styles-741.test.mjs)
-  { name: 'signature-styles', seed: 144, query: '?count=4&mode=ffa', skip: 3, secs: 5,
-    props: { signaturestyles: v(true), fighternames: v('Wrestling, Sumo, Specials, Magic'), figurescale: v(150) },
-    shows: { moves: ['suplex', 'tsuppari', 'dive', 'fireball', 'ice'] } },
+  { name: 'signature-styles', seed: 5156, query: '?count=4&mode=ffa', skip: 4, secs: 5,
+    props: { signaturestyles: v(true), fighternames: v('Specials, Magic, Wrestling, Sumo'), figurescale: v(150) },
+    shows: { moves: ['doubleleg', 'uwatenage', 'slam', 'blast', 'lightning'] } },
   { name: 'health-and-colors', seed: 1, query: '?count=6&mode=ffa', skip: 3,
     tiles: [{ props: { showhealth: v(true), colorful: v(true) } }, { props: { showhealth: v(false), colorful: v(false) } }] },
   { name: 'reduce-motion-off', seed: 4, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { reducemotion: v(false) },
