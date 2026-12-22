@@ -29,7 +29,7 @@ import {
   segDist, lineEnd, shotPath, hitTest, WARN_PAD, REACH, fkOf, poseJoint, reachOf, inBand, reachable,
   inReach, aheadX
 } from './reach.js';
-import { pickTarget, altSeen, pickMove } from './ai.js';
+import { pickTarget, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { shotLife, fanComing } from './shots.js';
@@ -132,6 +132,7 @@ class Fighter {
     this.hp = 100; this.facing = 1; this.vx = 0; this.vz = 0; this.alt = 0; this.va = 0;
     this.setState('idle'); this.dur = 0; this.time = rand(0, 10);
     this.pose = clonePose(GUARD); this.from = null; this.move = null; this.md = null; this.nextMove = null;
+    this.main = null;                     // Its main style with Signature styles on (dealStyles)
     this.target = null; this.retarget = 0; this.cool = rand(0.4, 1.4); this.evade = 0; this.dash = 0;
     this.rot = 0; this.rotV = 0; this.fallSign = -1; this.walk = 0; this.spin = false; this.hover = false;
     this.flash = 0; this.hitDone = false; this.prevHP = null; this.juggle = 0; this.dashed = false; this.dj = false;
@@ -766,7 +767,7 @@ class Fighter {
         const d = Math.abs(e.x - this.x), kind = this.move.hit[0];
         const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(e, n))
           .filter(n => n.hit[0] === kind && n.wind <= this.move.wind + 0.02 && d >= n.range[0] && d <= n.range[1] + 20);
-        if (fits.length) { e.facing = sgn(this.x - e.x); e.target = this; e.startMove(pick(fits), true); }
+        if (fits.length) { e.facing = sgn(this.x - e.x); e.target = this; e.startMove(pick(favored(e, fits)), true); }
       }
     }
   }
@@ -1201,7 +1202,8 @@ class Fighter {
     const ids = TELEPORT_FOLLOW.filter(id => cfg.styles[MOVE_BY[id].style]);
     // Through withStaff, as parries, meets and combos are: a held staff swings it (#504), with a
     // swing that reaches the target from where the fighter appeared (#582)
-    this.startMove(withStaff(this, MOVE_BY[pick(ids.length ? ids : TELEPORT_FOLLOW)], Math.abs(this.target.x - this.x)), true);
+    const moves = (ids.length ? ids : TELEPORT_FOLLOW).map(id => MOVE_BY[id]);
+    this.startMove(withStaff(this, pick(favored(this, moves)), Math.abs(this.target.x - this.x)), true);
   }
 
   // ---- Ninjutsu ----
@@ -1653,7 +1655,7 @@ class Fighter {
     if (dist > 1) this.facing = sgn(att.x - this.x);
     this.target = att; stats.counters++;
     // A surprise: the staggered attacker gets no warning to block it
-    this.startMove(pick(fits), true);
+    this.startMove(pick(favored(this, fits)), true);
   }
 
   // Starts the next strike of a combo at this.chain, from those of this strike's chain whose
@@ -1678,7 +1680,7 @@ class Fighter {
     if (!fits.length) return false;
     if (dist > 1) this.facing = sgn(e.x - this.x);
     this.target = e; stats.combos++;
-    const n = pick(fits);
+    const n = pick(favored(this, fits));
     // The combo keeps its target reeling until the next strike lands, or it would be back on
     // guard and walk out of reach of a slower strike. Its time in the flinch is stretched with
     // it, so its pose (st / dur) holds where it was and recovers on from there (#465)

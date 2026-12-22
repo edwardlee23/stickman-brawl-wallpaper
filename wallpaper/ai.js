@@ -8,6 +8,22 @@ import { reachable } from './reach.js';
 import { musicSpecial } from './music.js';
 import { ruleTarget } from './rounds.js';
 
+// ---------- Signature styles (issue #741) ----------
+// With the setting on, each fighter has a main style (f.main), one of those that are on, whose
+// moves it picks more often: together they weigh SIGNATURE in pickMove, about as much as the
+// moves of every other style, whether the style has two moves or eight. The other styles keep
+// their weights, so a fighter still has a move at any distance.
+const SIGNATURE = 90;
+const signatureK = {};   // By style: how many times its moves' own weights that is
+for (const m of MOVES) signatureK[m.style] = (signatureK[m.style] || 0) + m.w;
+for (const m of SPECIALS) signatureK[m.style] = (signatureK[m.style] || 0) + m.w * 1.6;
+for (const s in signatureK) signatureK[s] = SIGNATURE / signatureK[s];
+// Of the moves f may make, those of its main style, or all of them when none is
+function favored(f, moves) {
+  const own = f.main ? moves.filter(m => m.style === f.main) : [];
+  return own.length ? own : moves;
+}
+
 function pickTarget(me) {
   const forced = ruleTarget(me); if (forced !== undefined) return forced;
   let best = null, bs = Infinity;
@@ -55,6 +71,7 @@ function pickMove(me, t, dist) {
   }
   // Every style turned off: fight with all the martial-arts moves rather than stand still (see README)
   if (!items.length) for (const m of MOVES) items.push([m, m.w]);
+  if (me.main) for (const it of items) if (it[0].style === me.main) it[1] *= signatureK[me.main];
   // Given a distance, only the moves that reach it, when any of them does
   if (dist !== undefined) {
     const near = items.filter(([m]) => dist >= m.range[0] && dist <= m.range[1]);
@@ -65,4 +82,4 @@ function pickMove(me, t, dist) {
   return items[items.length - 1][0];
 }
 
-export { pickTarget, altSeen, pickMove };
+export { pickTarget, altSeen, pickMove, favored };

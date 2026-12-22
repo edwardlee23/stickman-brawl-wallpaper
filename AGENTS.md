@@ -23,11 +23,11 @@ node scripts/soak.mjs   # the soak test's full matrix (about 15 minutes)
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
 settings (fighter count, Floating platforms, Moving platforms, Items, Props,
-Weather, each style, figure size, window shape, round rules, teams, a resize and
-a settings change mid-fight), with a stressor that adds the fight's own hits,
-grabs and launches, and checks physical rules after every step: no body lying
-on air or past a ledge's end, no move walking off a ledge, no joint sunk into a
-surface, no crack on air, no body off screen, no jump or flinch moving a body
+Weather, each style, figure size, window shape, round rules, teams,
+Signature styles, a resize and a settings change mid-fight), with a stressor
+that adds the fight's own hits, grabs and launches, and checks physical rules
+after every step: no body lying on air or past a ledge's end, no move walking
+off a ledge, no joint sunk into a surface, no crack on air, no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), the round's weather the Weather
 setting's, every position, speed and joint a finite number (#757).
@@ -190,8 +190,8 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/skeleton.js`, `moves.js` | Joints, poses and forward kinematics; every move's keyframes and numbers. |
 | `wallpaper/world.js` | Canvas, world size, resize, and the shared fight state (fighters, shake, hit stops, slow motion, stats) with its setters. |
 | `wallpaper/platforms.js` | Floor, walls, floating and moving platforms. |
-| `wallpaper/fighter.js`, `ai.js`, `reach.js` | The Fighter class; target and move choice; hit detection and each move's reach. |
-| `wallpaper/rounds.js` | Round state, score board, round rules, tournament. |
+| `wallpaper/fighter.js`, `ai.js`, `reach.js` | The Fighter class; target and move choice, with the weight of a main style (#741); hit detection and each move's reach. |
+| `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
 | `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; staff, boomerang and heart; crates and barrels; rain and snow. |
 | `wallpaper/fx.js`, `ragdoll.js`, `sound.js`, `music.js` | Effects; the knockout ragdoll; sound effects; React to music. |
 | `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes; knockout replay. |

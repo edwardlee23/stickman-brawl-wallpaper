@@ -25,7 +25,7 @@ import { music, musicReset } from './music.js';
 import { COMBO_NEXT, COMBO_MAX, LOOK, LAG } from './fighter.js';
 import {
   roundOver, roundTime, setRoundTime, score, newRound, winnerText, checkRound, tourney, bracketBox,
-  roundRulesStep
+  roundRulesStep, dealStyles
 } from './rounds.js';
 import { updateShots } from './shots.js';
 import {
@@ -284,6 +284,7 @@ window.wallpaperPropertyListener = Object.assign(window.wallpaperPropertyListene
     if (p.fightercount) { cfg.count = p.fightercount.value; reset = true; }
     if (p.gamemode) { cfg.mode = p.gamemode.value; reset = true; }
     if (p.roundrules) { cfg.rules = p.roundrules.value; reset = true; }
+    if (p.signaturestyles) cfg.signature = p.signaturestyles.value;
     if (p.gamespeed) cfg.speed = p.gamespeed.value / 100;
     if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); placeProps(); }
     if (p.movingplatforms) { cfg.moving = p.movingplatforms.value; driftSetting(); }
@@ -315,6 +316,7 @@ window.wallpaperPropertyListener = Object.assign(window.wallpaperPropertyListene
     if (styles) for (const f of fighters) if (f.nextMove && !cfg.styles[f.nextMove.style]) f.nextMove = null;
     // A readied substitution is unseen until the hit, so it goes too
     if (styles && !cfg.styles.ninjutsu) for (const f of fighters) f.subFrom = null;
+    if (styles || p.signaturestyles) dealStyles();
     if (reset) newRound();
     // A settings change ends a knockout replay at once, and what was recorded goes (#624)
     replayClear();

@@ -39,7 +39,11 @@ for (const id of G.STAFF_STRIKES) {
 }
 
 // The follow-up forced to id: the source makes it in place of a move picked from TELEPORT_FOLLOW
-const force = id => src => src.replace('MOVE_BY[pick(ids.length ? ids : TELEPORT_FOLLOW)]', `MOVE_BY['${id}']`);
+const FOLLOW_UP = 'pick(favored(this, moves))';
+const force = id => src => {
+  assert.ok(src.includes(FOLLOW_UP), 'followUp changed; update FOLLOW_UP');
+  return src.replace(FOLLOW_UP, `MOVE_BY['${id}']`);
+};
 function setUp(seed, id, staff = true) {
   const { game } = loadMain({ seed, patch: force(id) });
   game.cfg.items = true;

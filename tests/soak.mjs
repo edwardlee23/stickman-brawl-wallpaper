@@ -96,7 +96,7 @@ const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get flo
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
 // where axes meet (many fighters on ledges, items in a portrait world, ...)
 export function matrix() {
-  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off', moving: false };
+  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off', moving: false, signature: false };
   const cases = [];
   const add = (o) => {
     const c = { ...base, ...o };
@@ -147,6 +147,12 @@ export function matrix() {
   for (const rules of RULES) add({ rules, moving: true });
   add({ mode: 'teams', moving: true });
   for (const change of ['resize', 'settings']) { add({ change, moving: true }); add({ change, size: 'portrait', moving: true }); add({ change, props: true, moving: true }); }
+  // Signature styles (#741): a main style each, at each fighter count, on the floor alone, in a
+  // portrait world, in teams, and dealt again as a settings change turns a style off and on
+  for (const count of [2, 8, 16]) add({ count, signature: true });
+  add({ platforms: false, signature: true }); add({ size: 'portrait', signature: true }); add({ mode: 'teams', signature: true });
+  add({ mode: 'teams4', signature: true });
+  add({ change: 'settings', signature: true });
   return cases;
 }
 
@@ -178,6 +184,7 @@ export const FAST = {
     '8f ledges items all 100% landscape normal ffa steady moving',
     '16f ledges items all 100% landscape normal ffa steady props moving',
     '8f ledges items all 100% landscape normal ffa settings moving',
+    '8f ledges items all 100% landscape normal ffa settings signature',
   ],
 };
 
@@ -185,7 +192,7 @@ export function caseName(c) {
   return [
     c.count + 'f', c.platforms ? 'ledges' : 'flat', c.items ? 'items' : 'noitems',
     c.styles === 'all' ? 'all' : c.styles.join('+'), c.scale + '%', c.size, c.rules, c.mode, c.change || 'steady',
-    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []), ...(c.moving ? ['moving'] : []),
+    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []), ...(c.moving ? ['moving'] : []), ...(c.signature ? ['signature'] : []),
   ].join(' ');
 }
 
@@ -200,8 +207,10 @@ export function load(c, seed, patch) {
   if (c.props) properties.props = { value: true };
   if (c.weather && c.weather !== 'off') properties.weather = { value: c.weather };
   if (c.moving) properties.movingplatforms = { value: true };
+  if (c.signature) properties.signaturestyles = { value: true };
   const { game, window, context } = loadMain({
-    search: '?count=' + c.count + '&mode=' + c.mode, width, height, seed, expose: EXPOSE, properties, patch,
+    search: '?count=' + c.count + '&mode=' + c.mode + '&seed=' + seed,   // The seed deals the signature styles (#741)
+    width, height, seed, expose: EXPOSE, properties, patch,
     look: false,   // The rules read the game joints, not the drawn pose (#637)
     window: { addEventListener: (t, f) => (listeners[t] ||= []).push(f) },
   });
