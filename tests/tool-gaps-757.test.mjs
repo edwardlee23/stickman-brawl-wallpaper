@@ -29,7 +29,7 @@ test('the finite rule reads the height, depth, speeds and joints too, a ragdoll\
   const rule = INVARIANTS.find(r => r.id === 'finite');
   assert.ok(rule, 'no rule named finite');
   const ok = () => ({ id: 1, state: 'idle', x: 1, z: 2, alt: 0, vx: 0, va: 0, vz: 0, W: { hip: { x: 1, y: 2 } }, rag: null });
-  const says = f => rule.check({ fighters: [f] });
+  const says = f => rule.check({ fighters: [f], game: { items: [], props: [], shots: [], fx: [] } });
   assert.deepEqual(says(ok()), []);
   assert.deepEqual(says({ ...ok(), W: null }), [], 'a fighter no step has posed yet has no joints');
   for (const k of ['x', 'z', 'alt', 'vx', 'va', 'vz']) {
