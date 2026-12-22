@@ -50,18 +50,35 @@ function glowClip(x, y, pad, px) {
 // A fighter's color: its team's, its own (Unique colors) or the Line color. On a Plain Background
 // color the fighters, their health bars and their name tags could all but vanish, so there it is
 // darkened or lightened until it stands 3:1 or more against the backdrop when drawn at TAG_ALPHA
-// (issues #724, #745). text: the color for text drawn inside a black outline (the score, the win
-// banner, the bracket), which is light on any backdrop.
+// (issues #724, #745), and the Line color on a painted theme too (lineInk, issue #783). text: the
+// color for text drawn inside a black outline (the score, the win banner, the bracket), which is
+// light on any backdrop.
 function colorOf(f, text = false) {
   if (teamCount()) return text ? TEAM_COLOR[f.team] : ink(TEAM_COLOR[f.team], TAG_ALPHA);
   if (cfg.colorful) return tint(f.hue, f.id % 3, text);
-  return text ? lineText() : ink(cfg.line, TAG_ALPHA);
+  return text ? lineText() : lineInk();
 }
 // The Line color for text drawn inside a black outline: as it is if it stands 3:1 on black, else
 // lightened to 4.5:1, which small text needs (issue #746)
 const lineText = () => kept('text|' + cfg.line, () => inkOn(cfg.line, '#000000', 1, 3, 4.5));
 // The faintest a fighter's color is drawn in full: its name tag
 const TAG_ALPHA = 0.85;
+// What the Line color must stand out from: the Plain Background color, or a painted theme's dark
+// tone, its head fill. Day and night has no one head fill, so there it is the lightest its sky
+// gets, and what stands out from that stands out from all its darker parts too.
+const lineBackdrop = () => (cfg.bgTheme === 'plain' ? cfg.bg : cfg.bgTheme === 'daynight' ? bg.SKY.day[2] : bg.headFill(cfg.bgTheme));
+// The Line color for what is drawn in it at alpha, a ledge or a shadow. It is drawn as it is where
+// it stands 3:1 at TAG_ALPHA, as the default does on the dark default and on every painted theme.
+// Else it is darkened or lightened until it stands 3:1 at alpha (issues #780, #783). A part drawn
+// too faint for that, as the floor and the shadows are on purpose, takes black or white, the one
+// that shows more.
+const lineInk = (alpha = TAG_ALPHA) => {
+  const on = lineBackdrop();
+  return kept('line|' + on + '|' + cfg.line + '|' + alpha, () => {
+    const c = inkOn(cfg.line, on, TAG_ALPHA);
+    return c === cfg.line || alpha === TAG_ALPHA ? c : inkOn(cfg.line, on, alpha);
+  });
+};
 // Unique colors: newRound spreads the hues, and fighters take three lightness levels in turn by
 // number, so neighbors in hue differ in lightness too and 16 fighters still look apart (issue
 // #727). A level is a CIE L* (perceived lightness), the same for every hue: SHADE thirds of the way
@@ -230,7 +247,7 @@ function glowOpFor(col) {
   return light >= dark ? 'lighter' : 'multiply';
 }
 const glowCore = col => (glowOpFor(col) === 'lighter' ? '#ffffff' : col);
-// A plain effect's color (a ring, a spark, the hit flash, the heart's outline). On a painted theme,
+// A plain effect's or item's color (a ring, a spark, the hit flash, a staff). On a painted theme,
 // and wherever it stands 3:1 or more against the Plain Background color when drawn at alpha, it is
 // drawn as it is. Else it is darkened or lightened, keeping its hue and alpha, until it stands 3:1:
 // a white or pale one would all but vanish on a light backdrop (issue #671), as would a fighter's
@@ -278,13 +295,14 @@ const isLight = (r, g, b) => (luminance(r, g, b) + 0.05) ** 2 > 1.05 * 0.05;
 // col as it is if it stands min:1 against bg when drawn over it at alpha, darker or lighter, else
 // scaled toward black or toward white until it stands to:1, whichever changes it less: a light bg
 // allows only black, a dark one only white, and a medium one both. A faint alpha may leave no color
-// that does: then it goes all the way, to the one that stands out more.
+// that does: then it goes all the way, to the one that stands out more at that alpha, which on a
+// saturated purple is not always the one that does at full opacity (issue #782).
 function inkOn(col, bg, alpha = 1, min = INK_MIN, to = min) {
   const c = rgbaOf(col), B = rgbaOf(bg);
   if (standing(c, B, alpha, true) >= min || standing(c, B, alpha, false) >= min) return col;
   const at = (dark, k) => c.slice(0, 3).map(v => (dark ? v * k : 255 + (v - 255) * k));   // k of col is left
   const left = dark => (standing(at(dark, 0), B, alpha, dark) < to ? 0 : highest(k => standing(at(dark, k), B, alpha, dark) >= to, 1));
-  const kd = left(true), kl = left(false), dark = kd === kl ? isLight(B[0], B[1], B[2]) : kd > kl;
+  const kd = left(true), kl = left(false), dark = kd === kl ? standing(at(true, 0), B, alpha, true) >= standing(at(false, 0), B, alpha, false) : kd > kl;
   // Rounded toward black or white: never fainter than found
   return `rgba(${at(dark, dark ? kd : kl).map(dark ? Math.floor : Math.ceil).join(',')},${c[3]})`;
 }
@@ -449,7 +467,7 @@ function drawFx(o, layer) {
       ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#000000';
       ctx.beginPath(); ctx.ellipse(o.x, o.y, o.size * 0.35, o.size * 0.08, 0, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = cfg.line; ctx.lineWidth = 0.9;
+    ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = lineInk(0.55); ctx.lineWidth = 0.9;
     for (const pts of o.lines) {
       ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
@@ -457,7 +475,7 @@ function drawFx(o, layer) {
     }
   } else if (o.type === 'dust' && layer === 0) {
     const k = easeOut(u);
-    ctx.fillStyle = cfg.line;
+    ctx.fillStyle = lineInk(0.22);
     for (const b of o.balls) {
       ctx.globalAlpha = 0.22 * (1 - u);
       ctx.beginPath();
@@ -465,7 +483,7 @@ function drawFx(o, layer) {
       ctx.fill();
     }
   } else if (o.type === 'debris' && layer === 1) {
-    ctx.fillStyle = cfg.line; ctx.globalAlpha = 0.8 * (1 - u * u);
+    ctx.fillStyle = lineInk(0.8); ctx.globalAlpha = 0.8 * (1 - u * u);
     for (const b of o.bits) {
       const t = Math.min(o.t, b.tl);
       const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
@@ -504,10 +522,10 @@ function drawFx(o, layer) {
     ctx.restore();
   } else if (o.type === 'mark' && layer === 0) {
     // Where lightning will strike: a pulsing ring on the floor
-    const p = 0.6 + Math.sin(o.t * 30) * 0.4;
-    ctx.globalAlpha = 0.7 * p; ctx.strokeStyle = o.col; ctx.lineWidth = 1.5;
+    const p = 0.6 + Math.sin(o.t * 30) * 0.4, col = ink(o.col, 0.7);   // Seen on any backdrop at its strongest (#781)
+    ctx.globalAlpha = 0.7 * p; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.ellipse(o.x, o.y, 24, 5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 0.15 * p; ctx.fillStyle = o.col; ctx.fill();
+    ctx.globalAlpha = 0.15 * p; ctx.fillStyle = col; ctx.fill();
   } else if (o.type === 'bolt' && layer === 1) {
     let x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of o.pts) { x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -542,7 +560,7 @@ function drawFx(o, layer) {
   } else if (o.type === 'focus' && layer === 2) {
     // Speed lines, placed by drawRand and the effect's clock like the flames above
     const R = Math.hypot(worldW, worldH), k = Math.floor(o.t * 30);
-    ctx.globalAlpha = 0.35 * (1 - u); ctx.fillStyle = cfg.line;
+    ctx.globalAlpha = 0.35 * (1 - u); ctx.fillStyle = lineInk(0.35);
     for (let i = 0; i < 46; i++) {
       const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
       const a = drawRand(s, 0, Math.PI * 2), w = drawRand(s + 0.1, 0.004, 0.014), rin = drawRand(s + 0.2, 70, 130);
@@ -584,9 +602,8 @@ function drawScene() {
   setView({ z: 1, x: ox, y: oy });
   slowmoView(ox, oy);
   if (weather) drawWeather();
-  ctx.fillStyle = cfg.line;
-  ctx.globalAlpha = 0.035; ctx.fillRect(-20, floorTop - 6, worldW + 40, DEPTH + 12);
-  ctx.globalAlpha = 0.12; ctx.fillRect(-20, floorTop + DEPTH + 6, worldW + 40, 0.7);
+  ctx.fillStyle = lineInk(0.035); ctx.globalAlpha = 0.035; ctx.fillRect(-20, floorTop - 6, worldW + 40, DEPTH + 12);
+  ctx.fillStyle = lineInk(0.12); ctx.globalAlpha = 0.12; ctx.fillRect(-20, floorTop + DEPTH + 6, worldW + 40, 0.7);
   ctx.globalAlpha = 1;
   drawPlatforms();
   for (const o of fx) drawFx(o, 0);
@@ -605,7 +622,7 @@ function drawScene() {
       : f.state === 'thrown' ? Math.max(f.alt, groundY(f.z) - 14 - f.th.hy) : f.alt;
     const k = 1 - Math.min(0.7, Math.max(0, h - s) / 300);
     // Fades with the fighter, as its health bar and crown do (issue #218)
-    ctx.globalAlpha = 0.12 * k * f.alpha; ctx.fillStyle = cfg.line;
+    ctx.globalAlpha = 0.12 * k * f.alpha; ctx.fillStyle = lineInk(0.12);
     ctx.beginPath(); ctx.ellipse(x, groundY(f.z) - s, 14 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -650,7 +667,7 @@ function drawScene() {
       const hy = hpBarY(f);
       // Kept inside the side walls, so a fighter lying at one shows all its fill (issue #352)
       const bx = hpBarX(f);
-      ctx.globalAlpha = 0.25 * f.alpha; ctx.fillStyle = cfg.line; ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);
+      ctx.globalAlpha = 0.25 * f.alpha; ctx.fillStyle = lineInk(0.25); ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);
       ctx.globalAlpha = 0.9 * f.alpha; ctx.fillStyle = colorOf(f); ctx.fillRect(bx, hy - HP_BAR_UP, 26 * clamp(f.hp / f.maxHp, 0, 1), 2.5);
     }
   }
@@ -671,6 +688,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lineText, clearer,
-  render, drawScene
+  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lineInk, lineText,
+  clearer, render, drawScene
 };

@@ -13,7 +13,7 @@ import { burst } from './shots.js';
 import { clearItems } from './items.js';
 import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
-import { colorOf, labelOf, ink, lineText } from './render.js';
+import { colorOf, labelOf, ink, lineInk, lineText } from './render.js';
 import { replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
@@ -319,7 +319,7 @@ function drawBracket(ox, oy) {
   const lineY = (r, j) => (j * 2 ** r + (2 ** r - 1) / 2) * BR_ROW + BR_ROW - 0.5;
   const slot = (r, j) => (r === R ? t.champion : t.rounds[r][j >> 1][j & 1 ? 'b' : 'a']);
   const inNow = (r, j) => r < R && now === t.rounds[r][j >> 1];
-  ctx.lineCap = 'round'; ctx.strokeStyle = ink(cfg.line, 0.45);
+  ctx.lineCap = 'round'; ctx.strokeStyle = ink(lineInk(0.45), 0.45);
   for (let r = 0; r < R; r++) {
     const n = t.size / 2 ** r, x = r * BR_COL, xe = x + BR_COL - 4;
     for (let j = 0; j < n; j += 2) {
