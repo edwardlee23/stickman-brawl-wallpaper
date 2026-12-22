@@ -1,7 +1,7 @@
 // The canvas and the world's size, the resize, and the fight's shared state: the fighters,
 // screen shake, hit stops, slow motion and stats (issue #620). Other modules change this state
 // through its setters, as an imported binding cannot be assigned.
-import { cfg } from './config.js';
+import { cfg, teamCount } from './config.js';
 import { clamp, ease } from './util.js';
 import { VICTORIES } from './skeleton.js';
 import { FLOOR, layoutPlatforms, placeOn, surfaceUnder, topY } from './platforms.js';
@@ -110,8 +110,8 @@ function resize() {
   }
 }
 
-const TEAM_COLOR = ['#ff6b6b', '#4dabf7'];
-const TEAM_NAME = ['RED', 'BLUE'];
+const TEAM_COLOR = ['#ff6b6b', '#4dabf7', '#ffd43b', '#51cf66'];
+const TEAM_NAME = ['RED', 'BLUE', 'YELLOW', 'GREEN'];
 // The states a strike that got through leaves its target in, rather than blocked or shielded
 const LANDED = new Set(['hit', 'launched', 'frozen', 'ko']);
 const HIT_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block', 'launched', 'splat', 'frozen']);
@@ -121,7 +121,7 @@ const LYING = new Set(['fall', 'down', 'getup']);
 // Seconds a body that lands lying from a tumble takes to settle onto the floor (settled(), #630)
 const SETTLE = 0.15;
 const SUB_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States a substitution can be made from
-const isEnemy = (a, b) => a !== b && (cfg.mode === 'teams' ? a.team !== b.team : true);
+const isEnemy = (a, b) => a !== b && (teamCount() ? a.team !== b.team : true);
 
 let fighters = [];
 function setFighters(v) { fighters = v; }

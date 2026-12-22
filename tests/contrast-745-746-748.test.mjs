@@ -62,7 +62,7 @@ const COUNTS = Array.from({ length: 15 }, (_, i) => i + 2);
 test('on every backdrop from dark to light each body, health bar fill and name tag stands 3:1 or more (#745)', () => {
   const faint = [];
   for (const [name, bg] of Object.entries(BACKDROPS)) {
-    for (const [mode, n, props] of [['ffa', 6, {}], ['ffa', 16, {}], ['teams', 4, {}],
+    for (const [mode, n, props] of [['ffa', 6, {}], ['ffa', 16, {}], ['teams', 4, {}], ['teams4', 4, {}],
       ['ffa', 2, { colorful: v(false) }], ['ffa', 2, { colorful: v(false), linecolor: v('0.1 0.1 0.12') }], ['ffa', 2, { colorful: v(false), linecolor: v('0.9 0.7 0.1') }]]) {
       const w = load(n, mode, bg, props), ops = w.draw();
       const cols = new Set(w.game.fighters.map(f => w.c.colorOf(f)));

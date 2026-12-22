@@ -27,6 +27,7 @@ const ALL_STYLES_OFF = { styleboxing: v(false), stylemuaythai: v(false), styleta
 export const SHOTS = [
   { name: 'fighters-16', seed: 1, query: '?count=16&mode=ffa', skip: 3 },
   { name: 'teams', seed: 1, query: '?count=8&mode=teams', skip: 3 },
+  { name: 'teams-4', seed: 1, query: '?count=12&mode=teams4', skip: 3 },
   { name: 'figure-size', seed: 1, query: '?count=4&mode=ffa', skip: 3,
     tiles: [{ props: { figurescale: v(50) } }, { props: { figurescale: v(200) } }] },
   { name: 'styles-sumo', seed: 1, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylesumo: v(true) },

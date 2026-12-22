@@ -108,6 +108,9 @@ export function matrix() {
   for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
   for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
   add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });
+  // Three and four teams (#742), and fewer fighters than teams
+  add({ mode: 'teams3' }); add({ mode: 'teams4' }); add({ mode: 'teams4', count: 16 }); add({ mode: 'teams4', count: 2 });
+  add({ mode: 'teams4', change: 'settings' });
   // A tournament with byes and with the most fighters, in a portrait world, and in teams (as Normal)
   add({ rules: 'tournament', count: 5 }); add({ rules: 'tournament', count: 16 }); add({ rules: 'tournament', size: 'portrait', scale: 200 });
   add({ mode: 'teams', rules: 'tournament' });
@@ -161,6 +164,7 @@ export const FAST = {
     '8f flat items all 200% 5:4 normal ffa steady',
     '8f ledges items all 50% landscape normal ffa steady',
     '8f ledges items all 100% landscape king teams steady',
+    '8f ledges items all 100% landscape normal teams4 steady',
     '8f flat items all 100% landscape ladder ffa steady',
     '8f ledges items all 100% landscape survival ffa steady',
     '5f ledges items all 100% landscape tournament ffa steady',
@@ -220,7 +224,7 @@ function stream(seed) {
 function stress(game, rnd) {
   const all = game.fighters.filter((f) => f.alive && f.state !== 'wait' && f.W);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const enemies = (a) => all.filter((e) => e !== a && (game.cfg.mode !== 'teams' || e.team !== a.team) && e.hittable);
+  const enemies = (a) => all.filter((e) => e !== a && (game.cfg.mode === 'ffa' || e.team !== a.team) && e.hittable);
   if (all.length < 2) return null;
   const a = pick(all), es = enemies(a);
   if (!es.length) return null;
@@ -288,7 +292,7 @@ function act(game, a, es, rnd, pick) {
 // its feet grabs an enemy in the air beside it, as a grabber on a ledge does one jumping past
 function hotspots(game, rnd) {
   const S = game.window.__soak;
-  const enemies = (a) => game.fighters.filter((e) => e !== a && e.alive && e.state !== 'wait' && (game.cfg.mode !== 'teams' || e.team !== a.team) && e.hittable);
+  const enemies = (a) => game.fighters.filter((e) => e !== a && e.alive && e.state !== 'wait' && (game.cfg.mode === 'ffa' || e.team !== a.team) && e.hittable);
   // A teleport whose target goes down while its fighter is unseen ends where it vanished (#260):
   // another fighter's finishing blow knocks the target out then
   for (const a of game.fighters) {

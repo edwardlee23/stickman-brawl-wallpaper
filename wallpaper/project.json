@@ -35,7 +35,9 @@
 				"options" :
 				[
 					{ "label" : "ui_gamemode_ffa", "value" : "ffa" },
-					{ "label" : "ui_gamemode_teams", "value" : "teams" }
+					{ "label" : "ui_gamemode_teams", "value" : "teams" },
+					{ "label" : "ui_gamemode_teams3", "value" : "teams3" },
+					{ "label" : "ui_gamemode_teams4", "value" : "teams4" }
 				]
 			},
 			"roundrules" :
@@ -139,6 +141,8 @@
 				"ui_gamemode" : "Mode",
 				"ui_gamemode_ffa" : "Free-for-all",
 				"ui_gamemode_teams" : "Red vs Blue",
+				"ui_gamemode_teams3" : "3 teams",
+				"ui_gamemode_teams4" : "4 teams",
 				"ui_roundrules" : "Round rules",
 				"ui_roundrules_normal" : "Normal",
 				"ui_roundrules_king" : "King",
@@ -193,6 +197,8 @@
 				"ui_gamemode" : "模式",
 				"ui_gamemode_ffa" : "大亂鬥",
 				"ui_gamemode_teams" : "紅藍兩隊",
+				"ui_gamemode_teams3" : "三隊",
+				"ui_gamemode_teams4" : "四隊",
 				"ui_roundrules" : "回合規則",
 				"ui_roundrules_normal" : "一般",
 				"ui_roundrules_king" : "王者",
@@ -247,6 +253,8 @@
 				"ui_gamemode" : "模式",
 				"ui_gamemode_ffa" : "大乱斗",
 				"ui_gamemode_teams" : "红蓝两队",
+				"ui_gamemode_teams3" : "三队",
+				"ui_gamemode_teams4" : "四队",
 				"ui_roundrules" : "回合规则",
 				"ui_roundrules_normal" : "普通",
 				"ui_roundrules_king" : "王者",
@@ -301,6 +309,8 @@
 				"ui_gamemode" : "モード",
 				"ui_gamemode_ffa" : "バトルロイヤル",
 				"ui_gamemode_teams" : "赤 vs 青",
+				"ui_gamemode_teams3" : "3チーム",
+				"ui_gamemode_teams4" : "4チーム",
 				"ui_roundrules" : "ラウンドルール",
 				"ui_roundrules_normal" : "通常",
 				"ui_roundrules_king" : "キング",

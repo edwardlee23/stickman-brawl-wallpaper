@@ -31,6 +31,7 @@ test('the soak matrix covers every setting the issue names (#629)', () => {
   assert.ok(has((c) => c.styles === 'all'), 'every style');
   for (const k of [50, 100, 200]) assert.ok(has((c) => c.scale === k), 'figure size ' + k);
   for (const s of Object.keys(SIZES)) assert.ok(has((c) => c.size === s), s);
+  for (const m of ['ffa', 'teams', 'teams3', 'teams4']) assert.ok(has((c) => c.mode === m), 'Mode ' + m);
   for (const r of RULES) assert.ok(has((c) => c.rules === r), r);
   for (const ch of ['resize', 'settings']) assert.ok(has((c) => c.change === ch), ch + ' mid-fight');
   assert.equal(new Set(cases.map((c) => c.name)).size, cases.length, 'two cases share a name');
