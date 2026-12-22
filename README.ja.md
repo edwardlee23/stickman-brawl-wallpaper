@@ -1,4 +1,4 @@
-# Stickman Brawl 火柴人格鬥
+# Stickman Brawl 棒人間バトル
 
 [![CI](https://github.com/edwardlee23/stickman-brawl-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/edwardlee23/stickman-brawl-wallpaper/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
