@@ -203,7 +203,7 @@ test('it exits 2 on bad arguments, an unknown module or an unknown mutant', () =
 test('a run killed while a mutant runs leaves wallpaper/ as it was', async () => {
   const mark = join(dir, 'mark');
   // In the mutant (40 -> 50) the test leaves a mark and stays busy for a moment
-  put('tests/low.test.mjs', testOf('low', "if (!game.low(45)) return; (await import('node:fs')).writeFileSync(" + JSON.stringify(mark) + ", ''); for (const t = Date.now(); Date.now() - t < 1000;);")
+  put('tests/low.test.mjs', testOf('low', "if (!game.low(45)) return; (await import('node:fs')).writeFileSync(new URL('../mark', import.meta.url), ''); for (const t = Date.now(); Date.now() - t < 1000;);")
     .replace('() => {', 'async () => {'));
   const was = wallpaper();
   const p = spawn(process.execPath, [join(dir, 'scripts/mutate.mjs'), '--id', 'main.js:2:22:number'], { stdio: 'ignore' });
