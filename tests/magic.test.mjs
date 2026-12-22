@@ -23,11 +23,11 @@ function run(game, sec, step = 1 / 60) {
 }
 
 test('every spell belongs to the magic style and has its own update function', () => {
-  const { game, a } = load();
+  const { game, window } = loadMain({ expose: 'window.__in = { SPECIAL_RUN };' });
   assert.deepEqual([...game.MAGIC.map(m => m.id)].sort(), ['fireball', 'ice', 'lightning', 'shield']);
   for (const m of game.MAGIC) {
     assert.equal(m.style, 'magic', m.id);
-    assert.equal(typeof a['u_' + m.type], 'function', m.id);
+    assert.equal(typeof window.__in.SPECIAL_RUN[m.type], 'function', m.id);
   }
 });
 

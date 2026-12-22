@@ -10,11 +10,11 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 function load(search = '?count=2&mode=ffa') {
   // Seeded, so every random pick is the same every run
-  const { game } = loadMain({ search, seed: 268 });
+  const { game, window } = loadMain({ search, seed: 268, expose: 'window.__in = { homeTo, frontEnemy };' });
   for (const f of game.fighters) hold(f, { x: 900, z: 60 });
   const [a, e] = game.fighters;
   a.target = e; e.target = a;
-  return { game, a, e };
+  return { game, a, e, ...window.__in };
 }
 // Holds a fighter in a long flinch at a place, so it neither moves nor attacks
 function hold(f, o) {
@@ -146,11 +146,11 @@ test('a dive that lands shakes the floor', () => {
 });
 
 test('homing turns at most its turn rate a step, and steers to the target depth', () => {
-  const { a, e } = load();
+  const { a, e, homeTo } = load();
   hold(e, { x: 400, z: 100 });
   Object.assign(a, { x: 400, z: 20, alt: 200, vx: 860, va: 0 });
   a.W = a.joints();
-  a.homeTo(e, 860, 2.5, DT);
+  homeTo(a, e, 860, 2.5, DT);
   const turned = Math.atan2(-a.va, a.vx);
   assert.ok(Math.abs(turned) <= 2.5 * DT + 1e-9, 'turned ' + turned.toFixed(3) + ' rad');
   assert.ok(Math.abs(turned) > 0.02, 'did not turn');
@@ -182,14 +182,14 @@ test('a beam lifts what it hits, is 11 wide, recoils a little and cracks the flo
 });
 
 test('a rapid punch finds an enemy in front, not one behind', () => {
-  const { a, e } = load();
+  const { a, e, frontEnemy } = load();
   Object.assign(a, { x: 400, z: 60, facing: 1 });
   hold(e, { x: 370, z: 60 });
-  assert.equal(a.frontEnemy(48), null);
+  assert.equal(frontEnemy(a, 48), null);
   hold(e, { x: 396, z: 60 });
-  assert.equal(a.frontEnemy(48), e);
+  assert.equal(frontEnemy(a, 48), e);
   hold(e, { x: 430, z: 60 });
-  assert.equal(a.frontEnemy(48), e);
+  assert.equal(frontEnemy(a, 48), e);
 });
 
 test('a slam comes down at 1300, launches at 540 and misses a fighter 100 deep away', () => {

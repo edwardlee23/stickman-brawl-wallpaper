@@ -1,10 +1,10 @@
-// The stickman: the Fighter class, its states, moves and hits (issue #620)
+// The stickman: the Fighter class, its states, strikes and hits (issue #620). The specials
+// are in specials.js (issue #743)
 import { cfg } from './config.js';
-import { clamp, approach, ease, easeOut, sgn, fxRand, rand, pick, mid } from './util.js';
+import { clamp, approach, ease, easeOut, sgn, rand, pick, mid } from './util.js';
 import {
   L, LEAN_REACH, KEYS, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORIES, TAUNTS,
-  FLAIR, AIR, TUMBLE, SPLAT, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK, RUN, CALL, SEAL,
-  WARD, fk, walkPose
+  FLAIR, AIR, TUMBLE, SPLAT, fk, walkPose
 } from './skeleton.js';
 import {
   MOVES, SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, FOLLOW,
@@ -16,7 +16,7 @@ import {
 } from './world.js';
 import {
   FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, inAir, span,
-  fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, ragOnLedge, jumpAt
+  fits, placeOn, stopAtEnds, ceilingOver, inLedge, ragOnLedge, jumpAt
 } from './platforms.js';
 import {
   spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
@@ -26,25 +26,22 @@ import {
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, stepRag } from './ragdoll.js';
 import {
-  segDist, lineEnd, shotPath, hitTest, WARN_PAD, REACH, fkOf, poseJoint, reachOf, inBand, reachable,
-  inReach, aheadX
+  segDist, hitTest, WARN_PAD, REACH, fkOf, reachOf, inBand, reachable, inReach
 } from './reach.js';
 import { pickTarget, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver, setRoundTime } from './rounds.js';
-import { shotLife, fanComing } from './shots.js';
-import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem, u_boomerang } from './items.js';
-import { props, breakProp, propOnPath, avoidProps } from './props.js';
+import { shotLife } from './shots.js';
+import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from './items.js';
+import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { bgHash } from './background.js';
+import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
 
 // ---------- Stickman ----------
 const TMP = clonePose(GUARD);
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
-// Attacks made right after appearing next to a target (teleport, substitution). Each lands from
-// where appearBehind puts the fighter, 28 px away; the back kick, which reaches from 34, does not (#531).
-const TELEPORT_FOLLOW = ['hook', 'roundhouse', 'uppercut', 'elbow', 'rising', 'barrage', 'clones'];
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
 // strike of a chain, cancelling the rest of its recovery. Each strike lists what it can lead on
 // to; the uppercut, back kick and axe kick end a chain, as they launch or knock down.
@@ -64,9 +61,6 @@ const COMBO_NEXT = {
 };
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
-const INIT_PHASE = { beam: 'charge', blast: 0, barrage: 0, rising: 0, dive: 'jump', slam: 'up', teleport: 'out', wallrun: 'run',
-  fireball: 'charge', lightning: 'cast', ice: 'cast', shield: 'up',
-  shuriken: 'cast', clones: 'split', smoke: 'out', substitute: 'in' };
 // The drawn body is the game pose plus a damped offset per pose key (livelier motion, layer 1):
 // the offset is kicked by the pose's acceleration times g and springs back at w rad/s with
 // damping ratio z, so a pose that stops sharply overshoots a little and settles. Drawing only:
@@ -793,7 +787,7 @@ class Fighter {
       // A special holds its depth as a strike does, instead of gliding on at the walking speed
       // (#246); the dive and the wall run steer their depth themselves
       if (m.type !== 'dive' && m.type !== 'wallrun') this.vz = approach(this.vz, 0, 300 * dt);
-      this['u_' + m.type](dt); return;
+      SPECIAL_RUN[m.type](this, dt); return;
     }
     const st = this.st, T1 = m.wind, T2 = T1 + m.act, T3 = T2 + m.rec;
     // Once the impact has carried through, a combo cuts the recovery short with its next strike
@@ -821,19 +815,6 @@ class Fighter {
     this.keepOnLedge(this.standingLedge(), dt);
   }
 
-  // Nearest enemy in front (for moves like rapid punches and the rising uppercut that don't use skeleton hit detection)
-  // within reach in front, and within R's depth and height band (its band, or else its alt)
-  frontEnemy(reach, R = REACH.barrage) {
-    const band = { alt: R.band ?? R.alt };
-    let best = null, bd = Infinity;
-    for (const e of fighters) {
-      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth) continue;
-      const d = (e.x - this.x) * this.facing;
-      if (d < -6 || d > reach || !inBand(band, e.alt - this.alt)) continue;
-      if (d < bd) { bd = d; best = e; }
-    }
-    return best;
-  }
   // The first enemy the point sweeping from P0 to P1 hits, within R's depth and height band
   sweepHit(P0, P1, pad = 0, R = REACH.strike) {
     for (const e of fighters) {
@@ -843,104 +824,16 @@ class Fighter {
     }
     return null;
   }
-  // Steer the flight toward the target (comic homing); turn is the max turn rate in radians per second
-  homeTo(t, speed, turn, dt, from) {
-    if (!t || !t.alive || !t.W) return;
-    const me = from || (this.W ? mid(this.W.hip, this.W.fF) : { x: this.x, y: groundY(this.z) - this.alt });
-    const c = mid(t.W.sh, t.W.hip);
-    const want = Math.atan2(c.y - me.y, c.x - me.x);
-    let cur = Math.atan2(-this.va, this.vx);
-    let d = want - cur;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    cur += clamp(d, -turn * dt, turn * dt);
-    this.vx = Math.cos(cur) * speed; this.va = -Math.sin(cur) * speed;
-    this.vz = clamp((t.z - this.z) * 6, -120, 120);
-  }
   bodyPoint() { return this.W ? mid(this.W.sh, this.W.hip) : { x: this.x, y: groundY(this.z) - this.alt - 50 }; }
 
-  // ---- Specials ----
-  // The beam's line at aim: from the hands (O) to where it ends (E), at the screen edge, the
-  // floor (ground) or the first platform top it comes down onto; d is its unit direction
-  beamLine(aim) {
-    const O = mid(this.W.hF, this.W.hB);
-    const d = { x: this.facing * Math.cos(aim), y: Math.sin(aim) };
-    const { E, ground } = lineEnd(O, d, this.z);
-    return { O, E, d, ground };
-  }
+  // ---- What specials need from the fighter (the specials themselves are in specials.js, #743) ----
   // The beam's aim from the hands (H) at t's body, as it is set when the charge ends
   beamAim(t, H = mid(this.W.hF, this.W.hB)) {
     if (!t || !t.W) return 0;
     const c = mid(t.W.sh, t.W.hip);
     return clamp(Math.atan2(c.y - H.y, Math.abs(c.x - H.x) + 1), -0.7, 0.9);
   }
-  u_beam(dt) {
-    const md = this.md, m = this.move, t = this.target;
-    // Standing on a platform it does not hover, and its recoil and leftover walking speed stop
-    // at the platform's ends instead of carrying it past them into mid-air (issue #344)
-    const ledge = this.standingLedge();
-    if (this.alt > 0 && !ledge) { this.hover = true; this.va = 0; }
-    this.vx = approach(this.vx, 0, 800 * dt);
-    if (md.ph === 'charge') {
-      this.aura = 1;
-      lerpPose(this.pose, CHARGE, Math.min(1, dt * 10), this.pose);
-      if (!md.chargeSfx) { md.chargeSfx = true; sfx('charge', this.x); }
-      if (t && t.alive) this.facing = sgn(t.x - this.x);
-      // It warns BEAM_WARN before it fires, along the line it would fire on now: the beam hits
-      // as it fires, so a dodge needs that long to step out of its depth (#416)
-      if (this.st >= 0.75 - BEAM_WARN && !md.warned) {
-        md.warned = true;
-        // Only opponents along the beam, up to where it ends, react to it (issue #343). Those far
-        // above or below its line do not either (#382)
-        const line = this.beamLine(this.beamAim(t));
-        this.warn(Math.abs(line.E.x - this.x) + WARN_PAD, false, false, [line]);
-      }
-      if (this.st >= 0.75) {
-        md.ph = 'fire'; md.t0 = this.st; sfx('fire', this.x, 1.5); md.hit = new Set();
-        md.aim = this.beamAim(t);
-        addFx({ type: 'flash', dur: 0.15 });
-        setShake(Math.max(shake, 7));
-      }
-    } else if (md.ph === 'fire') {
-      this.aura = 1;
-      const p = Object.assign(TMP, FIRE);
-      p.aF = 1.57 - md.aim; p.aB = 1.52 - md.aim;
-      lerpPose(this.pose, p, Math.min(1, dt * 25), this.pose);
-      const ft = this.st - md.t0;
-      const R = REACH.beam;
-      md.w = Math.min(1, ft / 0.08) * (R.width + Math.sin(this.time * 70) * 1.8) * (ft > 0.5 ? Math.max(0, 1 - (ft - 0.5) / 0.15) : 1);
-      const { O, E, d, ground } = this.beamLine(md.aim);
-      md.O = O; md.E = E; md.ground = ground;
-      this.vx = -this.facing * R.recoil;
-      setShake(Math.max(shake, 3));
-      if (ground && !md.cracked) { md.cracked = true; quake(md.E.x, md.E.y, 110, groundY(this.z)); }
-      if (fxRand(0, 1) < 0.5 * dt * 60) spawnSparks(md.E.x, md.E.y, '#ffffff', 2, false, 1.5);   // Per second, as the fire trail (#593)
-      for (const e of fighters) {
-        if (!isEnemy(this, e) || md.hit.has(e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !e.W) continue;
-        const dd = Math.min(...R.parts.map(k => segDist(e.W[k].x, e.W[k].y, md.O, md.E)));
-        if (dd < md.w + R.margin) {
-          md.hit.add(e);
-          e.takeHit(this, m, 'body', e.bodyPoint(), { launch: { vx: d.x * 780, va: -d.y * 780 + 220 }, big: true });
-        }
-      }
-      // It breaks every prop along it (#625)
-      for (let ph; props.length && (ph = propOnPath(md.O, md.E, this.z, md.w)); ) breakProp(ph.p, this.facing);
-      if (ft >= BEAM_FIRE) { md.ph = 'rec'; md.t0 = this.st; md.w = 0; }
-    } else {
-      lerpPose(this.pose, GUARD, Math.min(1, dt * 8), this.pose);
-      if (this.st - md.t0 > 0.3) this.endMove();
-    }
-    this.keepOnLedge(ledge, dt);
-  }
 
-  // A caster in the air hovers through its cast. One standing on a platform does not, and the
-  // ledge returned lets the move stop its leftover walking speed at the platform's ends instead
-  // of carrying it past them into mid-air (issue #383, as the beam does for #344)
-  castFooting() {
-    const ledge = this.standingLedge();
-    if (this.alt > 0 && !ledge) { this.hover = true; this.va = 0; }
-    return ledge;
-  }
   // The platform this fighter stands on, or null. A move that does not hover its fighter in the
   // air uses it to stop at the platform's ends too: shield, lightning, boomerang, barrage (#505)
   standingLedge() {
@@ -950,240 +843,6 @@ class Fighter {
     this.vx = stopAtEnds(ledge, this.x, this.vx, dt);
   }
 
-  u_blast(dt) {
-    const md = this.md, t = this.target, N = BLAST_SHOTS, gap = BLAST_GAP, R = REACH.blast;
-    const ledge = this.castFooting();
-    if (t && t.alive) this.facing = sgn(t.x - this.x);
-    this.vx = approach(this.vx, 0, 600 * dt);
-    const k = Math.floor(this.st / gap);
-    if (k < N) {
-      // Each shot from the hand of its aim, the two taking turns. The arm is out as its shot leaves:
-      // the pose is the aim's in the step a shot fires, so the shot leaves from where the hand is
-      // drawn, as the reach model takes it; eased out from the guard, the first shot left about 15
-      // ahead of the hand (#626)
-      const [pose, hand] = R.aims[k % 2], fire = k >= md.fired && this.W;
-      lerpPose(this.pose, pose, fire ? 1 : Math.min(1, dt * 30), this.pose);
-      this.aura = 0.6;
-      if (fire) {
-        md.fired = k + 1;
-        const H = poseJoint(this, pose, hand);
-        let a = 0;
-        if (t && t.W) { const c = mid(t.W.sh, t.W.hip); a = Math.atan2(c.y - H.y, Math.abs(c.x - H.x) + 1); }
-        a = clamp(a + rand(-R.spread, R.spread), -1, 1.1);
-        const sp = this.move.speed;
-        // The shots of one blast share a fan token, so a shield takes the whole volley as one hit
-        if (!md.fan) md.fan = {};
-        shots.push({ x: H.x, y: H.y, vx: this.facing * Math.cos(a) * sp, vy: Math.sin(a) * sp, z: this.z, owner: this, m: this.move, dmg: this.move.dmg, life: shotLife(Math.cos(a) * sp), col: colorOf(this), fan: md.fan }); sfx('fire', H.x, 0.5);
-        spawnSparks(H.x, H.y, '#ffffff', 3);
-        // The first shot warns: a guard raised then lasts until it can arrive. The rest aim
-        // at the target again, each turned up to the spread either way, so the warning covers
-        // the first shot's path turned by up to twice the spread either way (#382)
-        if (k === 0) {
-          const paths = [-2, -1, 0, 1, 2].map(i => {
-            const O = { x: H.x, y: H.y }, b = a + i * R.spread;
-            return { O, E: lineEnd(O, { x: this.facing * Math.cos(b), y: Math.sin(b) }, this.z).E };
-          });
-          this.warn(9999, false, false, paths);
-        }
-      }
-    } else {
-      lerpPose(this.pose, GUARD, Math.min(1, dt * 10), this.pose);
-      if (this.st > N * gap + 0.25) this.endMove();
-    }
-    this.keepOnLedge(ledge, dt);
-  }
-
-  u_barrage(dt) {
-    const md = this.md, m = this.move, ledge = this.standingLedge();
-    if (this.st < 0.95) {
-      const k = Math.floor(this.st / 0.045) % 2;
-      lerpPose(this.pose, k ? MOVE_BY.cross.A : MOVE_BY.jab.A, Math.min(1, dt * 40), this.pose);
-      this.ghost = true; this.vx = this.facing * 25;
-      if (this.st >= md.next) {
-        md.next += 0.08;
-        const e = this.frontEnemy(REACH.barrage.reach, REACH.barrage);
-        if (e) {
-          const pt = e.bodyPoint();
-          e.takeHit(this, m, 'body', pt, { dmg: m.dmg, hold: true });
-          spawnSparks(pt.x, pt.y, '#ffe28a', 4);
-        }
-      }
-    } else if (!md.fin) {
-      md.fin = true; this.ghost = false;
-      this.pose = clonePose(MOVE_BY.cross.A);
-      const e = this.frontEnemy(REACH.barrage.fin, REACH.barrage);
-      if (e) e.takeHit(this, m, 'head', e.bodyPoint(), { dmg: m.finDmg, launch: { vx: this.facing * 720, va: 260 }, big: true });
-    } else {
-      lerpPose(this.pose, GUARD, Math.min(1, dt * 8), this.pose);
-      if (this.st > 1.3) this.endMove();
-    }
-    this.keepOnLedge(ledge, dt);
-  }
-
-  u_rising(dt) {
-    const md = this.md, m = this.move, R = REACH.rising;
-    if (md.ph === 0) {
-      lerpPose(this.pose, MOVE_BY.uppercut.W, Math.min(1, dt * 20), this.pose);
-      // The crouch before the leap stops the walking speed at its ledge's ends, as the casts do
-      // (#505), or it carries the fighter off the end before it jumps (#688)
-      this.keepOnLedge(this.standingLedge(), dt);
-      if (this.st > R.delay) {
-        md.ph = 1; this.va = R.jump; this.alt = Math.max(this.alt, 1); this.vx = this.facing * R.drift; this.trailOn = true;
-      }
-    } else {
-      lerpPose(this.pose, RISE, Math.min(1, dt * 25), this.pose);
-      this.aura = 0.7;
-      if (!this.hitDone) {
-        const e = this.frontEnemy(R.reach, R);
-        if (e) {
-          this.hitDone = true;
-          e.takeHit(this, m, 'head', this.W.hF, { launch: { vx: this.facing * 160, va: 860 }, big: true });
-        }
-      }
-      // A jump that landed has va 0 for good: at large figure sizes on a side ledge at the jump
-      // ceiling, where it slid on in this pose off the ledge's end (#751, as #460 for the slam)
-      if (this.va < 0 || (this.va === 0 && !this.aloft())) this.endMove();
-    }
-  }
-
-  u_dive(dt) {
-    const md = this.md, m = this.move, t = this.target, R = REACH.dive;
-    this.trailOn = md.ph !== 'rec';
-    if (md.ph === 'jump') {
-      if (!md.jumped) {
-        md.jumped = true;
-        md.base = this.surfaceAlt();   // The cap below is measured from here, the floor or a ledge (#315)
-        if (!this.aloft()) {
-          this.va = R.jump; this.alt += 1;
-          this.vx = this.facing * Math.min(R.drift, (t ? Math.abs(t.x - this.x) : 100) * R.carry);
-        }
-      }
-      lerpPose(this.pose, AIR, Math.min(1, dt * 12), this.pose);
-      if (this.va < R.turn || this.alt - md.base > R.cap) {
-        md.ph = 'dive'; this.hover = true; md.prev = null;
-        let a = 0.8;
-        if (t) {
-          const tx = t.x, ty = groundY(t.z) - t.alt - R.aimUp, my = groundY(this.z) - this.alt;
-          if (Math.abs(tx - this.x) > 1) this.facing = sgn(tx - this.x);
-          a = clamp(Math.atan2(ty - my, Math.abs(tx - this.x)), R.minA, R.maxA);
-        }
-        md.a = a;
-        this.vx = this.facing * Math.cos(a) * R.speed; this.va = -Math.sin(a) * R.speed;
-      }
-    } else if (md.ph === 'dive') {
-      const p = Object.assign(TMP, DIVE);
-      p.lF = Math.PI / 2 - md.a + 0.15;
-      lerpPose(this.pose, p, Math.min(1, dt * 25), this.pose);
-      this.aura = 0.5;
-      // With its target gone there is nothing to steer at: fall like any airborne fighter
-      if (!t || !t.alive) { this.endMove(); return; }
-      this.homeTo(t, R.speed, R.turnRate, dt);
-      // Steering upward means the dive has missed (#215): stop climbing and fall like any airborne fighter
-      if (this.va > 0) { this.va = 0; this.endMove(); return; }
-      if (this.vx !== 0) this.facing = sgn(this.vx);
-      md.a = clamp(Math.atan2(-this.va, Math.abs(this.vx)), 0, 1.4);
-      if (this.W) {
-        const H = this.W.fF, P0 = md.prev || H;
-        md.prev = { x: H.x, y: H.y };
-        const r = this.sweepHit(P0, H, R.pad, R);
-        if (r) {
-          const [e, zone] = r;
-          // In the air means above the surface it stands on: a target on a ledge is launched up (#417)
-          e.takeHit(this, m, zone, H, { launch: { vx: this.facing * 680, va: e.alt - e.surfaceAlt() > 30 ? -650 : 300 }, big: true });
-          this.hover = false; this.va = 400; this.vx = -this.facing * 160;
-          this.hitDone = true; this.endMove();
-          return;
-        }
-      }
-      // Out of time in the air: fall from here instead of snapping to the floor
-      if (this.aloft() && this.st > 2.5) { this.endMove(); return; }
-      if (!this.aloft()) {
-        this.alt = this.surfaceAlt(); this.va = 0; this.hover = false; this.vx = 0; this.vz = 0;
-        quake(this.x, groundY(this.z) - this.alt, 70, groundY(this.z));
-        md.ph = 'rec'; md.t0 = this.st;
-      }
-    } else {
-      lerpPose(this.pose, CROUCH, Math.min(1, dt * 15), this.pose);
-      if (this.st - md.t0 > 0.3) this.endMove();
-    }
-  }
-
-  u_slam(dt) {
-    const md = this.md, m = this.move, t = this.target, R = REACH.slam;
-    if (md.ph === 'up') {
-      if (!md.jumped) {
-        md.jumped = true; md.wasAir = this.aloft();
-        if (!md.wasAir) {
-          this.va = R.jump; this.alt += 1;
-          this.vx = this.facing * clamp((t ? Math.abs(t.x - this.x) : 0) * R.carry, 0, R.maxVx);
-        }
-      }
-      lerpPose(this.pose, SLAM_UP, Math.min(1, dt * 12), this.pose);
-      this.aura = 0.8;
-      // A jump that landed has va 0 for good: at large figure sizes on a side ledge at the jump
-      // ceiling, or on the floor of a small screen before 0.25 s (issue #460)
-      if ((this.va < 0 && this.st > R.up) || (this.va === 0 && !this.aloft() && this.st > R.airDelay) ||
-          (md.wasAir && this.st > R.airDelay)) {
-        md.ph = 'down'; this.hover = true; this.va = -R.fall; this.vx *= R.keep; this.trailOn = true;
-      }
-    } else if (md.ph === 'down') {
-      lerpPose(this.pose, SLAM_DN, Math.min(1, dt * 25), this.pose);
-      if (!this.aloft()) {
-        this.alt = this.surfaceAlt(); this.va = 0; this.hover = false; this.vx = 0; this.trailOn = false;
-        const gx = this.x, gy = groundY(this.z) - this.alt;
-        // Landed on a platform: the shockwave runs along its top, and the floor below is out of reach
-        const ledge = ledgeOf(this);
-        quake(gx, gy, 160, groundY(this.z));
-        setShake(Math.max(shake, 13)); hitStop(0.08);
-        for (const e of fighters) {
-          const h = ledge ? topY(ledge) - (groundY(e.z) - e.alt) : e.alt;   // Height above the slammed surface
-          if (!isEnemy(this, e) || !e.hittable || h > R.height || h < -1 || Math.abs(e.z - this.z) > R.depth) continue;
-          // Landed on the floor: one on or over a platform has the platform between it and the
-          // shockwave, as the floor is out of reach from a ledge (issue #262)
-          if (!ledge && e.surfaceAlt() > 0) continue;
-          // Landed on a platform: only one over its span is on it, not one on another ledge at the
-          // same height across a gap, or in the air past its end (issue #308)
-          if (ledge && !fits(ledge, e.x)) continue;
-          const d = Math.abs(e.x - gx);
-          if (d > R.radius) continue;
-          // The shockwave spreads both ways: each target is hit from the impact's side, not the slammer's front
-          e.takeHit({ facing: sgn(e.x - gx), owner: this }, m, 'leg', { x: e.x, y: groundY(e.z) - 10 },
-            { dmg: m.dmg * (1 - d / 200), launch: { vx: sgn(e.x - gx) * 330, va: 540 } });
-        }
-        md.ph = 'rec'; md.t0 = this.st;
-      }
-    } else {
-      lerpPose(this.pose, CROUCH, Math.min(1, dt * 15), this.pose);
-      if (this.st - md.t0 > 0.35) this.endMove();
-    }
-  }
-
-  u_teleport(dt) {
-    const md = this.md, t = this.target;
-    if (!t || !t.alive) {
-      // Unseen or fading when the target went down: come back where it vanished, with the ring a teleport ends with (#260)
-      if (this.invis || this.alpha < 1) {
-        this.trail.length = 0;
-        addFx({ type: 'ring', x: this.x, y: groundY(this.z) - this.alt - 45, r0: 2, r1: 40, dur: 0.2, w: 2 });
-      }
-      this.endMove(); return;
-    }
-    // Fading out and unseen, the fighter stays where it vanished: the walking speed stops at its
-    // ledge's ends, or it slides off the end and falls while it fades (#688)
-    if (md.ph === 'out' || md.ph === 'gone') this.keepOnLedge(this.standingLedge(), dt);
-    if (md.ph === 'out') {
-      this.alpha = Math.max(0, 1 - this.st / 0.12); this.trailOn = true;
-      if (this.st >= 0.12) {
-        md.ph = 'gone'; this.invis = true;
-        addFx({ type: 'ring', x: this.x, y: groundY(this.z) - this.alt - 45, r0: 30, r1: 2, dur: 0.15, w: 1.5 });
-      }
-    } else if (this.st >= 0.24) {
-      this.invis = false; this.alpha = 1; this.trailOn = false; this.trail.length = 0;
-      this.appearBehind(t);
-      addFx({ type: 'ring', x: this.x, y: groundY(this.z) - this.alt - 45, r0: 2, r1: 40, dur: 0.2, w: 2 });
-      this.followUp();
-    }
-  }
   // Moves right behind t, facing it; with its back to a wall there is no room behind, so in front.
   // On a ledge, with its back to the drop, behind is in mid-air, so in front too (#309).
   appearBehind(t) {
@@ -1193,150 +852,6 @@ class Fighter {
     this.x = placeOn(s, x);
     this.z = t.z; this.alt = t.alt; this.va = 0;
     this.facing = this.x !== t.x ? sgn(t.x - this.x) : -t.facing;
-  }
-  // Attacks right after appearing, with a move from the styles that are turned on
-  followUp() {
-    // Not at a target knocked down while it was unseen: as everywhere else (#338), no move starts
-    // at a target that cannot be hit, and it picks a move again instead (#419)
-    if (!this.target || !this.target.hittable) { this.endMove(); return; }
-    const ids = TELEPORT_FOLLOW.filter(id => cfg.styles[MOVE_BY[id].style]);
-    // Through withStaff, as parries, meets and combos are: a held staff swings it (#504), with a
-    // swing that reaches the target from where the fighter appeared (#582)
-    const moves = (ids.length ? ids : TELEPORT_FOLLOW).map(id => MOVE_BY[id]);
-    this.startMove(withStaff(this, pick(favored(this, moves)), Math.abs(this.target.x - this.x)), true);
-  }
-
-  // ---- Ninjutsu ----
-  u_shuriken(dt) {
-    const md = this.md, t = this.target;
-    const ledge = this.castFooting();
-    if (t && t.alive) this.facing = sgn(t.x - this.x);
-    this.vx = approach(this.vx, 0, 700 * dt);
-    if (md.ph === 'cast') {
-      lerpPose(this.pose, REACH.shuriken.aims[0][0], Math.min(1, dt * 20), this.pose);
-      if (this.st >= 0.16 && this.W) {
-        // A fan of three stars, spread a little above and below the aim. They share one
-        // fan token, so a shield takes the whole fan as one hit.
-        md.ph = 'throw'; md.t0 = this.st;
-        const fan = {}, paths = [], R = REACH.shuriken;
-        for (const [, hand, off] of R.aims) {
-          const s = this.castShot(this.W[hand], 'star', this.move.speed, R.spread, off);
-          s.fan = fan; paths.push(shotPath(s));
-        }
-        sfx('toss', this.x);
-        this.warn(9999, false, false, paths);
-      }
-    } else {
-      lerpPose(this.pose, MOVE_BY.jab.A, Math.min(1, dt * 25), this.pose);
-      if (this.st - md.t0 > 0.3) this.endMove();
-    }
-    this.keepOnLedge(ledge, dt);
-  }
-
-  u_clones(dt) {
-    const md = this.md, m = this.move, t = this.target;
-    // Lost the target before the strike lands: stop. Once it has landed (a knockout included),
-    // the clones still vanish in their smoke.
-    if ((!t || !t.alive) && !md.hit) { this.endMove(); return; }
-    // The clones stand at the caster's altitude, so on a ledge they keep within its ends (#345)
-    const s = surfaceOf(this), place = x => placeOn(s, x);
-    if (md.ph === 'split') {
-      if (!md.clones) {
-        // Two faded copies step out to either side
-        md.clones = [{ x: this.x, off: -40, alt: 0, fac: 1, a: 0 }, { x: this.x, off: 40, alt: 0, fac: 1, a: 0 }];
-        for (const c of md.clones) puff(place(this.x + c.off), groundY(this.z) - this.alt - 40, 0.8);
-        sfx('poof', this.x);
-      }
-      lerpPose(this.pose, SEAL, Math.min(1, dt * 20), this.pose);
-      for (const c of md.clones) { c.x = place(this.x + c.off); c.a = Math.min(1, this.st / 0.15); }
-      this.vx = approach(this.vx, 0, 700 * dt);
-      // The split slows the walking speed, and stops it at its ledge's ends as the rush does (#688)
-      this.keepOnLedge(this.standingLedge(), dt);
-      if (this.st >= 0.25) {
-        md.ph = 'rush'; md.t0 = this.st;
-        for (const c of md.clones) c.from = c.x;
-        this.warn(Math.abs(t.x - this.x) + 30, false, true);
-      }
-    } else if (md.ph === 'rush') {
-      // The real fighter runs in from the front; one clone circles behind the target, one leaps over it
-      this.facing = sgn(t.x - this.x) || this.facing;
-      const gap = t.x - this.x - this.facing * REACH.clones.stop;
-      // Fast enough that a rush from the top of the range, 220 px, ends within the strike's 60 (#538)
-      this.vx = clamp(gap * 12, -520, 520);
-      // It rushes along its own surface, as the clones keep to it (#345): not off a ledge's end
-      this.keepOnLedge(this.standingLedge(), dt);
-      this.runStep(dt);
-      const p = Object.assign(TMP, RUN);
-      p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
-      lerpPose(this.pose, p, Math.min(1, dt * 20), this.pose);
-      const u = ease(Math.min(1, (this.st - md.t0) / 0.3));
-      const goals = [[t.x + this.facing * 26, 0, -1], [t.x - this.facing * 6, 34, 1]];
-      md.clones.forEach((c, i) => {
-        const [gx, ga, gf] = goals[i];
-        c.x = c.from + (place(gx) - c.from) * u; c.alt = ga * Math.sin(Math.PI / 2 * u);
-        c.fac = u > 0.5 ? gf : 1;
-      });
-      if (this.st - md.t0 >= CLONES_RUSH) { md.ph = 'strike'; md.t0 = this.st; this.vx = 0; }
-    } else if (md.ph === 'strike') {
-      lerpPose(this.pose, MOVE_BY.cross.A, Math.min(1, dt * 30), this.pose);
-      if (!md.hit) {
-        md.hit = true;
-        const R = REACH.clones, near = t.hittable && Math.abs(t.x - this.x) < R.reach && Math.abs(t.z - this.z) <= R.depth && inBand(R, t.alt - this.alt);
-        if (near) {
-          // Both clones land a hit, then the real fighter's launches the target. A substitution
-          // readied against this fighter takes the first hit, and the rest go to the log: fading in
-          // behind this fighter, the target is not hittable (#643), so the loop stops there.
-          let log = false;
-          for (const c of md.clones) {
-            if (!t.hittable) break;
-            const pt = t.bodyPoint();
-            if (t.takeHit({ facing: c.fac * this.facing, owner: this }, m, 'body', pt, { dmg: m.dmg, hold: true }) === 'sub') log = true;
-          }
-          if (!log && t.hittable) t.takeHit(this, m, 'head', t.bodyPoint(), { dmg: m.dmg * 1.6, launch: { vx: this.facing * 520, va: 360 }, big: true });
-        } else sfx('whiff', this.x);
-      }
-      if (this.st - md.t0 > 0.2) {
-        md.ph = 'vanish'; md.t0 = this.st;
-        for (const c of md.clones) puff(c.x, groundY(this.z) - this.alt - c.alt - 40, 0.8);
-        sfx('poof', this.x, 0.7);
-      }
-    } else {
-      lerpPose(this.pose, GUARD, Math.min(1, dt * 10), this.pose);
-      md.clones = null;
-      if (this.st - md.t0 > 0.15) this.endMove();
-    }
-  }
-
-  u_smoke(dt) {
-    const md = this.md;
-    if (md.ph === 'out') {
-      if (!md.puffed) {
-        md.puffed = true; this.invis = true;
-        puff(this.x, groundY(this.z) - this.alt - 40, 1);
-        sfx('poof', this.x);
-      }
-      this.vx = 0;
-      if (this.st >= (md.hold || SMOKE_OUT)) {
-        // Reappear a short way off, away from the attacker; at a wall, the other way. On a ledge,
-        // past its end is in mid-air, so the other way too, and never past its ends (#345).
-        const s = surfaceOf(this);
-        const away = md.from === undefined ? -this.facing : sgn(this.x - md.from);
-        let x = this.x + away * rand(70, 110);
-        if (!fits(s, x)) x = this.x - away * rand(70, 110);
-        this.x = placeOn(s, x);
-        this.invis = false;
-        if (md.from !== undefined && Math.abs(md.from - this.x) > 1) this.facing = sgn(md.from - this.x);
-        puff(this.x, groundY(this.z) - this.alt - 40, 0.7);
-        this.endMove();
-      }
-    }
-  }
-
-  u_substitute(dt) {
-    // Fades in behind the attacker, then strikes
-    this.alpha = Math.min(1, this.st / 0.12);
-    lerpPose(this.pose, GUARD, Math.min(1, dt * 20), this.pose);
-    if (this.st >= 0.15) { this.alpha = 1; this.followUp(); }
   }
 
   // A readied substitution: a log takes the hit, and the fighter appears behind the attacker.
@@ -1358,94 +873,6 @@ class Fighter {
     this.retake();
   }
 
-  u_wallrun(dt) {
-    const md = this.md, m = this.move, t = this.target;
-    if (md.ph === 'run') {
-      if (md.dir === undefined) md.dir = this.x < worldW / 2 ? -1 : 1;
-      this.facing = md.dir; this.vx = md.dir * 450; this.trailOn = true;
-      this.runStep(dt);
-      const p = Object.assign(TMP, RUN);
-      p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
-      lerpPose(this.pose, p, Math.min(1, dt * 20), this.pose);
-      // At the wall once the feet are, or the head and shoulders a run leans forward: those are
-      // held inside the wall (#632), which at large figure sizes keeps the feet from reaching it
-      const J = this.joints(), lead = md.dir > 0 ? Math.max(J.head.x, J.sh.x) - worldW : -Math.min(J.head.x, J.sh.x);
-      if ((md.dir < 0 && this.x <= 16) || (md.dir > 0 && this.x >= worldW - 16) || lead > -1) {
-        md.ph = 'climb'; md.t0 = this.st; md.dur = rand(0.35, 0.75);
-        // A ledge between the wall and a target below its top would catch a leap that comes down
-        // over it, so the climb stops with the feet 10 below the lowest such top and the leap
-        // flies under it (#422)
-        md.under = -Infinity;
-        if (t && t.alive) {
-          const tFeet = groundY(t.z) - t.alt;
-          md.under = ceilingOver(tFeet, this.x, t.x) + 10;
-        }
-        this.vx = 0; this.hover = true; this.va = 440; this.alt = Math.max(this.alt, 1);
-        this.rot = -Math.PI / 2;                       // Body turns sideways, feet on the wall, running upward
-      }
-      // A guard: a wall run is picked within 320 of a wall, which 450 a second reaches in under a
-      // second, so the run ends here only if something holds it back from the wall (#691)
-      if (this.st > 2.5) this.endMove();
-    } else if (md.ph === 'climb') {
-      this.runStep(dt);
-      const p = Object.assign(TMP, RUN);
-      p.lF += Math.sin(this.walk) * 0.7; p.lB -= Math.sin(this.walk) * 0.7;
-      lerpPose(this.pose, p, Math.min(1, dt * 20), this.pose);
-      if (fxRand(0, 1) < 0.3 * dt * 60) spawnSparks(this.x, groundY(this.z) - this.alt, 'rgba(200,200,200,0.6)', 1, false);   // Per second (#593)
-      if (this.st - md.t0 > md.dur || this.alt >= maxAlt(this.z) || groundY(this.z) - this.alt <= md.under) {
-        md.ph = 'leap'; this.rot = 0; this.hover = false; md.prev = null;
-        this.facing = -md.dir;
-        this.hover = true; md.t0 = this.st;
-        this.va = 0; this.vx = this.facing * 700;
-        // Kick off the wall aimed at the target, not level: turning at 3 rad/s, a level leap
-        // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
-        // level, so it still leaves the wall
-        this.homeTo(t, 700, 1.5, 1);
-        this.pose = clonePose(FLYKICK);
-      }
-    } else {
-      lerpPose(this.pose, FLYKICK, Math.min(1, dt * 20), this.pose);
-      this.aura = 0.5;
-      // With its target gone there is nothing to steer at: fall like any airborne fighter
-      if (!t || !t.alive) { this.endMove(); return; }
-      // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
-      // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
-      this.homeTo(t, 700, 3, dt, this.W && this.W.fF);
-      // Steering upward at a target that cannot be hit means the leap has missed (#261, as #215
-      // for the dive): stop climbing and fall like any airborne fighter.
-      if (this.va > 0 && !t.hittable) {
-        this.va = 0; this.hover = false; this.vz = 0; this.endMove(); return;
-      }
-      // So does one at the top of the screen, except at a target standing on a ledge: at large
-      // figure sizes the side ledges sit at or near the jump ceiling, and a target on one has its
-      // body above it, in reach of a kick that flies level along the ceiling (#498)
-      if (this.va > 0 && this.alt >= maxAlt(this.z) - 1) {
-        if (t.aloft() || t.alt <= 0) { this.va = 0; this.hover = false; this.vz = 0; this.endMove(); return; }
-        this.va = 0;
-      }
-      if (Math.abs(this.vx) > 1) this.facing = sgn(this.vx);
-      // End on landing, hitting the other wall, or flying too long
-      if (!this.aloft() || this.st - md.t0 > 1.6 ||
-          (this.st - md.t0 > 0.2 && atWall(this.x))) {
-        this.hover = false; this.vz = 0;
-        this.endMove();
-        return;
-      }
-      if (!this.hitDone && this.W) {
-        const H = this.W.fF, P0 = md.prev || H;
-        md.prev = { x: H.x, y: H.y };
-        const r = this.sweepHit(P0, H, 8, REACH.wallrun);
-        if (r) {
-          const [e, zone] = r;
-          e.takeHit(this, m, zone, H, { dmg: 12, launch: { vx: this.facing * 720, va: 320 }, big: true });
-          this.hitDone = true; this.hover = false; this.vz = 0; this.va = 320; this.vx = -this.facing * 120;
-          this.endMove();
-        }
-      }
-    }
-  }
-
-  // ---- Spells ----
   // Throws a projectile of the given kind from point H, aimed at the target's body,
   // turned by offset radians plus a random spread. Returns the shot.
   castShot(H, kind, speed, spread, offset = 0) {
@@ -1459,119 +886,6 @@ class Fighter {
     return s;
   }
 
-  u_fireball(dt) {
-    const md = this.md, t = this.target;
-    const ledge = this.castFooting();
-    if (t && t.alive) this.facing = sgn(t.x - this.x);
-    this.vx = approach(this.vx, 0, 700 * dt);
-    if (md.ph === 'charge') {
-      this.aura = 0.8;
-      const R = REACH.fireball, [pose, hand] = R.aims[0];
-      lerpPose(this.pose, pose, Math.min(1, dt * 12), this.pose);
-      if (!md.chargeSfx) { md.chargeSfx = true; sfx('charge', this.x, 0.6); }
-      if (this.st >= 0.4 && this.W) {
-        md.ph = 'throw'; md.t0 = this.st;
-        const s = this.castShot(hand ? this.W[hand] : mid(this.W.hF, this.W.hB), 'fire', this.move.speed, R.spread);
-        sfx('fire', this.x);
-        this.warn(9999, false, false, [shotPath(s)]);
-      }
-    } else {
-      lerpPose(this.pose, FIRE, Math.min(1, dt * 20), this.pose);
-      if (this.st - md.t0 > 0.35) this.endMove();
-    }
-    this.keepOnLedge(ledge, dt);
-  }
-
-  u_ice(dt) {
-    const md = this.md, t = this.target;
-    const ledge = this.castFooting();
-    if (t && t.alive) this.facing = sgn(t.x - this.x);
-    this.vx = approach(this.vx, 0, 700 * dt);
-    if (md.ph === 'cast') {
-      const R = REACH.ice, [pose, hand] = R.aims[0];
-      lerpPose(this.pose, pose, Math.min(1, dt * 18), this.pose);
-      if (this.st >= 0.2 && this.W) {
-        md.ph = 'throw'; md.t0 = this.st;
-        const s = this.castShot(this.W[hand], 'ice', this.move.speed, R.spread);
-        sfx('freeze', this.x, 0.7);
-        this.warn(9999, false, false, [shotPath(s)]);
-      }
-    } else {
-      lerpPose(this.pose, MOVE_BY.jab.A, Math.min(1, dt * 25), this.pose);
-      if (this.st - md.t0 > 0.3) this.endMove();
-    }
-    this.keepOnLedge(ledge, dt);
-  }
-
-  // The bolt ends at the floor or at the first platform top over it, which stops it (issue #174)
-  boltEnd() {
-    const md = this.md;
-    // The highest top over it: the surface under a point above the top of the screen
-    const s = surfaceUnder(md.x, md.z, -Infinity);
-    md.ledge = isFloor(s) ? null : s; md.gy = topY(s, md.z);
-  }
-  u_lightning(dt) {
-    const md = this.md, m = this.move, t = this.target, ledge = this.standingLedge(), R = REACH.lightning;
-    this.vx = approach(this.vx, 0, 700 * dt);
-    this.keepOnLedge(ledge, dt);
-    if (md.ph === 'cast') {
-      lerpPose(this.pose, CALL, Math.min(1, dt * 14), this.pose);
-      this.aura = 0.6;
-      if (this.st >= R.mark) {
-        if (!t || !t.alive) { this.endMove(); return; }
-        // Mark where the target will be when the bolt falls there, lead seconds later (#669, #750)
-        md.ph = 'mark'; md.x = aheadX(t, R.lead); md.z = t.z;
-        this.boltEnd();
-        md.mark = addFx({ type: 'mark', x: md.x, y: md.gy, z: md.z, dur: 0.6, col: ELEMENT.bolt }); md.markX = md.x;
-      }
-    } else if (md.ph === 'mark') {
-      lerpPose(this.pose, CALL, Math.min(1, dt * 14), this.pose);
-      this.aura = 0.8;
-      if (this.st >= R.strike) {
-        md.ph = 'rec'; md.t0 = this.st;
-        // Found again as it falls: platforms turned off or a resize since the mark move it (issue #390).
-        // It falls as far from where it was aimed as a drifting ledge (#673) or a resize (#753)
-        // carried the mark
-        if (md.mark) md.x += md.mark.x - md.markX;
-        this.boltEnd();
-        const gy = md.gy, pts = [];
-        for (let y = 0, x = md.x; y < gy; y += rand(18, 32)) { pts.push([x, y]); x = md.x + rand(-12, 12); }
-        pts.push([md.x, gy]);
-        addFx({ type: 'bolt', pts, dur: 0.25, col: ELEMENT.bolt });
-        addFx({ type: 'flash', dur: 0.12 });
-        crack(md.x, gy, 'ground', 40);
-        spawnSparks(md.x, gy, ELEMENT.bolt, 14, true, 1.5);
-        sfx('zap', md.x, 1.3);
-        setShake(Math.max(shake, 8));
-        for (const e of fighters) {
-          if (!isEnemy(this, e) || !e.hittable || !e.W || Math.abs(e.x - md.x) > R.radius || Math.abs(e.z - md.z) > R.depth) continue;
-          if (md.ledge && groundY(e.z) - e.alt > gy + 0.5) continue;   // Under the platform that stopped it
-          e.takeHit(this, m, 'head', e.bodyPoint(),
-            { launch: { vx: (e.x >= md.x ? 1 : -1) * 150, va: 420 }, big: true, unblockable: true });
-        }
-      }
-    } else {
-      lerpPose(this.pose, GUARD, Math.min(1, dt * 8), this.pose);
-      if (this.st - md.t0 > 0.3) this.endMove();
-    }
-  }
-
-  u_shield(dt) {
-    // Faces the attacker it was raised against, which need not be its own target
-    const md = this.md, t = md.from && md.from.alive ? md.from : this.target, ledge = this.standingLedge();
-    this.vx = approach(this.vx, 0, 700 * dt);
-    this.keepOnLedge(ledge, dt);
-    if (md.ph === 'up') {
-      if (t && t.alive && Math.abs(t.x - this.x) > 1) this.facing = sgn(t.x - this.x);
-      lerpPose(this.pose, WARD, Math.min(1, dt * 20), this.pose);
-      if (!md.upSfx) { md.upSfx = true; sfx('shield', this.x, 0.6); }
-      if (this.st >= (md.hold || SHIELD_UP)) { md.ph = 'rec'; md.t0 = this.st; }
-    } else {
-      lerpPose(this.pose, GUARD, Math.min(1, dt * 10), this.pose);
-      // A broken shield stays until the rest of the fan that broke it has come (a blast fires for a while)
-      if (this.st - md.t0 > 0.2 && !fanComing(md.fan, this)) this.endMove();
-    }
-  }
   shieldUp() { return this.state === 'attack' && this.move && this.move.type === 'shield' && this.md.ph === 'up'; }
 
   checkHit() {
@@ -2159,7 +1473,5 @@ class Fighter {
     setLastKO(this);
   }
 }
-// The boomerang move is defined with the items (items.js)
-Fighter.prototype.u_boomerang = u_boomerang;
 
 export { COMBO_NEXT, COMBO_MAX, LOOK, LAG, Fighter };

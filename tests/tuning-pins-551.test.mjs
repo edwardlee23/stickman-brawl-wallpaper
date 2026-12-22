@@ -210,7 +210,7 @@ test('a dive kick hits with a pad of 8 around the foot', () => {
     Object.assign(e, { state: 'hit' });
     bodyNear(e, a.W.fF, gap);
     const hp = e.hp;
-    a.u_dive(DT);
+    a.updAttack(DT);
     assert.equal(e.hp < hp, hit, 'a body ' + gap + ' from the foot: hp ' + e.hp);
   }
 });
@@ -226,7 +226,7 @@ test('a wall-run flying kick hits with a pad of 8 around the foot, for 12', () =
     Object.assign(e, { state: 'hit' });
     bodyNear(e, a.W.fF, gap);
     const calls = spy(e, 'takeHit');
-    a.u_wallrun(DT);
+    a.updAttack(DT);
     assert.equal(calls.length, hit ? 1 : 0, 'a body ' + gap + ' from the foot: ' + calls.length + ' hits');
     if (hit) assert.equal(calls[0][4].dmg, 12, 'kick damage');
   }
@@ -240,7 +240,7 @@ test('shadow clones strike a target within 60 across, no farther', () => {
     Object.assign(a, { state: 'attack', move: game.MOVE_BY.clones, st: 1 });
     a.md = { ph: 'strike', t0: 1, hit: false, clones: [{ x: a.x - 40, x0: a.x - 40, alt: 0, a: 1, fac: 1 }, { x: a.x + 40, x0: a.x + 40, alt: 0, a: 1, fac: 1 }] };
     const hp = e.hp;
-    a.u_clones(DT);
+    a.updAttack(DT);
     assert.equal(e.hp < hp, hit, 'target ' + d + ' away: hp ' + e.hp);
   }
 });
@@ -252,7 +252,7 @@ test('a wall run climbs for 0.35 to 0.75 s', () => {
     state.fixed = r;
     Object.assign(a, { x: 16, facing: -1, state: 'attack', move: game.MOVE_BY.wallrun, st: 0.5 });
     a.md = { ph: 'run', dir: -1 };
-    a.u_wallrun(DT);
+    a.updAttack(DT);
     assert.equal(a.md.ph, 'climb', 'did not start climbing');
     near(a.md.dur, want, 1e-9, 'climb time at roll ' + r);
   }

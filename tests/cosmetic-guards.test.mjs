@@ -125,14 +125,14 @@ const SFX_CALLS = SRC.split('\n').flatMap((l, i) => {
 const DESIGNED = [
   "sfx('wall', x)", "sfx(big ? 'hitBig' : 'hit', x)", "sfx('boom', x, r / 110)",
   "sfx('freeze', this.x, 0.5)", "sfx('step', this.x, 0.4)", "sfx('whiff', this.x)",
-  "sfx('charge', this.x)", "sfx('fire', this.x, 1.5)", "sfx('fire', H.x, 0.5)",
-  "sfx('toss', this.x)", "sfx('poof', this.x)", "sfx('whiff', this.x)",
-  "sfx('poof', this.x, 0.7)", "sfx('poof', this.x)", "sfx('poof', this.x)",
-  "sfx('charge', this.x, 0.6)", "sfx('fire', this.x)", "sfx('freeze', this.x, 0.7)",
-  "sfx('zap', md.x, 1.3)", "sfx('shield', this.x, 0.6)", "sfx('hit', H.x)",
+  "sfx('charge', f.x)", "sfx('fire', f.x, 1.5)", "sfx('fire', H.x, 0.5)",
+  "sfx('toss', f.x)", "sfx('poof', f.x)", "sfx('whiff', f.x)",
+  "sfx('poof', f.x, 0.7)", "sfx('poof', f.x)", "sfx('poof', this.x)",
+  "sfx('charge', f.x, 0.6)", "sfx('fire', f.x)", "sfx('freeze', f.x, 0.7)",
+  "sfx('zap', md.x, 1.3)", "sfx('shield', f.x, 0.6)", "sfx('hit', H.x)",
   "sfx('shield', H.x, 0.4)", "sfx('shield', H.x)", "sfx('block', H.x)",
   "sfx('freeze', H.x)", "sfx('ko', this.x)", "sfx('win', worldW / 2)",
-  "sfx('toss', this.x)", "sfx('shield', it.x, 0.4)", "sfx('hitBig', M.x, 0.8)", "sfx('block', H.x, 1.4)",
+  "sfx('toss', f.x)", "sfx('shield', it.x, 0.4)", "sfx('hitBig', M.x, 0.8)", "sfx('block', H.x, 1.4)",
   "sfx('boom', x, 0.35)",   // The sumo stomp (#622)
   // A prop breaking, and a prop a small shot cracks (#625)
   "sfx('boom', p.x, 0.5)", "sfx('block', p.x, 0.5)",

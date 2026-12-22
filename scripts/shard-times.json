@@ -224,6 +224,7 @@
   "tests/special-depth.test.mjs": 0.2,
   "tests/special-moves.test.mjs": 0.2,
   "tests/special-pins.test.mjs": 0.2,
+  "tests/specials-module-743.test.mjs": 0.3,
   "tests/specials-rules.test.mjs": 0.3,
   "tests/staff-drop-styles.test.mjs": 4.4,
   "tests/staff-ledge-docs-588.test.mjs": 0.2,

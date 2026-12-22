@@ -136,18 +136,18 @@ test('each fighter picks its main style clearly more often than the others do, a
 
 // Two fighters standing 30 apart, fighter 0 with the given main style
 function pair(main, random) {
-  const { game } = loadMain({ random, look: false });
+  const { game, window } = loadMain({ random, look: false, expose: 'window.__in = { followUp };' });
   const [a, b] = game.fighters;
   Object.assign(a, { x: 600, z: 60, facing: 1, target: b, main }); Object.assign(b, { x: 630, z: 60, facing: -1, target: a });
   for (const f of [a, b]) f.W = f.joints();
-  return { game, a, b };
+  return { game, a, b, followUp: window.__in.followUp };
 }
 const ROLLS = Array.from({ length: 20 }, (_, i) => i / 20);
 // The styles act() has fighter 0 start a move of, over every roll
 const started = (main, act) => new Set(ROLLS.map(r => { const p = pair(main, r); act(p); return p.a.move && p.a.move.style; }));
 
 test('the follow-up of a teleport prefers the main style, and takes any other without one there (#741)', () => {
-  const follow = ({ a }) => a.followUp();
+  const follow = ({ a, followUp }) => followUp(a);
   assert.ok(started(null, follow).size > 2);
   assert.deepEqual([...started('muaythai', follow)], ['muaythai']);
   assert.deepEqual([...started('ninjutsu', follow)], ['ninjutsu']);

@@ -19,11 +19,11 @@ const tech = (game, id) => game.NINJA.find(m => m.id === id);
 const jab = game => game.MOVES.find(m => m.id === 'jab');
 
 test('every technique belongs to the ninjutsu style and has its own update function', () => {
-  const { game, a } = load();
+  const { game, window } = loadMain({ expose: 'window.__in = { SPECIAL_RUN };' });
   assert.deepEqual([...game.NINJA.map(m => m.id)].sort(), ['clones', 'shuriken', 'smoke', 'substitute']);
   for (const m of game.NINJA) {
     assert.equal(m.style, 'ninjutsu', m.id);
-    assert.equal(typeof a['u_' + m.type], 'function', m.id);
+    assert.equal(typeof window.__in.SPECIAL_RUN[m.type], 'function', m.id);
   }
 });
 

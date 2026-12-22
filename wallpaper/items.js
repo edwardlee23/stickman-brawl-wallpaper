@@ -131,18 +131,18 @@ function seekItem(f, dt) {
   f.vx = approach(f.vx, Math.abs(dx) > 4 ? f.facing * 110 : 0, 1200 * dt);
   f.vz = approach(f.vz, clamp((best.z - f.z) * 4, -45, 45), 600 * dt);
 }
-// The boomerang move, a Fighter method that fighter.js hands to Fighter.prototype
-function u_boomerang(dt) {
-  const md = this.md, t = this.target, ledge = this.standingLedge();
-  if (t && t.alive) this.facing = sgn(t.x - this.x);
-  this.vx = approach(this.vx, 0, 700 * dt);
-  this.keepOnLedge(ledge, dt);
+// The boomerang move, a special as those in specials.js, whose table names it
+function u_boomerang(f, dt) {
+  const md = f.md, t = f.target, ledge = f.standingLedge();
+  if (t && t.alive) f.facing = sgn(t.x - f.x);
+  f.vx = approach(f.vx, 0, 700 * dt);
+  f.keepOnLedge(ledge, dt);
   const R = REACH.boomerang, [pose, hand] = R.aims[0];
   if (!md.t0) {
-    lerpPose(this.pose, pose, Math.min(1, dt * 20), this.pose);
-    if (this.st >= 0.16 && this.W) {
-      md.t0 = this.st; this.held = null;
-      const s = this.castShot(this.W[hand], 'boomerang', BOOMERANG.speed, R.spread);
+    lerpPose(f.pose, pose, Math.min(1, dt * 20), f.pose);
+    if (f.st >= 0.16 && f.W) {
+      md.t0 = f.st; f.held = null;
+      const s = f.castShot(f.W[hand], 'boomerang', BOOMERANG.speed, R.spread);
       // Slowing to a stop at 1 s, the outbound flight rises half its upward speed. On the short
       // world of a large figure size a steep throw at a high target would leave the top of the
       // screen, where a shot bursts, so it is flattened to turn back 10 px below it (issue #348).
@@ -152,17 +152,17 @@ function u_boomerang(dt) {
       const room = 2 * Math.max(0, s.vx > 0 ? worldW - 10 - s.x : s.x - 10);
       if (Math.abs(s.vx) > room) { const k = room / Math.abs(s.vx); s.vx *= k; s.vy *= k; }
       Object.assign(s, { col: BOOMERANG_COL, life: 2.6, age: 0, v0x: s.vx, v0y: s.vy });
-      sfx('toss', this.x);
+      sfx('toss', f.x);
       // Its outbound flight, from the hand to where it turns back (half its starting speed, as
       // it slows to a stop at 1 s), or to where it would burst first: only an enemy along it
       // reacts (#461). The way back retraces it toward the thrower.
       const p = shotPath(s), out = Math.min(R.out(), Math.hypot(s.vx, s.vy) / 2), len = Math.hypot(p.E.x - p.O.x, p.E.y - p.O.y);
       if (len > out) p.E = { x: p.O.x + (p.E.x - p.O.x) * out / len, y: p.O.y + (p.E.y - p.O.y) * out / len };
-      this.warn(9999, false, false, [p]);
+      f.warn(9999, false, false, [p]);
     }
   } else {
-    lerpPose(this.pose, MOVE_BY.jab.A, Math.min(1, dt * 25), this.pose);
-    if (this.st - md.t0 > 0.3) this.endMove();
+    lerpPose(f.pose, MOVE_BY.jab.A, Math.min(1, dt * 25), f.pose);
+    if (f.st - md.t0 > 0.3) f.endMove();
   }
 }
 // A boomerang slows, turns at about 1 s and flies back; its thrower catches it. On the way

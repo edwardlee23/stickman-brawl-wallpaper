@@ -233,7 +233,7 @@ function caster(w, type, md, st) {
 test('the beam shakes the screen as it fires (#430)', () => {
   const w = quiet();
   const f = caster(w, 'beam', { ph: 'charge', chargeSfx: true }, 0.8);
-  f.u_beam(0.016);
+  f.updAttack(0.016);
   assert.equal(f.md.ph, 'fire');
   assert.ok(w.run('shake') >= 7, 'shake ' + w.run('shake'));
 });
@@ -242,7 +242,7 @@ test('a firing beam throws white sparks where it ends (#430)', () => {
   const w = quiet();
   const f = caster(w, 'beam', { ph: 'fire', t0: 0.1, aim: 0, hit: new Set() }, 0.2);
   w.fix(0.1);
-  f.u_beam(0.016);
+  f.updAttack(0.016);
   const s = sparksOf(w, '#ffffff');
   assert.equal(s.length, 2);
   for (const o of s) assert.ok(near(o.x, f.md.E.x) && near(o.y, f.md.E.y), 'a spark away from the beam end');
@@ -251,7 +251,7 @@ test('a firing beam throws white sparks where it ends (#430)', () => {
 test('each blast shot leaves 3 white sparks at the hand (#430)', () => {
   const w = quiet();
   const f = caster(w, 'blast', { fired: 0 }, 0);
-  f.u_blast(0.016);
+  f.updAttack(0.016);
   assert.equal(w.game.shots.length, 1, 'no shot');
   const s = sparksOf(w, '#ffffff');
   assert.equal(s.length, 3);
@@ -265,7 +265,7 @@ test('each barrage punch that lands adds 4 sparks to the hit (#430)', () => {
   const e = f.target;
   Object.assign(e, { x: f.x + f.facing * 30, z: f.z, alt: 0, state: 'idle' });
   w.render();
-  f.u_barrage(0.016);
+  f.updAttack(0.016);
   assert.ok(e.hp < e.maxHp, 'the punch missed');
   assert.equal(sparksOf(w, '#ffe28a').length, 10 + 4, 'the impact makes 10, the punch 4');
 });
@@ -273,7 +273,7 @@ test('each barrage punch that lands adds 4 sparks to the hit (#430)', () => {
 test('lightning marks the floor where it will fall (#430)', () => {
   const w = quiet();
   const f = caster(w, 'lightning', { ph: 'cast' }, 0.2);
-  f.u_lightning(0.016);
+  f.updAttack(0.016);
   const m = w.game.fx.find(o => o.type === 'mark');
   assert.ok(m, 'no mark');
   assert.equal(m.col, ELEMENT.bolt);
@@ -284,7 +284,7 @@ test('a falling bolt throws 14 sparks and shakes the screen (#430)', () => {
   const w = quiet();
   const f = caster(w, 'lightning', { ph: 'mark', x: 700, z: 0 }, 0.8);
   f.target.x = 200;   // Away from the bolt, so no hit shakes the screen instead
-  f.u_lightning(0.016);
+  f.updAttack(0.016);
   assert.equal(f.md.ph, 'rec');
   assert.equal(sparksOf(w, ELEMENT.bolt).length, 14);
   assert.ok(w.run('shake') >= 8, 'shake ' + w.run('shake'));
