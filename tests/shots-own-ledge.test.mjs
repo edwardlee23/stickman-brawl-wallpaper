@@ -7,13 +7,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
+import { REACHABLE, picksOf } from './frozen-picks.mjs';
 
 const DT = 1 / 60;
 
 function load(seed) {
-  const { game } = loadMain({ seed, look: false, properties: { platforms: { value: true } } });
-  game.cfg.items = true;
-  return game;
+  const loaded = loadMain({ seed, look: false, expose: REACHABLE, properties: { platforms: { value: true } } });
+  loaded.game.cfg.items = true;
+  return loaded;
 }
 const byId = (game, id) => [...game.MOVES, ...game.SUPER, ...game.MAGIC, ...game.NINJA].find(m => m.id === id) || game.MOVE_BY[id];
 const middle = game => game.platforms.reduce((q, r) => (r.y < q.y ? r : q));   // The middle ledge is the highest
@@ -25,7 +26,7 @@ const SHOTS = ['fireball', 'ice', 'shuriken', 'blast'];
 // whether a holding one throws it), whether every shot of it burst on a's own ledge, and
 // whether one hit e.
 function shot(id, x, tx, side) {
-  const game = load(1);
+  const loaded = load(1), { game } = loaded;
   const p = middle(game), z = 40, [a, e] = game.fighters, m = byId(game, id);
   const ex = side > 0 ? p.x1 + tx : p.x0 - tx, dist = Math.abs(ex - x);
   if (dist < m.range[0] || dist > m.range[1]) return null;
@@ -47,7 +48,7 @@ function shot(id, x, tx, side) {
     picks = a.state === 'attack' && a.move === m ? 1 : 0;
     if (!picks) { a.held = null; a.startMove(m, true); }
   } else {
-    for (let i = 0; i < 400; i++) if (game.pickMove(a, e).id === id) picks++;
+    picks = picksOf(loaded, a, e, id);
     a.startMove(m);
   }
   const live = new Set(), ends = [];
@@ -68,7 +69,7 @@ function shot(id, x, tx, side) {
 const kept = new Map();
 function cases(id, each) {
   if (!kept.has(id)) {
-    const p = middle(load(1)), list = [];
+    const p = middle(load(1).game), list = [];
     for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
       for (let tx = 40; tx <= 280; tx += 40) {
         const r = shot(id, x, tx, side);

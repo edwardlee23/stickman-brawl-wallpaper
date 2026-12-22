@@ -8,6 +8,9 @@ import { shards, testFiles, readTimes } from '../scripts/shard.mjs';
 
 const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const N = Number(ci.match(/^ {8}shard: \[([\d, ]+)\]$/m)[1].split(',').length);
+// The tests of the times in shard-times.json are left out while --measure times this file: they
+// fail on the old times it is about to replace, and it stops at a file that fails (#789)
+const timed = { skip: process.env.SHARD_MEASURE ? 'the times are being measured' : false };
 
 function exactlyOnce(split, files) {
   const seen = new Map();
@@ -35,16 +38,23 @@ test('every test file runs in exactly one CI shard (#687)', () => {
   for (const n of [1, 2, 3, 4]) exactlyOnce(shards(n, files, {}), files);
 });
 
-test('the CI shards take times within 20% of each other (#687)', () => {
+test('the CI shards take times within 20% of each other (#687)', timed, () => {
   const s = shards(N).map(x => x.seconds);
   const [lo, hi] = [Math.min(...s), Math.max(...s)];
   assert.ok(hi <= lo * 1.2, 'shards take ' + s.map(x => x.toFixed(1)).join(' and ') + ' s; run node scripts/shard.mjs --measure');
 });
 
-test('every file shard-times.json times is a test file (#687)', () => {
+test('every file shard-times.json times is a test file (#687)', timed, () => {
   const files = new Set(testFiles());
   const stale = Object.keys(readTimes()).filter(f => !files.has(f));
   assert.deepEqual(stale, [], 'times for files no longer there; run node scripts/shard.mjs --measure');
+});
+
+// A file with no time counts as the median, 0.2 s, whatever it takes, and the even split above
+// adds up those numbers: with many of them it says nothing about the shards' real times (#789)
+test('at most 10 test files have no time in shard-times.json (#789)', timed, () => {
+  const times = readTimes(), missing = testFiles().filter(f => times[f] === undefined);
+  assert.ok(missing.length <= 10, missing.length + ' test files have no time; run node scripts/shard.mjs --measure: ' + missing.join(', '));
 });
 
 test('each CI shard runs the files scripts/shard.mjs gives it (#687)', () => {

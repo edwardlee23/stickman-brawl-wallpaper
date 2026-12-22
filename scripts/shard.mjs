@@ -59,11 +59,13 @@ const CI_CONCURRENCY = 3;
 // files at once as on CI
 async function measure() {
   const files = testFiles(), times = {};
+  // ci-shards-687.test.mjs leaves out its tests of the old times, which would fail and stop this (#789)
+  const env = { ...process.env, SHARD_MEASURE: '1' };
   let next = 0;
   async function worker() {
     while (next < files.length) {
       const f = files[next++], t0 = performance.now();
-      const code = await new Promise(r => spawn(process.execPath, ['--test', f], { cwd: REPO, stdio: 'ignore' }).on('exit', r));
+      const code = await new Promise(r => spawn(process.execPath, ['--test', f], { cwd: REPO, stdio: 'ignore', env }).on('exit', r));
       if (code !== 0) throw new Error(f + ' failed; times are taken from a passing run');
       times[f] = Math.round((performance.now() - t0) / 100) / 10;
     }
