@@ -113,7 +113,8 @@ test('the score board text has a 3 px black outline', () => {
   assert.ok(i >= 0, 'no score drawn');
   const s = w.screen.findIndex(e => e[0] === 'strokeText' && e[1] === w.screen[i][1]);
   assert.ok(s >= 0 && s < i, 'no outline under the score');
-  assert.deepEqual(w.screen[s].slice(2), [14, 24]);
+  assert.deepEqual(w.screen[s].slice(2), w.screen[i].slice(2), 'the outline is not where the text is');
+  assert.equal(w.screen[s][3], 24);
   assert.equal(lastSet(w.screen, s, 'lineWidth'), 3);
   assert.equal(lastSet(w.screen, s, 'strokeStyle'), '#000000');
 });

@@ -115,18 +115,27 @@ function renderReplay() {
   }
 }
 // "REPLAY" with a red dot, in the top right corner, unzoomed
+const REPLAY_TEXT = 'REPLAY';
+// Sets ctx.font to the tag's and returns the tag's width without its dot
+function replayTagWidth() {
+  fitFont('900', 16, REPLAY_TEXT, worldW / 3);
+  const m = ctx.measureText(REPLAY_TEXT).width;
+  return typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
+}
+// Where the tag starts, its dot included, in world units: the score line keeps left of it (#728).
+// Sets ctx.font.
+const replayTagLeft = () => worldW - 12 - replayTagWidth() - 13;
 function drawReplayTag() {
-  const text = 'REPLAY', x = worldW - 12, y = 26;
+  const x = worldW - 12, y = 26;
   ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
-  fitFont('900', 16, text, worldW / 3);
+  const w = replayTagWidth();
   ctx.globalAlpha = 0.9;
-  ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000'; ctx.strokeText(text, x, y);
-  ctx.fillStyle = '#ffffff'; ctx.fillText(text, x, y);
-  const m = ctx.measureText(text).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
+  ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000'; ctx.strokeText(REPLAY_TEXT, x, y);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(REPLAY_TEXT, x, y);
   ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(x - w - 9, y - 6, 4, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
 }
 
 export {
-  replay, replayClear, startReplay, recordReplay, replayRun, viewZoom, renderReplay, drawReplayTag
+  replay, replayClear, startReplay, recordReplay, replayRun, viewZoom, renderReplay, drawReplayTag, replayTagLeft
 };

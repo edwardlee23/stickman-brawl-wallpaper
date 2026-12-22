@@ -184,8 +184,7 @@ test('score: the free-for-all entries are kept apart by a two-space gap', () => 
   const text = draw().filter(c => c[0] === 'fillText');
   const first = text.find(c => c[1] === '#3 ×4'), second = text.find(c => c[1] === '#1 ×2');
   assert.ok(first && second, JSON.stringify(text.map(c => c[1])));
-  assert.equal(first[2], 14);
-  assert.equal(second[2], 14 + 8 * '#3 ×4'.length + 8 * 2, 'two spaces of 8 px between the entries');
+  assert.equal(second[2] - first[2], 8 * '#3 ×4'.length + 8 * 2, 'two spaces of 8 px between the entries');
 });
 
 // ---------- Click to blast ----------
