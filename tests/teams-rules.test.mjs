@@ -48,7 +48,7 @@ test('with Unique colors on, teams are still drawn red and blue, not in rainbow 
   game.render();
   const used = new Set(calls.flatMap(c => [c.fill, c.stroke]).filter(v => typeof v === 'string'));
   assert.ok(used.has(RED) && used.has(BLUE), 'team colors used: ' + [...used].join(' '));
-  const hues = [...used].filter(v => /^hsl\([\d.]+,80%,66%\)$/.test(v));
+  const hues = [...used].filter(v => /^hsl\(/.test(v));
   assert.deepEqual(hues, [], 'fighter hues drawn in teams mode');
 });
 

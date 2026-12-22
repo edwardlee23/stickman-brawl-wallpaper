@@ -86,8 +86,8 @@ test('the free-for-all score lists the top fighters by wins in their colors', ()
   for (const id of [2, 2, 2, 2, 0, 0, 4, 5, 5, 5]) win(id);
   const line = scoreLine(draw()).filter(p => p.text.trim());
   assert.deepEqual(line.map(p => p.text), ['#3 ×4', '#6 ×3', '#1 ×2']);
-  const hue = id => game.fighters[id].hue;
-  assert.deepEqual(line.map(p => p.color), [2, 5, 0].map(id => `hsl(${hue(id)},80%,66%)`));
+  assert.deepEqual(line.map(p => p.color), [2, 5, 0].map(id => game.colorOf(game.fighters[id], true)));
+  for (const [i, id] of [2, 5, 0].entries()) assert.ok(line[i].color.startsWith(`hsl(${game.fighters[id].hue},`), line[i].color);
 });
 
 test('the score is off by default and draws nothing then', () => {

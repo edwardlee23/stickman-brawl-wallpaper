@@ -70,6 +70,7 @@ function load(search = '?count=2&mode=ffa', seed = 1) {
       wallpaperRegisterAudioListener(cb) { audio.push(cb); } },
   });
   const game = window.__stickmanBrawl;
+  fighterColor = game.colorOf;
   const we = window.wallpaperPropertyListener;
   let clock = 0;
   // A click at a world point, as a browser reports it: in CSS pixels of the window
@@ -90,7 +91,9 @@ function place(game, ...xs) {
   });
   return game.fighters;
 }
-const hsl = f => `hsl(${f.hue},80%,66%)`;
+// A fighter's own color, as the wallpaper loaded last gives it (#727)
+let fighterColor;
+const hsl = f => fighterColor(f);
 // The bodies drawn, in order: drawSkeleton sets the stroke color and then the 3.2 px line
 // width; alphas are the two globalAlpha values it sets next (back limbs, then the rest).
 function bodies(calls) {

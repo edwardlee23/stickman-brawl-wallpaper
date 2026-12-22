@@ -46,10 +46,54 @@ function glowClip(x, y, pad, px) {
 }
 
 // ---------- Rendering ----------
-function colorOf(f) {
-  if (cfg.mode === 'teams') return TEAM_COLOR[f.team];
-  if (cfg.colorful) return `hsl(${f.hue},80%,66%)`;
-  return cfg.line;
+// A fighter's color: its team's, its own (Unique colors) or the Line color. On a light Plain
+// Background color (glowOp 'multiply') the fighters, their health bars and their name tags would
+// all but vanish in a light color, so there it is darkened until it stands 3:1 or more against
+// the backdrop when drawn at TAG_ALPHA (issue #724). text: the color for text drawn inside a black
+// outline (the score, the win banner, the bracket), which keeps the light color on any backdrop.
+function colorOf(f, text = false) {
+  const light = !text && glowOp !== 'lighter';
+  if (cfg.mode === 'teams') return light ? ink(TEAM_COLOR[f.team], TAG_ALPHA) : TEAM_COLOR[f.team];
+  if (cfg.colorful) return tint(f.hue, f.id % 3, light);
+  return light ? ink(cfg.line, TAG_ALPHA) : cfg.line;
+}
+// The faintest a fighter's color is drawn in full: its name tag
+const TAG_ALPHA = 0.85;
+// Unique colors: newRound spreads the hues, and fighters take three lightness levels in turn by
+// number, so neighbors in hue differ in lightness too and 16 fighters still look apart (issue
+// #727). A level is a CIE L* (perceived lightness), the same for every hue, each standing more
+// than 4:1 on the dark default. On a light backdrop a level is a share of the highest L* of that
+// hue that stands 3:1 there at TAG_ALPHA, so the levels stay apart once darkened (issue #724).
+const SHADE = [86, 58, 72], SHADE_LIGHT = [1, 0.5, 0.75];
+// CIE L* of r, g, b in 0 to 255
+const lstarOf = (r, g, b) => { const y = luminance(r, g, b); return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : y * 24389 / 27; };
+// The highest x in [0, hi] for which ok(x) holds, ok being true up to some x and false after
+function highest(ok, hi) {
+  let lo = 0;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+  return lo;
+}
+// The color of hue at level shade, on a dark backdrop or on the light cfg.bg. Kept per hue, level
+// and backdrop, as every frame asks for it.
+const tintCache = new Map();
+function tint(hue, shade, light) {
+  const key = hue + '|' + shade + '|' + (light ? cfg.bg : '');
+  let c = tintCache.get(key);
+  if (c === undefined) {
+    if (tintCache.size > 200) tintCache.clear();
+    const rgb = l => rgbaOf(`hsl(${hue},80%,${l}%)`), lstar = l => lstarOf(...rgb(l).slice(0, 3));
+    let l;
+    if (!light) l = highest(m => lstar(m) <= SHADE[shade], 100);
+    else {
+      const B = rgbaOf(cfg.bg), lb = luminance(B[0], B[1], B[2]);
+      const stands = m => (lb + 0.05) / (luminance(...rgb(m).slice(0, 3).map((v, i) => TAG_ALPHA * v + (1 - TAG_ALPHA) * B[i])) + 0.05) >= 3.1;
+      const top = highest(stands, 100), want = lstar(top) * SHADE_LIGHT[shade];
+      l = highest(m => lstar(m) <= want, top);
+    }
+    // Rounded down: never lighter than found
+    tintCache.set(key, (c = `hsl(${hue},80%,${Math.floor(l * 10) / 10}%)`));
+  }
+  return c;
 }
 // ---------- Name tags and head gear ----------
 // Names come from the owner as one comma-separated text (an ASCII comma, or the full-width
@@ -166,15 +210,16 @@ const glowCore = col => (glowOp === 'lighter' ? '#ffffff' : col);
 // A plain effect's color (a ring, a spark, the hit flash, the heart's outline). On a dark
 // backdrop it is drawn as it is. On a light Background color a white or pale one would all but
 // vanish, so there it is darkened, keeping its hue and alpha, until it stands 3:1 or more
-// against the backdrop (issue #671). Kept per color and backdrop, as sparks ask every frame.
+// against the backdrop (issue #671), when drawn at alpha (a fighter's name tag, #724). Kept per
+// color, alpha and backdrop, as sparks ask every frame.
 const inkCache = new Map();
-function ink(col) {
+function ink(col, alpha = 1) {
   if (glowOp === 'lighter') return col;
-  const key = cfg.bg + '|' + col;
+  const key = cfg.bg + '|' + col + '|' + alpha;
   let c = inkCache.get(key);
   if (c === undefined) {
     if (inkCache.size > 200) inkCache.clear();
-    inkCache.set(key, (c = inkOn(col, cfg.bg)));
+    inkCache.set(key, (c = inkOn(col, cfg.bg, alpha)));
   }
   return c;
 }
@@ -195,10 +240,12 @@ function rgbaOf(c) {
 // Relative luminance (WCAG) of r, g, b in 0 to 255
 const luminance = (r, g, b) => [r, g, b].map(x => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
   .reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0);
-// col as it is if it stands 3:1 against bg, else scaled toward black just far enough
-function inkOn(col, bg) {
+// col as it is if it stands 3:1 against bg when drawn over it at alpha, else scaled toward black
+// just far enough
+function inkOn(col, bg, alpha = 1) {
   const [r, g, b, a] = rgbaOf(col), B = rgbaOf(bg), lb = luminance(B[0], B[1], B[2]);
-  const ok = k => (lb + 0.05) / (luminance(r * k, g * k, b * k) + 0.05) >= 3.1;
+  const at = (v, i) => alpha * v + (1 - alpha) * B[i];
+  const ok = k => (lb + 0.05) / (luminance(at(r * k, 0), at(g * k, 1), at(b * k, 2)) + 0.05) >= 3.1;
   if (ok(1)) return col;
   let lo = 0, hi = 1;   // ok(lo) holds; a light backdrop stands more than 5:1 against black
   for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
