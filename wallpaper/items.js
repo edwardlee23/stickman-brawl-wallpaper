@@ -21,6 +21,8 @@ const items = [];
 let itemTimer = null;        // Seconds to the next drop; null until the setting is first on in a round
 const ITEM_KINDS = ['staff', 'boomerang', 'heart'];
 const ITEM_HOLD = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States an item can be picked up in
+// Half the width an item is drawn at (drawItems)
+const itemHalf = it => (it.kind === 'staff' ? 18 : 9);
 const STAFF_LEN = 26, STAFF_USES = 3, HEART_HP = 30 /* % of full health */, BOOMERANG_COL = '#d9a066';
 // It slows to a stop at 1 s, so it reaches speed / 2 px out: 600 reaches the end of its range
 const BOOMERANG = { id: 'boomerang', type: 'boomerang', style: 'items', range: [70, 300], dmg: 6, speed: 600 };
@@ -203,14 +205,14 @@ function updateItems(dt) {
     const it = items[i];
     it.t += dt;
     if (!it.rest) {
+      // A moving ledge may carry a prop under it as it falls: the prop pushes it along (#792, #805)
+      if (props.length) moveClear(it);
       // Falls to the floor, or onto a platform top it comes down on
       const base = platformAlt(it.x, it.z, groundY(it.z) - it.alt);
       it.va -= 700 * dt; it.alt += it.va * dt;
       if (it.alt <= base) {
         it.alt = base; it.va = 0; it.rest = true;
         spawnSparks(it.x, groundY(it.z) - base, 'rgba(200,200,200,0.6)', 4, true);
-        // A moving ledge may have carried a prop under it since it appeared (#792)
-        if (props.length) moveClear(it);
       }
     }
     // Once the round is decided nobody picks one up: Survival would carry a heart taken during
@@ -288,7 +290,7 @@ function drawHeld(f) {
 }
 
 export {
-  items, BOOMERANG, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, STAFF_HITS,
+  items, itemHalf, BOOMERANG, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, STAFF_HITS,
   martialOn, withStaff, staffForms, seekItem, u_boomerang, steerBoomerang, updateItems, boomerangPath,
   drawItems, drawHeld
 };

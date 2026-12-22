@@ -95,7 +95,7 @@ for (const [w, h] of [[1920, 1080], [3440, 1440], [3840, 1080]]) {
     const bad = [];
     let onLedge = 0;
     for (let seed = 1; seed <= 100; seed++) {
-      const { M, resize } = load(seed, [w, h], { platforms: { value: true } });
+      const { game, M, resize } = load(seed, [w, h], { platforms: { value: true } });
       const past = when => {
         for (const p of M.props) {
           const [a, b] = M.span(p.s), out = Math.max(a - (p.x - p.w / 2), p.x + p.w / 2 - b);
@@ -105,6 +105,11 @@ for (const [w, h] of [[1920, 1080], [3440, 1440], [3840, 1080]]) {
       past('before');
       const was = new Map(Array.from(M.props, p => [p, p.x]));
       resize(h, w); past('turned');
+      // One whose ledge is still there, and long enough for it, is kept (#805)
+      for (const p of was.keys()) {
+        const s = p.li >= 0 && game.platforms[p.li];
+        if (s && M.span(s)[1] - M.span(s)[0] >= p.w && !M.props.includes(p)) bad.push('seed ' + seed + ', turned: a ' + p.kind + ' went from ledge ' + p.li);
+      }
       onLedge += M.props.filter(p => p.li >= 0).length;
       resize(w, h); past('turned back');
       for (const p of M.props) if (Math.abs(p.x - was.get(p)) > 1e-9) bad.push('seed ' + seed + ': a prop did not come back');
@@ -125,7 +130,7 @@ test('a prop on a ledge that a resize leaves shorter than the prop goes (#792)',
   assert.equal(M.props.length, 0);
 });
 
-test('an item that lands in a prop a moving ledge carried under it is moved clear, on the ledge (#792)', () => {
+test('an item that falls where a moving ledge carries a prop is moved clear, on the ledge (#792)', () => {
   for (const kind of ['crate', 'barrel']) for (const z of [30, 52, 60, 68, 90]) {
     const { game, M } = load(1, [1280, 720], { platforms: { value: true }, items: { value: true } });
     for (const f of game.fighters) f.x = game.worldW - 20;   // Nobody near to pick it up
@@ -134,13 +139,16 @@ test('an item that lands in a prop a moving ledge carried under it is moved clea
     M.addProp(kind, s, 0, x, 60);
     M.setDrift(s, 'x', 0, -1);   // To the left, where this ledge has the more room
     const p = M.props[0], it = M.spawnItem('heart', x - p.w / 2 - 9, z, game.groundY(z) + 200);   // Long enough a fall to be carried under
-    assert.equal(it.z, z, 'the drop starts clear of the prop');
+    const from = it.x;
+    assert.equal(from, x - p.w / 2 - 9, 'the drop starts clear of the prop');
     for (let i = 0; i < 240 && !it.rest; i++) { M.driftLedges(1 / 60); M.updateItems(1 / 60); }
     const what = kind + ', dropped at depth ' + z;
     assert.ok(it.rest, what + ': it never landed');
-    assert.ok(Math.abs(it.x - p.x) < p.w / 2, what + ': the ledge did not carry the prop under it');
+    assert.ok(Math.abs(from - p.x) < p.w / 2, what + ': the ledge did not carry the prop under it');
     assert.ok(!inside(M, it, p), what + ': it lies in the prop, at depth ' + it.z);
     assert.equal(M.ledgeOf(it), s, what + ': it left the ledge');
-    if (Math.abs(z - 60) > 13) assert.equal(it.z, z, what + ': it was clear, and moved');
+    // Along the ledge, as a move in depth would leave it drawn behind the prop (#805)
+    assert.ok(Math.abs(it.x - p.x) > p.w / 2 + 8.9, what + ': it is drawn in the prop');
+    assert.equal(it.z, z, what + ': its depth changed');
   }
 });
