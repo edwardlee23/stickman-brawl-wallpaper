@@ -103,6 +103,9 @@ const MOVE_END_KEEPS = new Set(['aura']);
 // from); entering any other state ends them (#169, #342, #586), stopping the dash's speed first
 // where the state keeps the speed it had (startMove, warn)
 const DASH_ENDS = { dash: 0, trailOn: false };
+// The states that cut a dodge short: the rest of it (evade) counts down only while idle, and would
+// hold the fighter rooted once it is back on its feet (#752). A fall off a ledge ends it in updIdle
+const DODGE_ENDS = new Set(['hit', 'frozen', 'launched', 'thrown', 'fall', 'splat', 'down', 'ko']);
 // What entering each state sets. On purpose, some fields carry on:
 // - launched: launch() turns the afterimages on after entering it, for a launch that is not quiet
 // - ko: the afterimages stay on through the knockout's flight, slow motion included (update())
@@ -150,6 +153,7 @@ class Fighter {
     if (this.move && next !== 'attack') this.clearMove();
     this.rise = null;
     Object.assign(this, STATE_ENTER[next]);
+    if (DODGE_ENDS.has(next)) this.evade = 0;
     this.state = next; this.st = 0;
   }
   get alive() { return this.state !== 'ko'; }
@@ -487,7 +491,7 @@ class Fighter {
 
   updIdle(dt) {
     const tp = Object.assign(TMP, GUARD);
-    if (this.aloft()) { this.setState('air'); return; }
+    if (this.aloft()) { this.evade = 0; this.setState('air'); return; }   // A fall ends a dodge (#752)
     // Back on its feet by any path (getup, a thaw, a hold hit, a special's landing): the
     // juggle count and the air dash and double jump start over
     this.juggle = 0; this.dashed = false; this.dj = false;
@@ -1035,7 +1039,9 @@ class Fighter {
           e.takeHit(this, m, 'head', this.W.hF, { launch: { vx: this.facing * 160, va: 860 }, big: true });
         }
       }
-      if (this.va < 0) this.endMove();
+      // A jump that landed has va 0 for good: at large figure sizes on a side ledge at the jump
+      // ceiling, where it slid on in this pose off the ledge's end (#751, as #460 for the slam)
+      if (this.va < 0 || (this.va === 0 && !this.aloft())) this.endMove();
     }
   }
 
