@@ -151,6 +151,7 @@ export function matrix() {
   // portrait world, in teams, and dealt again as a settings change turns a style off and on
   for (const count of [2, 8, 16]) add({ count, signature: true });
   add({ platforms: false, signature: true }); add({ size: 'portrait', signature: true }); add({ mode: 'teams', signature: true });
+  add({ mode: 'teams4', signature: true });
   add({ change: 'settings', signature: true });
   return cases;
 }

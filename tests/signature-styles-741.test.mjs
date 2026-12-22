@@ -69,6 +69,29 @@ test('a fighter keeps its main style from round to round (#741)', () => {
   assert.deepEqual(mains(game), was);
 });
 
+test('three and four teams are dealt main styles too, kept from round to round, and fight with them (#741, #742)', () => {
+  for (const mode of ['teams3', 'teams4']) {
+    const { game } = load({ count: 9, props: { gamemode: { value: mode }, ...SIGNED } });
+    assert.equal(new Set(game.fighters.map(f => f.team)).size, +mode.at(-1), mode);
+    const was = mains(game);
+    assert.deepEqual([...was].sort(), [...STYLES].sort(), mode);
+    game.newRound(true);
+    assert.deepEqual(mains(game), was, mode);
+    let own = 0, all = 0;
+    const last = new WeakMap();
+    for (let i = 0; i < 60 * 60; i++) {
+      game.update(DT);
+      for (const f of game.fighters) {
+        const m = f.state === 'attack' ? f.move : null;
+        if (m && m !== last.get(f) && !m.reactive) { all++; if (m.style === f.main) own++; }
+        last.set(f, m);
+      }
+    }
+    // Without the setting a ninth of the moves, on average, are of any one style
+    assert.ok(all > 50 && own / all > 0.25, mode + ': ' + own + ' of ' + all + ' moves of the main style');
+  }
+});
+
 test('a style turned off in mid-fight is dealt again to the fighters who had it, and to them alone (#741)', () => {
   for (const count of [6, 9, 16]) {
     const w = load({ count, props: SIGNED }), was = mains(w.game), gone = was[0], first = w.game.fighters[0];

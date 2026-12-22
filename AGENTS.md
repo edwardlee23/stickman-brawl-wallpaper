@@ -26,8 +26,8 @@ settings (fighter count, Floating platforms, Moving platforms, Items, Props,
 Weather, each style, figure size, window shape, round rules, teams,
 Signature styles, a resize and a settings change mid-fight), with a stressor
 that adds the fight's own hits, grabs and launches, and checks physical rules
-after every step: no body lying on air or past a ledge's end, no move walking off a ledge, no joint sunk into a
-surface, no crack on air, no body off screen, no jump or flinch moving a body
+after every step: no body lying on air or past a ledge's end, no move walking
+off a ledge, no joint sunk into a surface, no crack on air, no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), the round's weather the Weather
 setting's, every position, speed and joint a finite number (#757).
