@@ -1,6 +1,6 @@
 // Hit detection, and the reach of each move (#626) that the AI plans with (issue #620)
 import { cfg } from './config.js';
-import { clamp, sgn, mid } from './util.js';
+import { clamp, approach, sgn, mid } from './util.js';
 import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt } from './world.js';
@@ -9,6 +9,7 @@ import {
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG } from './items.js';
+import { slideDrag, reelSlide } from './fx.js';
 
 // ---------- Hit detection ----------
 function segDist(px, py, a, b) {
@@ -116,9 +117,9 @@ const REACH = {
   // The beam's half width (it flickers by 1.8 either way) and margin, and the shooter's recoil;
   // it fires 0.75 s in, its width growing from nothing, so it reaches a body a step later
   beam: { depth: 22, width: 11, margin: 8, recoil: 25, graze: 0, parts: ['head', 'sh', 'hip'], fits: beamFits, soonest: () => 0.77 },
-  // The mark goes down mark seconds into the cast, lead seconds ahead of the target at its speed, at
-  // its depth; the bolt falls on it strike seconds in, lead after the mark, so on where a target
-  // walking at a steady speed is by then (#669), and hits within radius and depth of that point
+  // The mark goes down mark seconds into the cast where the target will be lead seconds later
+  // (aheadX), at its depth; the bolt falls on it strike seconds in, lead after the mark, so on where
+  // a target that does nothing new is by then (#669, #750), and hits within radius and depth of it
   lightning: { homing: true, depth: 20, mark: 0.15, strike: 0.75, lead: 0.6, radius: 24, fits: boltFits, soonest: (me, t, R) => R.strike },
   // Shots: each aim is a throwing pose, the hand it leaves (null for both hands) and a turn off the
   // aim at the target's body; spread, the random turn; pad, hitTest's pad; graze, see shotsFit;
@@ -159,7 +160,7 @@ function reachable(me, m, t) {
   // special, and updIdle asks every step for the move it has queued
   let memo = REACH_MEMO.get(me);
   if (!memo) REACH_MEMO.set(me, memo = new Map());
-  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, t.state, worldW, cfg.platforms, ledgeGen].join(), c = memo.get(m);
+  const key = [me.x, me.z, me.alt, me.va, me.vx, me.facing, t.x, t.z, t.alt, t.va, t.vx, t.hover, t.state, motionKey(t), worldW, cfg.platforms, ledgeGen].join(), c = memo.get(m);
   if (c && c.t === t && c.key === key && c.mw === me.W && c.tw === t.W) return c.v;
   const R = reachOf(m), v = inBand(R, altSeen(me, t) - me.alt) && (!R.fits || R.fits(me, t, R)) &&
     !(R.soonest && liesBy(t, R.soonest(me, t, R, m)));
@@ -289,13 +290,49 @@ function clonesFit(me, t, R) {
   const f = sgn(t.x - me.x) || me.facing;
   return Math.abs(t.x - placeOn(surfaceOf(me), t.x - f * R.stop)) < R.reach;
 }
-// The bolt falls where t will be: t walking on at its speed, the mark goes down lead ahead of where
-// it is at the mark, and the bolt falls there as t gets there, both stopped at the side walls; t
-// must be within radius of it then (#669). It stops at the highest surface over that point, so it
-// does not reach t under a ledge (#174, #421).
+// Specials that carry their fighter along at a speed of their own instead of slowing it
+const CARRIED = new Set(['barrage', 'rising', 'dive', 'slam', 'teleport', 'wallrun', 'clones', 'smoke']);
+// What aheadX reads of t besides its place, speed and state, for reachable's memo
+function motionKey(t) {
+  const m = t.state === 'attack' ? t.move : null;
+  return [t.dash > 0 ? t.dash : 0, t.evade > 0 ? t.evade : 0, t.rushing, t.facing, m && m.id, m && !m.type ? t.st : 0, slideDrag()].join();
+}
+// The x t will be at T seconds from now if it does nothing new (#750): a dash or a dodge runs for
+// what is left of it, then t slows to its walking speed, or stops, as after a dodge or a rush; a
+// leap slows to the speed it drifts at in the air until it lands; a strike lunges on until it is
+// out, then slows; a cast, a flinch, a block or ice slows to a stop. The rates are those of updIdle,
+// updAir, updAttack and update(). A tumbling body, or one a special carries along, goes on at its
+// speed. It stops at the side walls, and a move or a dodge at the ends of its ledge too.
+function aheadX(t, T) {
+  const m = t.state === 'attack' ? t.move : null;
+  if (t.state === 'launched' || (m && CARRIED.has(m.type))) return placeOn(FLOOR, t.x + t.vx * T);
+  if (!m && t.state !== 'idle' && t.state !== 'air') return placeOn(FLOOR, t.x + reelSlide(t.vx, T));
+  const dt = 1 / 60, n = Math.round(T / dt), out = m && !m.type ? m.wind + m.act : 0;
+  const on = m || t.evade > 0 ? surfaceOf(t) : FLOOR, dodged = t.evade > 0;
+  let { x, alt, va, vx, dash, evade } = t, air = t.state === 'air';
+  for (let k = 1; k <= n; k++) {
+    if (m) {
+      if (m.type) vx = approach(vx, 0, 700 * dt);
+      else vx = t.st + k * dt < out ? t.facing * m.lunge * 1.4 / out : approach(vx, 0, 500 * dt);
+    } else if (air) {
+      if (dash > 0) dash -= dt;
+      else vx = approach(vx, t.facing * 90, 200 * dt);
+      const feet = groundY(t.z) - alt;
+      va -= G * dt; alt = Math.min(alt + va * dt, maxAlt(t.z));
+      if (va <= 0 && alt <= platformAlt(x, t.z, feet)) air = false;
+    } else {
+      if (evade > 0) { evade -= dt; vx = approach(vx, 0, 500 * dt); }
+      if (dash > 0) { dash -= dt; if (dash <= 0 && t.rushing) vx = 0; }
+      if (evade <= 0 && dash <= 0) vx = approach(vx, dodged ? 0 : clamp(vx, -110, 110), 600 * dt);
+    }
+    x = placeOn(on, x + vx * dt);
+  }
+  return x;
+}
+// The bolt falls strike seconds from now where t will be by then (aheadX, #669, #750). It stops at
+// the highest surface over that point, so it does not reach t under a ledge (#174, #421).
 function boltFits(me, t, R) {
-  const at = s => placeOn(FLOOR, t.x + t.vx * s), x = placeOn(FLOOR, at(R.mark) + t.vx * R.lead);
-  return Math.abs(at(R.strike) - x) <= R.radius && groundY(t.z) - t.alt <= topY(surfaceUnder(x, t.z, -Infinity), t.z) + 0.5;
+  return groundY(t.z) - t.alt <= topY(surfaceUnder(aheadX(t, R.strike), t.z, -Infinity), t.z) + 0.5;
 }
 // The beam: its line, aimed from the hands at t's body as the charge ends, passes within its half
 // width and margin of t's head, shoulders or hips: as it starts, from the hands still in the charge
@@ -335,5 +372,5 @@ function shotsFit(me, t, R) {
 
 export {
   segDist, lineEnd, shotPath, hitTest, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
-  reachable, inReach
+  reachable, inReach, aheadX
 };
