@@ -1342,6 +1342,8 @@ class Fighter {
       }
       return d;
     };
+    // x + (x0 - x) can round to a hair past x0, off the ledge in mid-air, so a slide to an end is
+    // put on the ledge (placeOn, #775)
     // Getting up, it is already turning upright the way it lay, so it only slides
     const turn = this.state !== 'getup';
     for (const f of [need, fromEnd]) {
@@ -1349,10 +1351,10 @@ class Fighter {
       if (d === 0) return;
       const d2 = turn ? f(-fs) : null;
       if (d2 !== null && (d === null || Math.abs(d2) < Math.abs(d))) {
-        this.fallSign = -fs; this.rot = -rot; this.x += d2;
+        this.fallSign = -fs; this.rot = -rot; this.x = placeOn(ledge, this.x + d2);
         return;
       }
-      if (d !== null) { this.x += d; return; }
+      if (d !== null) { this.x = placeOn(ledge, this.x + d); return; }
     }
     // A ledge as long as the lying hip is from the feet can still hold it, once the body is
     // lying: a step where neither fits yet (turning as it falls, a resize) leaves it be (#529)
