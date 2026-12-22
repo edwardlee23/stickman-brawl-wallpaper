@@ -3,7 +3,7 @@
 // color even with Unique colors on; and the win banner names the team in its color.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain } from './load-main.mjs';
+import { loadMain, TITLES } from './load-main.mjs';
 
 const RED = '#ff6b6b', BLUE = '#4dabf7';
 
@@ -17,7 +17,7 @@ function load(search = '?count=6&mode=teams') {
     set: (_, k, v) => { style[k] = v; return true; },
   });
   // A seeded generator, so every run is the same (issue #161)
-  const { game, window } = loadMain({ search, ctx });
+  const { game, window } = loadMain({ search, ctx, expose: TITLES });
   return { game, we: window.wallpaperPropertyListener, calls };
 }
 
@@ -61,8 +61,8 @@ for (const [team, name, color] of [[0, 'RED', RED], [1, 'BLUE', BLUE]]) {
     assert.equal(game.winnerText, name + ' WINS!');
     calls.length = 0;
     game.render();
-    const banner = calls.filter(c => c.k === 'fillText' && c.a[0] === name + ' WINS!');
+    const banner = calls.filter(c => c.k === '__title' && c.a[0] === name + ' WINS!');
     assert.ok(banner.length, 'banner drawn');
-    for (const c of banner) assert.equal(c.fill, color);
+    for (const c of banner) assert.equal(c.a[3], color);
   });
 }

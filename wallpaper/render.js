@@ -11,7 +11,7 @@ import { platformAlt, drawPlatforms } from './platforms.js';
 import { DEBRIS_G } from './fx.js';
 import { musicGlow } from './music.js';
 import {
-  roundOver, roundTimer, fitFont, drawScore, winnerText, winnerColor, drawBracket, drawCrown
+  roundOver, roundTimer, drawScore, winnerText, winnerColor, drawBracket, drawCrown
 } from './rounds.js';
 import { drawShot } from './shots.js';
 import { drawItems, drawHeld } from './items.js';
@@ -19,6 +19,7 @@ import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
 import { bg, bgHash, drawRand, drawBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
+import { drawTitle } from './letters.js';
 import { paused } from './main.js';
 
 // A shadowBlur of px device pixels as at 1280 x 720, dpr 1 and figure size 100% (a world scale
@@ -621,12 +622,8 @@ function drawScene() {
   // The win banner waits for a knockout replay to end (#624)
   else if (roundOver && !replay.phase) {
     ctx.globalAlpha = clamp(roundTimer, 0, 1);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const text = winnerText();
-    fitFont('900', 26, text, worldW - 28);
-    ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000';
-    ctx.strokeText(text, worldW / 2, worldH * 0.2);
-    ctx.fillStyle = winnerColor(); ctx.fillText(text, worldW / 2, worldH * 0.2);
+    // Lettered in drawn strokes, or in the font for a name the letters do not cover (#731)
+    drawTitle(winnerText(), worldW / 2, worldH * 0.2, 26, worldW - 28, 'center', winnerColor(), 6);
   }
   ctx.globalAlpha = 1;
 }

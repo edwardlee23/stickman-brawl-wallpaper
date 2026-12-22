@@ -4,7 +4,7 @@
 // motion, the health bar of a King, and the fades of name tags and the win banner.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain, source } from './load-main.mjs';
+import { loadMain, source, TITLES } from './load-main.mjs';
 
 // A copy of main.js that hands its screen shake and impact() to the test as window.__in
 const END = /requestAnimationFrame\(frame\);\s*\}\)\(\);\s*$/;
@@ -22,7 +22,7 @@ function load(search = '?count=2&mode=ffa') {
   });
   let next = null;
   const { window } = loadMain({
-    search, ctx, patch: hook,
+    search, ctx, patch: hook, expose: TITLES,
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; } },
   });
   const game = window.__stickmanBrawl;
@@ -145,7 +145,7 @@ test('the win banner is drawn solid, then fades out over the last second of the 
   const banner = () => {
     calls.length = 0;
     game.render();
-    const c = calls.find(c => c.k === 'fillText' && c.a[0] === text);
+    const c = calls.find(c => c.k === '__title' && c.a[0] === text);
     assert.ok(c, 'no win banner drawn');
     return c.alpha;
   };
