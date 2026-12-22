@@ -283,7 +283,6 @@ const DRIFT_MAX = 36;     // The farthest a ledge drifts either way from where i
 const DRIFT_GAP = 60;     // The least gap a drift leaves between the ends of two ledges: room for a body lying between
 const DRIFT_MIN = 12;     // The least room, end to end, worth drifting in
 let ledgeClock = 0;       // Seconds of drift this round
-let ledgeGen = 0;         // Counts the steps a ledge moved, for what remembers where they were
 // The offsets (from where it is laid out) ledge p can drift between on axis ('x' or 'y'), as
 // [lo, hi] with lo <= 0 <= hi: a ledge laid out nearer than the margins does not drift nearer
 function driftRoom(p, axis) {
@@ -346,7 +345,7 @@ function resetDrift() {
   ledgeClock = 0;
   for (const p of platforms) {
     p.drift = null;
-    if (p.ox || p.oy) { p.x0 = p.bx0; p.x1 = p.bx1; p.y = p.by; p.ox = p.oy = 0; ledgeGen++; }
+    if (p.ox || p.oy) { p.x0 = p.bx0; p.x1 = p.bx1; p.y = p.by; p.ox = p.oy = 0; }
   }
 }
 // Where ledge p will be secs from now, as { x0, x1, y }: where it is, if it does not drift
@@ -423,7 +422,6 @@ function carryLedge(p, dx, dy) {
     if (k.includes(true)) chips.push([o, k]);
   }
   p.x0 += dx; p.x1 += dx; p.y += dy; p.ox += dx; p.oy += dy;
-  ledgeGen++;
   for (const f of riders) {
     if (f.state === 'thrown') { f.th.hx1 += dx; f.th.hy1 += dy; } else f.x += dx;
     f.alt -= dy;
@@ -452,6 +450,6 @@ function chipRests(o, b, on) {
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
-  chipLand, ragPlatform, ragOnLedge, ragCorners, drawPlatforms, ledges, ledgeGen, pickDrifts,
+  chipLand, ragPlatform, ragOnLedge, ragCorners, drawPlatforms, ledges, pickDrifts,
   resetDrift, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };
