@@ -37,7 +37,7 @@ test('Sumo is on by default and the panel turns it off and on (#622)', () => {
   assert.equal(game.cfg.styles.sumo, true);
   const p = project.general.properties.stylesumo;
   assert.deepEqual([p.type, p.value, p.text], ['bool', true, 'ui_stylesumo']);
-  for (const lang of ['en-us', 'zh-cht', 'zh-chs']) assert.ok(project.general.localization[lang].ui_stylesumo, lang);
+  for (const lang of ['en-us', 'zh-cht', 'zh-chs', 'ja-jp']) assert.ok(project.general.localization[lang].ui_stylesumo, lang);
 });
 
 test('with only Sumo on, a fighter picks every Sumo move and nothing else', () => {

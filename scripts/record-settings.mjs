@@ -1,5 +1,5 @@
-// Records the pictures of the settings shown in README.md, README.zh-TW.md and
-// README.zh-CN.md into docs/images/, from the list in scripts/settings-shots.mjs. Like
+// Records the pictures of the settings shown in README.md, README.zh-TW.md,
+// README.zh-CN.md and README.ja.md into docs/images/, from the list in scripts/settings-shots.mjs. Like
 // demo.gif, each is drawn on a clock that moves 1/20 s a frame, with the fight seeded by
 // ?seed=, so a picture comes out the same each time.
 //

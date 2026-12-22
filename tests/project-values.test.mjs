@@ -143,3 +143,9 @@ test('the Chinese translations are not left in English (#392)', () => {
     }
   }
 });
+
+test('the Japanese translation is not left in English (#732)', () => {
+  for (const [t, s] of Object.entries(localization['ja-jp'])) {
+    assert.match(s, /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, 'ja-jp ' + t + ' has no Japanese: ' + s);
+  }
+});

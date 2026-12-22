@@ -7,21 +7,21 @@ import { readFileSync } from 'node:fs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const flat = s => s.replace(/\s*\n\s*/g, ' ');
-const READMES = { 'README.md': 'en', 'README.zh-TW.md': 'tw', 'README.zh-CN.md': 'cn' };
+const READMES = { 'README.md': 'en', 'README.zh-TW.md': 'tw', 'README.zh-CN.md': 'cn', 'README.ja.md': 'ja' };
 const section = (text, heading) => {
   assert.ok(text.includes(heading), 'no heading ' + heading);
   return text.slice(text.indexOf(heading)).split('\n### ')[0];
 };
-const MUSIC = { en: '### React to music', tw: '### 隨音樂律動', cn: '### 随音乐律动' };
-const NAMES = { en: '### Fighter names', tw: '### 角色名稱', cn: '### 角色名称' };
-const FAVORS = { en: /specials, magic and ninjutsu/, tw: /必殺技、魔法和忍術/, cn: /必杀技、魔法和忍术/ };
-const FFA = { en: /free-for-all/, tw: /大亂鬥/, cn: /大乱斗/ };
+const MUSIC = { en: '### React to music', tw: '### 隨音樂律動', cn: '### 随音乐律动', ja: '### 音楽に反応' };
+const NAMES = { en: '### Fighter names', tw: '### 角色名稱', cn: '### 角色名称', ja: '### キャラ名' };
+const FAVORS = { en: /specials, magic and ninjutsu/, tw: /必殺技、魔法和忍術/, cn: /必杀技、魔法和忍术/, ja: /必殺技、魔法、忍術/ };
+const FFA = { en: /free-for-all/, tw: /大亂鬥/, cn: /大乱斗/, ja: /バトルロイヤル/ };
 
-// A setting name a README quotes ("…" in English, 「…」 and “…” in Chinese) is the panel's
-// label in that language, in full, and the three READMEs quote the same settings in the
-// same order.
-const LANG = { 'README.md': 'en-us', 'README.zh-TW.md': 'zh-cht', 'README.zh-CN.md': 'zh-chs' };
-const QUOTE = { 'en-us': /"([^"]+)"/g, 'zh-cht': /「([^」]+)」/g, 'zh-chs': /“([^”]+)”/g };
+// A setting name a README quotes ("…" in English, 「…」 and “…” in Chinese, 「…」 in
+// Japanese) is the panel's label in that language, in full, and the four READMEs quote the
+// same settings in the same order.
+const LANG = { 'README.md': 'en-us', 'README.zh-TW.md': 'zh-cht', 'README.zh-CN.md': 'zh-chs', 'README.ja.md': 'ja-jp' };
+const QUOTE = { 'en-us': /"([^"]+)"/g, 'zh-cht': /「([^」]+)」/g, 'zh-chs': /“([^”]+)”/g, 'ja-jp': /「([^」]+)」/g };
 const localization = JSON.parse(read('wallpaper/project.json')).general.localization;
 function quotedLabels(f) {
   const lang = LANG[f];
@@ -36,10 +36,11 @@ function quotedLabels(f) {
 }
 
 test('each README quotes settings by their full panel label, the same ones in the same order', () => {
-  const [en, tw, cn] = Object.keys(LANG).map(quotedLabels);
+  const [en, tw, cn, ja] = Object.keys(LANG).map(quotedLabels);
   assert.ok(en.length > 20);
   assert.deepEqual(tw, en, 'README.zh-TW.md quotes other settings than README.md');
   assert.deepEqual(cn, en, 'README.zh-CN.md quotes other settings than README.md');
+  assert.deepEqual(ja, en, 'README.ja.md quotes other settings than README.md');
 });
 
 test('each README says music favors specials, magic and ninjutsu, not specials alone', () => {

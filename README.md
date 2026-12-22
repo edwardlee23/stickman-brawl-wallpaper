@@ -3,7 +3,7 @@
 [![CI](https://github.com/edwardlee23/stickman-brawl-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/edwardlee23/stickman-brawl-wallpaper/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
+English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 A comic-style stickman brawl for [Wallpaper Engine](https://www.wallpaperengine.io/).
 Fighters mix boxing, Muay Thai, taekwondo, judo, wrestling and sumo with comic
@@ -35,8 +35,8 @@ To run it from this repository instead:
 
 ## Settings
 
-The settings panel is available in English, Traditional Chinese and
-Simplified Chinese. The pictures below come from the wallpaper itself; see
+The settings panel is available in English, Traditional Chinese, Simplified
+Chinese and Japanese. The pictures below come from the wallpaper itself; see
 [AGENTS.md](AGENTS.md) for how they are recorded.
 
 ### Fighters, mode, speed and size

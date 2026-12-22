@@ -1,5 +1,5 @@
-// The pictures of the settings in the three READMEs (README.md, README.zh-TW.md,
-// README.zh-CN.md) come from the
+// The pictures of the settings in the four READMEs (README.md, README.zh-TW.md,
+// README.zh-CN.md, README.ja.md) come from the
 // list in scripts/settings-shots.mjs, recorded by scripts/record-settings.mjs into docs/images/.
 // These checks keep the list, the folder and the READMEs in step, and keep the list naming
 // only settings the panel has.
@@ -11,7 +11,7 @@ import { SHOTS } from '../scripts/settings-shots.mjs';
 import { fileOf, parseNames, musicFrame, fixedDate, SHOWS, tilePictures } from '../scripts/record-settings.mjs';
 
 const properties = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8')).general.properties;
-const READMES = ['README.md', 'README.zh-TW.md', 'README.zh-CN.md'];
+const READMES = ['README.md', 'README.zh-TW.md', 'README.zh-CN.md', 'README.ja.md'];
 const images = text => [...text.matchAll(/\(docs\/images\/([\w-]+\.(?:png|gif))\)/g)].map(m => m[1]);
 
 test('every picture in the list is in docs/images, and docs/images holds nothing else', () => {
@@ -24,7 +24,7 @@ test('each README shows every picture in the list, once, and in the same order',
   for (const [k, list] of seen.entries()) {
     assert.deepEqual([...list].sort(), [...want].sort(), READMES[k]);
   }
-  for (const k of [1, 2]) assert.deepEqual(seen[k], seen[0], READMES[k] + ' shows the pictures in another order than README.md');
+  for (const k of [1, 2, 3]) assert.deepEqual(seen[k], seen[0], READMES[k] + ' shows the pictures in another order than README.md');
 });
 
 test('README.md shows the pictures in the order of the list (#471)', () => {
@@ -33,12 +33,12 @@ test('README.md shows the pictures in the order of the list (#471)', () => {
 
 test('each README has its language-switch line in the same place (#471)', () => {
   const at = READMES.map(f => readFileSync(new URL('../' + f, import.meta.url), 'utf8').split('\n')
-    .findIndex(l => l.includes('English') && l.includes('繁體中文') && l.includes('简体中文')));
+    .findIndex(l => l.includes('English') && l.includes('繁體中文') && l.includes('简体中文') && l.includes('日本語')));
   for (const [k, i] of at.entries()) assert.ok(i >= 0, READMES[k] + ' has no language-switch line');
-  for (const k of [1, 2]) assert.equal(at[k], at[0], READMES[k] + ' has its language-switch line elsewhere than README.md');
+  for (const k of [1, 2, 3]) assert.equal(at[k], at[0], READMES[k] + ' has its language-switch line elsewhere than README.md');
 });
 
-test('each README links to the other two', () => {
+test('each README links to the other three', () => {
   for (const f of READMES) {
     const text = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     for (const g of READMES) if (g !== f) assert.ok(text.includes('](' + g + ')'), f + ' does not link to ' + g);

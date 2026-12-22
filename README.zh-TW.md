@@ -3,7 +3,7 @@
 [![CI](https://github.com/edwardlee23/stickman-brawl-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/edwardlee23/stickman-brawl-wallpaper/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[English](README.md) | 繁體中文 | [简体中文](README.zh-CN.md)
+[English](README.md) | 繁體中文 | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 給 [Wallpaper Engine](https://www.wallpaperengine.io/) 用的漫畫風火柴人格鬥桌布。
 角色混用拳擊、泰拳、跆拳道、柔道、角力和相撲，加上漫畫式必殺技（氣功波、飛簷走壁、
@@ -29,7 +29,7 @@
 
 ## 設定
 
-設定面板有英文、繁體中文和簡體中文。下面的圖片都是桌布本身的畫面，錄製方式見
+設定面板有英文、繁體中文、簡體中文和日文。下面的圖片都是桌布本身的畫面，錄製方式見
 [AGENTS.md](AGENTS.md)。
 
 ### 人數、模式、速度與大小
