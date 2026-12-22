@@ -1,5 +1,5 @@
 // Rounds: the round's state, the score board, round rules and the tournament (issue #620)
-import { cfg, SEED } from './config.js';
+import { cfg, teamCount, SEED } from './config.js';
 import { clamp, mulberry, setFightRand, rand, pick } from './util.js';
 import { L, GUARD, lerpPose, VICTORY } from './skeleton.js';
 import {
@@ -22,15 +22,16 @@ let roundTime = 0;   // Real seconds since the round or bout started or a hit la
 function setRoundTime(v) { roundTime = v; }
 
 // ---------- Score board ----------
-// Wins per side across rounds: per team in teams mode, per fighter number in free-for-all.
+// Wins per side across rounds: per team that has a fighter in teams mode, per fighter number in
+// free-for-all.
 // Draws are not counted. The tally starts over when the fighter count or mode changes, since
 // fighter numbers mean something else then; other settings keep it.
 const score = { key: '', wins: [] };
 function scoreRound(n) {
   const key = cfg.mode + n;
-  if (key !== score.key) { score.key = key; score.wins = new Array(cfg.mode === 'teams' ? 2 : n).fill(0); }
+  if (key !== score.key) { score.key = key; score.wins = new Array(Math.min(teamCount() || n, n)).fill(0); }
 }
-function scoreWin(w) { if (w) score.wins[cfg.mode === 'teams' ? w.team : w.id]++; }
+function scoreWin(w) { if (w) score.wins[teamCount() ? w.team : w.id]++; }
 // Sets ctx.font to the text font at size px, or smaller where the text would be wider than max
 function fitFont(weight, px, text, max) {
   const font = n => weight + ' ' + n + 'px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
@@ -38,15 +39,20 @@ function fitFont(weight, px, text, max) {
   const w = ctx.measureText(text).width;   // A test's stub canvas may give no number
   if (typeof w === 'number' && w > max) ctx.font = font(px * max / w);
 }
-// Draws the score line at the top center: "RED 5 : 3 BLUE" in teams mode, the top three
-// fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text stays language-neutral. The top left
-// corner is where Windows puts the desktop icons (issue #728). The line keeps left of where the
-// REPLAY tag is drawn in the top right corner, so it does not move when a replay starts: one too
-// long to be centered clear of the tag moves left, and one too long for that is shrunk. The
-// bracket sits below it, and the win banner lower down.
+// Draws the score line at the top center: "RED 5 : 3 BLUE" with two teams, "RED 5  BLUE 3  YELLOW 1"
+// with more (issue #742), the top three fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text
+// stays language-neutral. The top left corner is where Windows puts the desktop icons (issue
+// #728). The line keeps left of where the REPLAY tag is drawn in the top right corner, so it does
+// not move when a replay starts: one too long to be centered clear of the tag moves left, and one
+// too long for that is shrunk. The bracket sits below it, and the win banner lower down.
 function drawScore() {
   const parts = [];
-  if (cfg.mode === 'teams') {
+  if (teamCount() && score.wins.length > 2) {
+    score.wins.forEach((w, t) => {
+      if (t) parts.push(['  ', null]);
+      parts.push([TEAM_NAME[t] + ' ' + w, TEAM_COLOR[t]]);
+    });
+  } else if (teamCount()) {
     parts.push([TEAM_NAME[0] + ' ' + score.wins[0], TEAM_COLOR[0]], [' : ', lineText()], [score.wins[1] + ' ' + TEAM_NAME[1], TEAM_COLOR[1]]);
   } else {
     const top = score.wins.map((w, id) => ({ w, id })).filter(o => o.w > 0).sort((a, b) => b.w - a.w || a.id - b.id).slice(0, 3);
@@ -90,21 +96,25 @@ function newRound(decided = false) {
   replayClear();
   const n = clamp(Math.round(cfg.count), 2, 16);
   scoreRound(n);
-  const per = Math.ceil(n / 2);
+  const teams = teamCount(), per = Math.ceil(n / 2);
   for (let i = 0; i < n; i++) {
-    const team = cfg.mode === 'teams' ? i % 2 : 0;
+    const team = teams ? i % teams : 0;
     let x;
-    if (cfg.mode === 'teams') {
+    if (teams === 2) {
       // Red and blue pair off one-on-one across the whole screen instead of crowding the middle
       const k = Math.floor(i / 2);
       x = 40 + (worldW - 80) * (k + 0.5) / per + (team ? 30 : -30);
+    } else if (teams) {
+      // Three or four teams take turns, evenly spread, so the neighbors on both sides are enemies (issue
+      // #742). Not moved at random: in a narrow world that could put two teammates side by side
+      x = 40 + (worldW - 80) * (i + 0.5) / n;
     } else {
       x = 40 + (worldW - 80) * (i + 0.5) / n + rand(-10, 10);
     }
     // Hues evenly spread, starting where the three lightness levels (tint in render.js) keep
     // every pair of 2 to 16 fighters apart (issue #727)
     const f = new Fighter(i, x, rand(0, DEPTH), team, (i * 360 / n + 30) % 360);
-    f.facing = cfg.mode === 'teams' ? (team ? -1 : 1) : x < worldW / 2 ? 1 : -1;
+    f.facing = teams ? (i % 2 ? -1 : 1) : x < worldW / 2 ? 1 : -1;
     fighters.push(f);
   }
   applyRoundRules(prev, decided);
@@ -114,7 +124,7 @@ function newRound(decided = false) {
 }
 // The win banner is built from the winner each frame, so a name, Unique colors or Line color
 // changed while it shows is seen at once, as on the name tags and the score (issue #391)
-const winnerText = () => !roundWinner ? 'DRAW' : cfg.mode === 'teams' ? TEAM_NAME[roundWinner.team] + ' WINS!'
+const winnerText = () => !roundWinner ? 'DRAW' : teamCount() ? TEAM_NAME[roundWinner.team] + ' WINS!'
   : labelOf(roundWinner) + (tourney && tourney.champion === roundWinner.id ? ' CHAMPION!' : ' WINS!');
 const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : lineText());
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
@@ -139,7 +149,7 @@ function checkRound(dt, real = dt) {
   }
   // Tournament: only the two in the match count; the fighters waiting at the sides are not in it
   const bout = tourney ? alive.filter(f => f.state !== 'wait') : alive;
-  const sides = new Set(bout.map(f => (cfg.mode === 'teams' ? f.team : f.id)));
+  const sides = new Set(bout.map(f => (teamCount() ? f.team : f.id)));
   if (sides.size <= 1) {
     roundOver = true; roundTimer = 4.5; stats.rounds++; sfx('win', worldW / 2);
     const w = noBout ? null : bout[0] ?? null;
@@ -166,14 +176,14 @@ function checkRound(dt, real = dt) {
 let ladderQueue = [], lastKing = -1, tourney = null;
 function applyRoundRules(prev, decided) {
   ladderQueue = [];
-  if (cfg.rules !== 'tournament' || cfg.mode === 'teams') tourney = null;
+  if (cfg.rules !== 'tournament' || teamCount()) tourney = null;
   if (cfg.rules === 'survival' && decided && prev.length === fighters.length) {
     for (const o of prev) {
       const r = o.hp / o.maxHp;
       if (o.alive && r >= 0.15) fighters[o.id].hp = Math.min(1, r) * fighters[o.id].maxHp;
     }
   }
-  if (cfg.mode === 'teams') return;
+  if (teamCount()) return;
   if (cfg.rules === 'king') {
     // A new king each round where there is a choice
     const k = pick(fighters.filter(f => f.id !== lastKing));
@@ -331,7 +341,7 @@ function layoutWaiting(left, right) {
 }
 // Who a fighter must target under the round rules, or undefined to pick as usual
 function ruleTarget(me) {
-  if (cfg.mode === 'teams') return undefined;
+  if (teamCount()) return undefined;
   if (cfg.rules === 'king') {
     const k = fighters.find(f => f.king && f.alive);
     return k && k !== me ? k : undefined;

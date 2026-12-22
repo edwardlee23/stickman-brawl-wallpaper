@@ -50,7 +50,7 @@ test('the list names only settings the panel has, with values it can take', () =
   for (const shot of SHOTS) {
     assert.ok(!names.has(shot.name), 'two pictures named ' + shot.name);
     names.add(shot.name);
-    assert.match(shot.query, /^\?count=\d+&mode=(ffa|teams)$/, shot.name);
+    assert.match(shot.query, /^\?count=\d+&mode=(ffa|teams|teams3|teams4)$/, shot.name);
     for (const t of [shot, ...(shot.tiles || [])]) {
       for (const [key, { value }] of Object.entries(t.props || {})) {
         const p = properties[key];

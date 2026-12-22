@@ -41,11 +41,14 @@ Chinese and Japanese. The pictures below come from the wallpaper itself; see
 
 ### Fighters, mode, speed and size
 
-The panel sets the number of fighters (2 to 16), "Free-for-all" or "Red vs
-Blue" teams, the game speed, and the figure size (50% to 200%).
+The panel sets the number of fighters (2 to 16), "Free-for-all", "Red vs
+Blue", "3 teams" or "4 teams" (red, blue, yellow and green), the game speed,
+and the figure size (50% to 200%). With fewer fighters than teams, only the
+teams that have a fighter play.
 
 ![Sixteen fighters in free-for-all](docs/images/fighters-16.png)
 ![Eight fighters in red vs blue teams](docs/images/teams.png)
+![Twelve fighters in four teams](docs/images/teams-4.png)
 
 ![Figure size 50% on the left, 200% on the right](docs/images/figure-size.png)
 
@@ -84,9 +87,10 @@ look, as below.
 ### Show score
 
 "Show score" (off by default) keeps a running tally of round wins at the top
-center of the screen, clear of the desktop icons: `RED 5 : 3 BLUE` in teams
-mode, or the top three fighters as `#3 ×4  #1 ×2` in free-for-all. Draws are not counted, and the tally starts
-over when the number of fighters or the mode changes.
+center of the screen, clear of the desktop icons: `RED 5 : 3 BLUE` in "Red vs
+Blue", `RED 5  BLUE 3  YELLOW 1  GREEN 0` with four teams, or the top three
+fighters as `#3 ×4  #1 ×2` in free-for-all. Draws are not counted, and the tally
+starts over when the number of fighters or the mode changes.
 
 ![The score at the top center after a red win](docs/images/show-score.png)
 
@@ -163,10 +167,10 @@ tournament is drawn. A match that ends in a double knockout or times out is
 fought again, and a new "Fighters" count starts a new tournament. With "Show
 score" on, a small bracket in the top right corner shows who has won and who
 fights next.
-"King", "Ladder" and "Tournament" apply to free-for-all only; in "Red vs Blue"
-they play as "Normal". A tournament of two teams would be a single match, and
-Wallpaper Engine cannot hide one choice of a list, so "Tournament" stays in the
-list there.
+"King", "Ladder" and "Tournament" apply to free-for-all only; in "Red vs Blue",
+"3 teams" and "4 teams" they play as "Normal". A tournament of two teams would
+be a single match, and Wallpaper Engine cannot hide one choice of a list, so
+"Tournament" stays in the list there.
 
 ![King: the crowned fighter with double health](docs/images/king.png)
 ![Ladder: two fight while the rest cheer at the sides](docs/images/ladder.gif)
@@ -280,7 +284,7 @@ which a browser does not run from a page opened as a file. Opened that way,
 example `index.html?count=8&mode=teams` or `index.html?sound=1&volume=50`.
 `count` (2 to 16), `speed` (0.25 to 3, where 1 is 100%) and `volume` (0 to
 100) are clamped to the panel's ranges and must be plain decimal numbers
-(`0x10` or `1e1` keeps the default), `mode` is `ffa` or `teams` in any case,
+(`0x10` or `1e1` keeps the default), `mode` is `ffa`, `teams`, `teams3` or `teams4` in any case,
 `reducemotion` and `sound` are turned on by `1`, `true`, `on` or `yes` and off
 by `0`, `false`, `off` or `no` (in any case), and any other value keeps the
 default. `seed`, a whole number from 0 to 4294967295, plays the same fights every

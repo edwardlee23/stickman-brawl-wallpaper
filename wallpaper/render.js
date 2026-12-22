@@ -1,5 +1,5 @@
 // Rendering: name tags, head gear, the fighters, effects and the scene (issue #620)
-import { cfg } from './config.js';
+import { cfg, teamCount } from './config.js';
 import { clamp, ease, easeOut, sgn, shakeRand, mid } from './util.js';
 import { L, JOINTS } from './skeleton.js';
 import { ELEMENT, SMOKE, WOOD } from './moves.js';
@@ -53,7 +53,7 @@ function glowClip(x, y, pad, px) {
 // (issues #724, #745). text: the color for text drawn inside a black outline (the score, the win
 // banner, the bracket), which is light on any backdrop.
 function colorOf(f, text = false) {
-  if (cfg.mode === 'teams') return text ? TEAM_COLOR[f.team] : ink(TEAM_COLOR[f.team], TAG_ALPHA);
+  if (teamCount()) return text ? TEAM_COLOR[f.team] : ink(TEAM_COLOR[f.team], TAG_ALPHA);
   if (cfg.colorful) return tint(f.hue, f.id % 3, text);
   return text ? lineText() : ink(cfg.line, TAG_ALPHA);
 }
