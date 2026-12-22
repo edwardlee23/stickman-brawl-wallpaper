@@ -13,7 +13,7 @@ import { burst } from './shots.js';
 import { clearItems } from './items.js';
 import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
-import { colorOf, labelOf } from './render.js';
+import { colorOf, labelOf, ink, lineText } from './render.js';
 import { replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
@@ -46,13 +46,13 @@ function fitFont(weight, px, text, max) {
 function drawScore() {
   const parts = [];
   if (cfg.mode === 'teams') {
-    parts.push([TEAM_NAME[0] + ' ' + score.wins[0], TEAM_COLOR[0]], [' : ', cfg.line], [score.wins[1] + ' ' + TEAM_NAME[1], TEAM_COLOR[1]]);
+    parts.push([TEAM_NAME[0] + ' ' + score.wins[0], TEAM_COLOR[0]], [' : ', lineText()], [score.wins[1] + ' ' + TEAM_NAME[1], TEAM_COLOR[1]]);
   } else {
     const top = score.wins.map((w, id) => ({ w, id })).filter(o => o.w > 0).sort((a, b) => b.w - a.w || a.id - b.id).slice(0, 3);
     for (const o of top) {
       if (parts.length) parts.push(['  ', null]);
       const f = fighters[o.id];
-      parts.push([(f ? labelOf(f) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f, true) : cfg.line]);
+      parts.push([(f ? labelOf(f) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f, true) : lineText()]);
     }
   }
   if (!parts.length) return;
@@ -115,7 +115,7 @@ function newRound(decided = false) {
 // changed while it shows is seen at once, as on the name tags and the score (issue #391)
 const winnerText = () => !roundWinner ? 'DRAW' : cfg.mode === 'teams' ? TEAM_NAME[roundWinner.team] + ' WINS!'
   : labelOf(roundWinner) + (tourney && tourney.champion === roundWinner.id ? ' CHAMPION!' : ' WINS!');
-const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : cfg.line);
+const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : lineText());
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
 // a stalled round ends after 150 real seconds at any Speed (issue #533). frame() counts the
@@ -269,8 +269,9 @@ function bracketBox() {
 }
 // Who has won and who fights next: each round's slots in a column, joined to the match they
 // move on to; the two in the match being fought on bright lines, those knocked out faded.
-// Lines in the Line color and names in the fighters' colors outlined in black, as the score,
-// read on a light background and a dark one.
+// Lines in the Line color, darkened or lightened until the faint ones stand 3:1 on the backdrop
+// (issue #748), and names in the fighters' colors outlined in black, as the score, read on a light
+// background and a dark one.
 function drawBracket(ox, oy) {
   const g = bracketBox();
   if (!g) return;
@@ -280,7 +281,7 @@ function drawBracket(ox, oy) {
   const lineY = (r, j) => (j * 2 ** r + (2 ** r - 1) / 2) * BR_ROW + BR_ROW - 0.5;
   const slot = (r, j) => (r === R ? t.champion : t.rounds[r][j >> 1][j & 1 ? 'b' : 'a']);
   const inNow = (r, j) => r < R && now === t.rounds[r][j >> 1];
-  ctx.lineCap = 'round'; ctx.strokeStyle = cfg.line;
+  ctx.lineCap = 'round'; ctx.strokeStyle = ink(cfg.line, 0.45);
   for (let r = 0; r < R; r++) {
     const n = t.size / 2 ** r, x = r * BR_COL, xe = x + BR_COL - 4;
     for (let j = 0; j < n; j += 2) {
@@ -309,7 +310,7 @@ function drawBracket(ox, oy) {
       const lost = r < R && t.rounds[r][j >> 1].w !== null && t.rounds[r][j >> 1].w !== id;
       ctx.globalAlpha = lost ? 0.35 : inNow(r, j) || r === R ? 1 : 0.85;
       ctx.lineWidth = 2.5; ctx.strokeStyle = '#000000'; ctx.strokeText(text, r * BR_COL + 1, lineY(r, j) - 2);
-      ctx.fillStyle = f ? colorOf(f, true) : cfg.line; ctx.fillText(text, r * BR_COL + 1, lineY(r, j) - 2);
+      ctx.fillStyle = f ? colorOf(f, true) : lineText(); ctx.fillText(text, r * BR_COL + 1, lineY(r, j) - 2);
     }
   }
   ctx.globalAlpha = 1;

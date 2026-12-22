@@ -1,4 +1,4 @@
-// A glow drawn with a compositing mode other than source-over (glowOp) is clipped to a box
+// A glow drawn with a compositing mode other than source-over (glowOpFor) is clipped to a box
 // that holds it: unclipped, Chrome blurs and blends a layer the size of the whole canvas for each
 // such stroke, about 5 ms apiece at 1080p in software (issue #621). The box must hold all the
 // glow reaches, so the picture stays the same pixel for pixel. A context that keeps the state
@@ -67,7 +67,7 @@ function glowContext(report) {
 }
 
 for (const [width, height, dpr] of [[1280, 720, 1], [1920, 1080, 1.5]]) {
-  test('every glow drawn with glowOp is clipped to a box that holds it, ' + width + ' x ' + height + ' at dpr ' + dpr + ' (#621)', () => {
+  test('every glow drawn with glowOpFor is clipped to a box that holds it, ' + width + ' x ' + height + ' at dpr ' + dpr + ' (#621)', () => {
     const report = { draws: 0, bad: [] };
     let next = null;
     const v = x => ({ value: x });

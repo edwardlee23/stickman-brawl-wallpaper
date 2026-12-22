@@ -103,9 +103,9 @@ test('Unique colors off strokes no fighter in a hue of its own; on does', () => 
 test('Line color is the color the stick figures are stroked in', () => {
   const w = load();
   w.frame();
-  w.set({ colorful: false, linecolor: '0.2 0.4 0.6' });
+  w.set({ colorful: false, linecolor: '0.4 0.6 0.8' });   // Stands 3:1 on the default background, so it is drawn as it is (#745)
   const strokes = draw(w).filter(c => c.op === 'stroke');
-  assert.ok(strokes.filter(c => c.stroke === 'rgb(51,102,153)').length >= 10, 'the figures are not in the line color');
+  assert.ok(strokes.filter(c => c.stroke === 'rgb(102,153,204)').length >= 10, 'the figures are not in the line color');
   assert.equal(strokes.filter(c => c.stroke === '#ececec').length, 0, 'something is still stroked in the default line color');
 });
 

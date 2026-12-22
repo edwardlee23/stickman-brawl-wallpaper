@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
-const T_LINE = 'const light = lightBackdrop(), t = weatherT, wide = worldW + 60;';
+const T_LINE = 'const t = weatherT, wide = worldW + 60;';
 
 function load(weather) {
   return loadMain({

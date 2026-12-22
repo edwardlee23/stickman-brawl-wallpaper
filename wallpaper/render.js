@@ -30,7 +30,7 @@ const glowBlur = px => px * 0.75 * dpr * S * view.z;
 // past the world point (x, y) grown by pad (what is drawn reaches past the points it is given: a
 // line's half width, an arc's radius) and by how far a glow of glowBlur(px) spreads; (x, y) is
 // the bottom right corner of what is drawn. Chrome draws a shadow under a compositing mode other
-// than source-over (glowOp) through a layer as large as the clip, and blends all of it:
+// than source-over (glowOpFor) through a layer as large as the clip, and blends all of it:
 // unclipped, the whole canvas, about 5 ms a stroke at 1080p when drawn in software (issue #621).
 // The layer must still start at the top left corner: one that starts anywhere else rasterizes a
 // shape's anti-aliased edge a little differently, and the picture would change. From there, the
@@ -47,25 +47,35 @@ function glowClip(x, y, pad, px) {
 }
 
 // ---------- Rendering ----------
-// A fighter's color: its team's, its own (Unique colors) or the Line color. On a light Plain
-// Background color (glowOp 'multiply') the fighters, their health bars and their name tags would
-// all but vanish in a light color, so there it is darkened until it stands 3:1 or more against
-// the backdrop when drawn at TAG_ALPHA (issue #724). text: the color for text drawn inside a black
-// outline (the score, the win banner, the bracket), which keeps the light color on any backdrop.
+// A fighter's color: its team's, its own (Unique colors) or the Line color. On a Plain Background
+// color the fighters, their health bars and their name tags could all but vanish, so there it is
+// darkened or lightened until it stands 3:1 or more against the backdrop when drawn at TAG_ALPHA
+// (issues #724, #745). text: the color for text drawn inside a black outline (the score, the win
+// banner, the bracket), which is light on any backdrop.
 function colorOf(f, text = false) {
-  const light = !text && glowOp !== 'lighter';
-  if (cfg.mode === 'teams') return light ? ink(TEAM_COLOR[f.team], TAG_ALPHA) : TEAM_COLOR[f.team];
-  if (cfg.colorful) return tint(f.hue, f.id % 3, light);
-  return light ? ink(cfg.line, TAG_ALPHA) : cfg.line;
+  if (cfg.mode === 'teams') return text ? TEAM_COLOR[f.team] : ink(TEAM_COLOR[f.team], TAG_ALPHA);
+  if (cfg.colorful) return tint(f.hue, f.id % 3, text);
+  return text ? lineText() : ink(cfg.line, TAG_ALPHA);
 }
+// The Line color for text drawn inside a black outline: as it is if it stands 3:1 on black, else
+// lightened to 4.5:1, which small text needs (issue #746)
+const lineText = () => kept('text|' + cfg.line, () => inkOn(cfg.line, '#000000', 1, 3, 4.5));
 // The faintest a fighter's color is drawn in full: its name tag
 const TAG_ALPHA = 0.85;
 // Unique colors: newRound spreads the hues, and fighters take three lightness levels in turn by
 // number, so neighbors in hue differ in lightness too and 16 fighters still look apart (issue
-// #727). A level is a CIE L* (perceived lightness), the same for every hue, each standing more
-// than 4:1 on the dark default. On a light backdrop a level is a share of the highest L* of that
-// hue that stands 3:1 there at TAG_ALPHA, so the levels stay apart once darkened (issue #724).
-const SHADE = [86, 58, 72], SHADE_LIGHT = [1, 0.5, 0.75];
+// #727). A level is a CIE L* (perceived lightness), the same for every hue: SHADE thirds of the way
+// from the lowest one, 58, to white (86, 58 and 72), each standing more than 4:1 on the dark
+// default. Where 58 does not stand 3:1 at TAG_ALPHA on the Plain Background color, the lowest is
+// the L* of that hue that does (issue #745). On a light backdrop a level is a share of the highest
+// L* of that hue that stands 3:1 there, so the levels stay apart once darkened (issue #724). The
+// darker that backdrop, the nearer that highest one is to black: below a luminance of 0.78 the
+// shares spread, to the widest apart that 16 fighters get, at 0.65 and under (issue #745).
+const SHADE = [2, 0, 1], SHADE_LOW = 58;
+const shadeLight = (shade, lb) => {
+  const low = 0.25 + 0.25 * clamp((lb - 0.65) / 0.13, 0, 1);
+  return low + (1 - low) * SHADE[shade] / 2;
+};
 // CIE L* of r, g, b in 0 to 255
 const lstarOf = (r, g, b) => { const y = luminance(r, g, b); return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : y * 24389 / 27; };
 // The highest x in [0, hi] for which ok(x) holds, ok being true up to some x and false after
@@ -74,25 +84,29 @@ function highest(ok, hi) {
   for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
   return lo;
 }
-// The color of hue at level shade, on a dark backdrop or on the light cfg.bg. Kept per hue, level
-// and backdrop, as every frame asks for it.
+// The color of hue at level shade, standing 3:1 on a Plain cfg.bg; free: as on a dark backdrop,
+// for text in a black outline and for a painted theme. Kept per hue, level and backdrop, as every
+// frame asks for it.
 const tintCache = new Map();
-function tint(hue, shade, light) {
-  const key = hue + '|' + shade + '|' + (light ? cfg.bg : '');
+function tint(hue, shade, free) {
+  const on = free || cfg.bgTheme !== 'plain' ? '' : cfg.bg, key = hue + '|' + shade + '|' + on;
   let c = tintCache.get(key);
   if (c === undefined) {
     if (tintCache.size > 200) tintCache.clear();
     const rgb = l => rgbaOf(`hsl(${hue},80%,${l}%)`), lstar = l => lstarOf(...rgb(l).slice(0, 3));
+    const dark = on && lightBackdrop();
+    const stands = m => standing(rgb(m), rgbaOf(on), TAG_ALPHA, dark) >= INK_MIN;
     let l;
-    if (!light) l = highest(m => lstar(m) <= SHADE[shade], 100);
-    else {
-      const B = rgbaOf(cfg.bg), lb = luminance(B[0], B[1], B[2]);
-      const stands = m => (lb + 0.05) / (luminance(...rgb(m).slice(0, 3).map((v, i) => TAG_ALPHA * v + (1 - TAG_ALPHA) * B[i])) + 0.05) >= 3.1;
-      const top = highest(stands, 100), want = lstar(top) * SHADE_LIGHT[shade];
-      l = highest(m => lstar(m) <= want, top);
+    if (dark) {
+      const B = rgbaOf(on), top = highest(stands, 100), want = lstar(top) * shadeLight(shade, luminance(B[0], B[1], B[2]));
+      l = Math.floor(highest(m => lstar(m) <= want, top) * 10) / 10;   // Rounded down: never lighter than found
+    } else {
+      const first = on ? highest(m => !stands(m), 100) : 0, low = Math.max(SHADE_LOW, lstar(first));
+      l = highest(m => lstar(m) <= low + (100 - low) * SHADE[shade] / 3, 100);
+      // Rounded down, or up where rounding down could leave it fainter than found
+      l = low > SHADE_LOW ? Math.min(100, Math.ceil(Math.max(l, first) * 10) / 10) : Math.floor(l * 10) / 10;
     }
-    // Rounded down: never lighter than found
-    tintCache.set(key, (c = `hsl(${hue},80%,${Math.floor(l * 10) / 10}%)`));
+    tintCache.set(key, (c = `hsl(${hue},80%,${l}%)`));
   }
   return c;
 }
@@ -203,24 +217,33 @@ function drawSkeleton(J, col, alpha, width, headFill) {
   limb(J.hip, J.kF, J.fF); limb(J.sh, J.eF, J.hF);
   if (glow) ctx.shadowBlur = 0;
 }
-// Glows add light on a dark backdrop. On a light Background color added light saturates to
-// white, so there they darken it as ink would ('multiply'), and a white core takes the glow's
-// own color (issue #532). Set by render() from the backdrop.
-let glowOp = 'lighter';
-const glowCore = col => (glowOp === 'lighter' ? '#ffffff' : col);
-// A plain effect's color (a ring, a spark, the hit flash, the heart's outline). On a dark
-// backdrop it is drawn as it is. On a light Background color a white or pale one would all but
-// vanish, so there it is darkened, keeping its hue and alpha, until it stands 3:1 or more
-// against the backdrop (issue #671), when drawn at alpha (a fighter's name tag, #724). Kept per
-// color, alpha and backdrop, as sparks ask every frame.
+// The compositing mode for a glow of color col. Glows add light on a dark backdrop and on a painted
+// theme. On a light Background color added light saturates to white, so there they darken it as ink
+// would ('multiply'), and a white core takes the glow's own color (issue #532). On a medium one a
+// pale glow, ice or fire, would all but vanish as ink, and a fighter's dark color as light, so each
+// takes the one of the two that changes the backdrop more, over its three channels (issue #745).
+function glowOpFor(col) {
+  if (cfg.bgTheme !== 'plain') return 'lighter';
+  const C = rgbaOf(col), B = rgbaOf(cfg.bg);
+  let light = 0, dark = 0;
+  for (let i = 0; i < 3; i++) { light += Math.min(C[i], 255 - B[i]); dark += B[i] * (1 - C[i] / 255); }
+  return light >= dark ? 'lighter' : 'multiply';
+}
+const glowCore = col => (glowOpFor(col) === 'lighter' ? '#ffffff' : col);
+// A plain effect's color (a ring, a spark, the hit flash, the heart's outline). On a painted theme,
+// and wherever it stands 3:1 or more against the Plain Background color when drawn at alpha, it is
+// drawn as it is. Else it is darkened or lightened, keeping its hue and alpha, until it stands 3:1:
+// a white or pale one would all but vanish on a light backdrop (issue #671), as would a fighter's
+// color there (#724) or on a medium one (issue #745). Kept per color, alpha and backdrop, as sparks
+// ask every frame.
+const ink = (col, alpha = 1) => (cfg.bgTheme !== 'plain' ? col
+  : kept(cfg.bg + '|' + col + '|' + alpha, () => inkOn(col, cfg.bg, alpha)));
 const inkCache = new Map();
-function ink(col, alpha = 1) {
-  if (glowOp === 'lighter') return col;
-  const key = cfg.bg + '|' + col + '|' + alpha;
+function kept(key, make) {
   let c = inkCache.get(key);
   if (c === undefined) {
     if (inkCache.size > 200) inkCache.clear();
-    inkCache.set(key, (c = inkOn(col, cfg.bg, alpha)));
+    inkCache.set(key, (c = make()));
   }
   return c;
 }
@@ -241,22 +264,44 @@ function rgbaOf(c) {
 // Relative luminance (WCAG) of r, g, b in 0 to 255
 const luminance = (r, g, b) => [r, g, b].map(x => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
   .reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0);
-// col as it is if it stands 3:1 against bg when drawn over it at alpha, else scaled toward black
-// just far enough
-function inkOn(col, bg, alpha = 1) {
-  const [r, g, b, a] = rgbaOf(col), B = rgbaOf(bg), lb = luminance(B[0], B[1], B[2]);
-  const at = (v, i) => alpha * v + (1 - alpha) * B[i];
-  const ok = k => (lb + 0.05) / (luminance(at(r * k, 0), at(g * k, 1), at(b * k, 2)) + 0.05) >= 3.1;
-  if (ok(1)) return col;
-  let lo = 0, hi = 1;   // ok(lo) holds; a light backdrop stands more than 5:1 against black
-  for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
-  return `rgba(${Math.floor(r * lo)},${Math.floor(g * lo)},${Math.floor(b * lo)},${a})`;
+// The contrast (WCAG) of color c ([r, g, b]) drawn at alpha over B, over 1 if it is darker than B
+// (dark), or lighter (not dark), and under 1 if it is not
+function standing(c, B, alpha, dark) {
+  const at = i => alpha * c[i] + (1 - alpha) * B[i];
+  const r = (luminance(at(0), at(1), at(2)) + 0.05) / (luminance(B[0], B[1], B[2]) + 0.05);
+  return dark ? 1 / r : r;
 }
-// Whether the Plain backdrop's color is light: its luma ('#rrggbb' or 'rgb(r,g,b)') over half
+// The contrast a color is darkened or lightened to: 3:1, with room for rounding
+const INK_MIN = 3.1;
+// Whether black stands out more than white against r, g, b, as it does over a luminance of 0.179
+const isLight = (r, g, b) => (luminance(r, g, b) + 0.05) ** 2 > 1.05 * 0.05;
+// col as it is if it stands min:1 against bg when drawn over it at alpha, darker or lighter, else
+// scaled toward black or toward white until it stands to:1, whichever changes it less: a light bg
+// allows only black, a dark one only white, and a medium one both. A faint alpha may leave no color
+// that does: then it goes all the way, to the one that stands out more.
+function inkOn(col, bg, alpha = 1, min = INK_MIN, to = min) {
+  const c = rgbaOf(col), B = rgbaOf(bg);
+  if (standing(c, B, alpha, true) >= min || standing(c, B, alpha, false) >= min) return col;
+  const at = (dark, k) => c.slice(0, 3).map(v => (dark ? v * k : 255 + (v - 255) * k));   // k of col is left
+  const left = dark => (standing(at(dark, 0), B, alpha, dark) < to ? 0 : highest(k => standing(at(dark, k), B, alpha, dark) >= to, 1));
+  const kd = left(true), kl = left(false), dark = kd === kl ? isLight(B[0], B[1], B[2]) : kd > kl;
+  // Rounded toward black or white: never fainter than found
+  return `rgba(${at(dark, dark ? kd : kl).map(dark ? Math.floor : Math.ceil).join(',')},${c[3]})`;
+}
+// Whether the Plain backdrop's color is light: dark ink stands out on it more than light ink does.
+// Unique colors are darkened on a light one and lightened on any other; a medium one is light from
+// about the gray #767676 (issue #745).
 function lightBackdrop() {
   if (cfg.bgTheme !== 'plain') return false;
-  const c = cfg.bg, v = c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/\d+/g).map(Number);
-  return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2] > 127.5;
+  const [r, g, b] = rgbaOf(cfg.bg);
+  return isLight(r, g, b);
+}
+// The one of two colors that stands out more against the Plain backdrop, each drawn at its own
+// alpha; on a painted theme, light (issue #745)
+function clearer(light, dark) {
+  if (cfg.bgTheme !== 'plain') return light;
+  const B = rgbaOf(cfg.bg), by = col => { const c = rgbaOf(col), r = standing(c, B, c[3], false); return Math.max(r, 1 / r); };
+  return by(light) >= by(dark) ? light : dark;
 }
 function drawAura(f, col) {
   const J = f.V || f.W;
@@ -265,7 +310,7 @@ function drawAura(f, col) {
   let x1 = -Infinity, y1 = -Infinity;
   for (const k of JOINTS) { x1 = Math.max(x1, J[k].x); y1 = Math.max(y1, J[k].y); }
   glowClip(x1, y1, 18, 12);
-  ctx.globalCompositeOperation = glowOp;
+  ctx.globalCompositeOperation = glowOpFor(col);
   ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = glowBlur(12);
   // Places come from drawRand and the fighter's clock, so a paused redraw draws the same wisps
   const k = Math.floor(f.time * 30);
@@ -323,16 +368,16 @@ function drawFighter(f) {
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;
   const frozen = f.state === 'frozen';
-  drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ELEMENT.ice : col, base, 3.2, true);
+  drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, base, 3.2, true);
   if (cfg.headgear) drawHeadgear(f, J, col, base);
   if (f.king && f.alive) drawCrown(J, f.alpha);
   if (frozen) {
-    // A block of ice around the body
+    // A block of ice around the body, its outline as readable as the body on any backdrop (#748)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of JOINTS) { const p = J[k]; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
     x0 -= 8; y0 -= L.head + 4; x1 += 8; y1 += 4;
     ctx.globalAlpha = 0.18; ctx.fillStyle = ELEMENT.ice; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.globalAlpha = 0.6; ctx.strokeStyle = ELEMENT.ice; ctx.lineWidth = 1.2; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.globalAlpha = 0.6; ctx.strokeStyle = ink(ELEMENT.ice, 0.6); ctx.lineWidth = 1.2; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
     path({ x: x0 + 4, y: y0 + 10 }, { x: x0 + 12, y: y0 + 2 });
   }
   ctx.globalAlpha = 1;
@@ -340,7 +385,7 @@ function drawFighter(f) {
   if (m && f.md && m.type === 'fireball' && f.md.ph === 'charge') {
     // The fireball growing between the hands
     const H = mid(J.hF, J.hB), r = 3 + Math.min(1, f.st / 0.4) * 8 + Math.sin(f.time * 40);
-    ctx.save(); ctx.globalCompositeOperation = glowOp;
+    ctx.save(); ctx.globalCompositeOperation = glowOpFor(ELEMENT.fire);
     const g = ctx.createRadialGradient(H.x, H.y, 0, H.x, H.y, r * 1.6);
     g.addColorStop(0, '#ffe28a'); g.addColorStop(0.5, ELEMENT.fire); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.6, 0, Math.PI * 2); ctx.fill();
@@ -349,7 +394,7 @@ function drawFighter(f) {
   if (m && f.md && m.type === 'shield' && f.md.ph === 'up') {
     // A curved barrier in front of the open palm
     const c = mid(J.sh, J.hip), fac = f.facing, flick = 0.85 + Math.sin(f.time * 30) * 0.1;
-    ctx.save(); glowClip(c.x, c.y, 42, 12); ctx.globalCompositeOperation = glowOp;
+    ctx.save(); glowClip(c.x, c.y, 42, 12); ctx.globalCompositeOperation = glowOpFor(col);
     ctx.shadowColor = col; ctx.shadowBlur = glowBlur(12); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.5;
     ctx.beginPath();
     if (fac > 0) ctx.arc(c.x - 6, c.y, 34, -1, 1); else ctx.arc(c.x + 6, c.y, 34, Math.PI - 1, Math.PI + 1);
@@ -373,7 +418,7 @@ function drawFighter(f) {
   if (m && m.type === 'beam' && f.md) {
     const md = f.md, H = mid(J.hF, J.hB);
     ctx.save();
-    ctx.globalCompositeOperation = glowOp; ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = glowOpFor(col); ctx.lineCap = 'round';
     if (md.ph === 'charge') {
       const r = 3 + Math.min(1, f.st / 0.75) * 8 + Math.sin(f.time * 50);
       const g = ctx.createRadialGradient(H.x, H.y, 0, H.x, H.y, r * 1.8);
@@ -466,7 +511,7 @@ function drawFx(o, layer) {
   } else if (o.type === 'bolt' && layer === 1) {
     let x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of o.pts) { x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    ctx.save(); glowClip(x1, y1, 4, 18); ctx.globalCompositeOperation = glowOp; ctx.lineJoin = 'round';
+    ctx.save(); glowClip(x1, y1, 4, 18); ctx.globalCompositeOperation = glowOpFor(o.col); ctx.lineJoin = 'round';
     ctx.shadowColor = o.col; ctx.shadowBlur = glowBlur(18);
     for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
       ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
@@ -478,7 +523,7 @@ function drawFx(o, layer) {
   } else if (o.type === 'flame' && layer === 1) {
     // A few flickering tongues of fire that shrink away
     // Their flicker comes from drawRand and the effect's clock, so a paused redraw keeps it
-    ctx.save(); ctx.globalCompositeOperation = glowOp;
+    ctx.save(); ctx.globalCompositeOperation = glowOpFor(ELEMENT.fire);
     const k = Math.floor(o.t * 30);
     for (let i = 0; i < 5; i++) {
       const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
@@ -534,7 +579,6 @@ function drawScene() {
     bg.canvas.width = bg.canvas.height = 0; bg.canvas = null; bg.key = '';
   }
   headCol = bg.headFill(cfg.bgTheme, bg.now());
-  glowOp = lightBackdrop() ? 'multiply' : 'lighter';
   headSky = cfg.bgTheme === 'daynight' ? bg.SKY[bg.skyPhase(bg.now())] : null;
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   setView({ z: 1, x: ox, y: oy });
@@ -583,16 +627,14 @@ function drawScene() {
   }
   while (pi < ps.length) drawProp(ps[pi++]);
 
-  ctx.save();
-  ctx.globalCompositeOperation = glowOp;
   for (const s of shots) {
     // Each shot is clipped to its own box (glowClip; the largest, a fireball, is 12.5 in
     // radius). Each sets its own alpha, so none takes the one the shot before it left (#672)
     ctx.save(); glowClip(s.x, s.y, 14, 14);
+    ctx.globalCompositeOperation = glowOpFor(s.col);
     drawShot(s);
     ctx.restore();
   }
-  ctx.restore();
 
   for (const o of fx) drawFx(o, 1);
   ctx.lineWidth = 1.2;
@@ -629,6 +671,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lightBackdrop, render,
-  drawScene
+  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lineText, clearer,
+  render, drawScene
 };

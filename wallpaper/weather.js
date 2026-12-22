@@ -2,7 +2,7 @@
 import { cfg } from './config.js';
 import { rand } from './util.js';
 import { ctx, S, worldW, worldH, floorTop, DEPTH } from './world.js';
-import { lightBackdrop } from './render.js';
+import { clearer } from './render.js';
 import { bgHash, dojoPanes } from './background.js';
 
 // This round's weather ('' clear, 'rain' or 'snow'; see Weather below) and the game seconds it has
@@ -32,9 +32,10 @@ function pickWeather() {
 }
 // A drop falls from above the screen to the floor at a depth of its own, and a flake does too,
 // swaying; light on a dark backdrop (every theme, Day and night included) and dark on a light
-// Background color, so it reads on either. Each is one path, stroked or filled once.
+// Background color, whichever stands out more, so it reads on either and on a medium one (#745).
+// Each is one path, stroked or filled once.
 function drawWeather() {
-  const light = lightBackdrop(), t = weatherT, wide = worldW + 60;
+  const t = weatherT, wide = worldW + 60;
   const wrap = x => ((x % wide) + wide) % wide - 30;
   const indoors = cfg.bgTheme === 'dojo';
   if (indoors) {
@@ -53,7 +54,7 @@ function drawWeather() {
       const x = wrap(bgHash(i + 2000) * wide - RAIN_SLANT * p), y = p - len;
       ctx.moveTo(x + RAIN_SLANT * len, y); ctx.lineTo(x, y + len);
     }
-    ctx.strokeStyle = light ? 'rgba(60,80,110,0.5)' : 'rgba(170,190,225,0.45)'; ctx.lineWidth = 0.8;
+    ctx.strokeStyle = clearer('rgba(170,190,225,0.45)', 'rgba(60,80,110,0.5)'); ctx.lineWidth = 0.8;
     ctx.stroke();
   } else {
     const n = Math.min(WEATHER_MAX, Math.round(worldW * worldH / SNOW_AREA));
@@ -64,7 +65,7 @@ function drawWeather() {
       const x = wrap(bgHash(i + 2000) * wide + 8 * t + Math.sin(t * 0.9 + i * 1.7) * 10), y = p - r;
       ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2);
     }
-    ctx.fillStyle = light ? 'rgba(105,120,148,0.7)' : 'rgba(235,240,248,0.8)';
+    ctx.fillStyle = clearer('rgba(235,240,248,0.8)', 'rgba(105,120,148,0.7)');
     ctx.fill();
   }
   if (indoors) ctx.restore();
