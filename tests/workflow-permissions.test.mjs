@@ -88,6 +88,21 @@ test('the nightly soak reads the repository and nothing more (#629)', () => {
   assert.match(soak, /^ {4}- cron: /m, 'the soak runs on a schedule');
 });
 
+test('the weekly mutation run reads the repository and nothing more, and has a time limit (#779)', () => {
+  const mutate = read('mutate.yml');
+  const perms = topBlock(mutate, 'permissions');
+  assert.equal(perms.inline, '');
+  assert.equal(perms.body, 'contents: read');
+  assert.doesNotMatch(mutate, /write/);
+  for (const m of mutate.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1] + ' is not pinned to a commit');
+  assert.match(mutate, /^ {4}- cron: '\d+ \d+ \* \* \d'$/m, 'it runs once a week');
+  assert.match(mutate, /^ {4}timeout-minutes: \d+$/m);
+  // Another sample each week: the seed is the run's number
+  assert.match(mutate, /^ {6}- run: node scripts\/mutate\.mjs --sample \d+ --seed "\$GITHUB_RUN_NUMBER"$/m);
+  // It reports; the check main requires does not wait for it
+  assert.doesNotMatch(ci, /mutate/);
+});
+
 test('every checkout leaves no credentials behind (#133, #428)', () => {
   let checkouts = 0;
   for (const [name, text] of workflows) {

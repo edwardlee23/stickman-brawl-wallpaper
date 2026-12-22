@@ -26,13 +26,13 @@ const PUNCT = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '
 const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=']);
 
 // The tokens of a script: names, numbers, strings (one token each, a template's text too),
-// regular expressions and punctuators, with their line. Comments go; the expressions in a
+// regular expressions and punctuators, with their line and where they start (at). Comments go; the expressions in a
 // template's placeholders stay, each between a ( and a ).
 export function tokenize(src) {
   const out = [];
   const braces = [];   // per open brace: whether it opened a template's placeholder
-  let i = 0, line = 1;
-  const push = (type, value) => out.push({ type, value, line });
+  let i = 0, line = 1, at = 0;
+  const push = (type, value) => out.push({ type, value, line, at });
   const regexOk = () => {
     const t = out.at(-1);
     if (!t) return true;
@@ -55,6 +55,7 @@ export function tokenize(src) {
   };
   while (i < src.length) {
     const c = src[i];
+    at = i;
     if (c === '\n') { line++; i++; continue; }
     if (/\s/.test(c)) { i++; continue; }
     if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }

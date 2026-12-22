@@ -174,6 +174,7 @@
   "tests/moving-platforms-625.test.mjs": 69.7,
   "tests/music-level.test.mjs": 3.4,
   "tests/music.test.mjs": 2,
+  "tests/mutate.test.mjs": 23.6,
   "tests/name-graphemes.test.mjs": 2.4,
   "tests/name-tag-walls.test.mjs": 2.8,
   "tests/names.test.mjs": 1.9,

@@ -1,0 +1,217 @@
+// scripts/mutate.mjs (#779): the mutants it makes, the test files it picks for one, the accepted list,
+// the exit codes, and that it never writes to wallpaper/. The runs use a small wallpaper of their own
+// in a temporary folder, with the real loader and scripts.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mutants, moved, change, applyAccepted, sample, diffLines, filesFor, parseArgs } from '../scripts/mutate.mjs';
+import { alignRan } from '../scripts/mutate-hooks.mjs';
+import { modules, stripModule } from './load-main.mjs';
+
+const changes = text => mutants('a.js', text).map(change);
+
+test('numbers move by a quarter, whole ones by 1 or more', () => {
+  assert.deepEqual([0, 1, 4, 30, 0.4, 1.45].map(moved), [1, 2, 5, 38, 0.5, 1.8125]);
+  assert.deepEqual(changes('const a = 0.4;'), ['0.4 -> 0.5']);
+});
+
+test('comparisons turn, and a boundary at a whole number is made strict', () => {
+  assert.deepEqual(changes('const a = b < c;'), ['< -> >=']);
+  assert.deepEqual(changes('const a = b === c;'), ['=== -> !==']);
+  assert.deepEqual(changes('const a = b <= c;'), ['<= -> >']);
+  assert.deepEqual(changes('const a = b <= 2;'), ['<= -> >', '<= -> <', '2 -> 3']);
+});
+
+test('&& and || swap, and a condition is negated unless turning its one comparison does the same', () => {
+  assert.deepEqual(changes('if (a && b) { }'), ['negate a && b', '&& -> ||']);
+  assert.deepEqual(changes('if (a()) { }'), ['negate a()']);
+  assert.deepEqual(changes('if (a > b) { }'), ['> -> <=']);
+  const [m] = mutants('a.js', 'if (a && b) { }');
+  assert.equal(m.new, '!(a && b)');
+});
+
+test('a statement that is only a call or an assignment is removed, and nothing else is', () => {
+  assert.deepEqual(changes('f(a); this.x.y = g({ h: i }); n++; if (a()) b.c(); else d[e] = f;'),
+    ['remove f(a)', 'remove this.x.y = g({ h: i })', 'remove n++', 'negate a()', 'remove b.c()', 'remove d[e] = f']);
+  // Declarations, returns, a loop's head, an object's keys, methods and a default are no such statement
+  assert.deepEqual(changes('const a = f(); let b; for (i = a; b; i++) { } return (a); const { c = d } = e; class F { g(h) { } get i() { } }'), []);
+});
+
+test('comments, strings and imports are left alone', () => {
+  assert.deepEqual(changes("import { a } from './b.js';\n// if (a < 1) f();\n/* 2 */ const c = '3 < 4' + \x605 \x24{ d } 6\x60;\nexport { c };\n"), []);
+});
+
+test('a mutant\'s id gives its file, line, column and operator, and the module still parses with it', () => {
+  assert.deepEqual(mutants('a.js', 'let a;\n  a = 1;').map(m => [m.id, m.code]), [['a.js:2:3:remove', 'a = 1;'], ['a.js:2:7:number', 'a = 1;']]);
+  let n = 0;
+  for (const { name, text } of modules) {
+    for (const m of mutants(name, text)) {
+      if (n++ % 25) continue;
+      assert.equal(text.slice(m.at, m.at + m.old.length), m.old);
+      const code = stripModule(name, text.slice(0, m.at) + m.new + text.slice(m.at + m.old.length));
+      assert.doesNotThrow(() => new vm.Script('() => {' + code + '\n}'), m.id);
+    }
+  }
+  assert.ok(n > 5000, n + ' mutants in wallpaper/');
+});
+
+test('a mutant runs the test files that execute its place, the quickest first', () => {
+  const map = { slow: { seconds: 9, ran: [[0, 50]] }, quick: { seconds: 1, ran: [[10, 20], [30, 40]] }, other: { seconds: 0.1, ran: [[60, 70]] },
+    text: { seconds: 2, ran: [] }, broken: { failed: true } };
+  assert.deepEqual(filesFor(15, map), ['quick', 'slow']);
+  assert.deepEqual(filesFor(20, map), ['slow']);
+  // A file that reads the source as text joins the others, but alone does not make a place executed
+  assert.deepEqual(filesFor(15, map, ['text', 'quick', 'broken']), ['quick', 'text', 'slow']);
+  assert.deepEqual(filesFor(55, map, ['text']), []);
+});
+
+test('coverage of a patched script lands on the lines of the script as it was', () => {
+  const base = 'aa\nbb\ncc\ndd\nee\nff\n';
+  const ranIn = (script, ...lines) => {
+    const ran = new Uint8Array(script.length);
+    for (const l of lines) ran.fill(1, script.indexOf(l), script.indexOf(l) + l.length);
+    const out = alignRan(base, script, ran);
+    return base.split('\n').filter((l, i) => l && out[i * 3] && out[i * 3 + 1]);
+  };
+  assert.deepEqual(ranIn(base, 'aa', 'dd'), ['aa', 'dd']);
+  assert.deepEqual(ranIn('aa\nnew\nnew2\nbb\ncc\ndd\nee\nff\n', 'new', 'cc', 'ff'), ['cc', 'ff'], 'lines put in');
+  assert.deepEqual(ranIn('aa\ndd\nee\nff\n', 'dd', 'ff'), ['dd', 'ff'], 'lines taken out');
+  assert.deepEqual(ranIn('aa\nbb\ncc patched\ndd\nee\nff more\n', 'cc', 'ee', 'more'), ['cc', 'ee', 'ff'], 'lines changed');
+});
+
+test('the accepted list takes out what it names, reports an entry that names nothing, and wants a reason', () => {
+  const all = mutants('a.js', 'const a = 0.4;\n  f(a);');
+  const entry = { file: 'a.js', line: 'f(a);', change: 'remove f(a)', reason: 'no difference' };
+  const gone = { ...entry, line: 'g(a);' };
+  const r = applyAccepted(all, [entry, gone]);
+  assert.deepEqual(r.left.map(change), ['0.4 -> 0.5']);
+  assert.deepEqual(r.stale, [gone]);
+  assert.throws(() => applyAccepted(all, [{ ...entry, reason: '' }]), /reason/);
+});
+
+test('a sample is the same for the same seed, and another for another', () => {
+  const list = Array.from({ length: 500 }, (_, i) => i), s = sample(list, 20, 1);
+  assert.equal(new Set(s).size, 20);
+  assert.deepEqual(sample(list, 20, 1), s);
+  assert.notDeepEqual(sample(list, 20, 2), s);
+  assert.equal(sample([1, 2], 20, 1).length, 2);
+});
+
+test('a diff gives the lines it adds or changes, in the modules only', () => {
+  const d = diffLines('+++ b/wallpaper/a.js\n@@ -3 +3,2 @@ x\n-a\n+b\n+c\n@@ -9,2 +10,0 @@\n-d\n-e\n@@ -20,0 +19 @@\n+f\n+++ b/wallpaper/project.json\n@@ -1 +1 @@\n+++ /dev/null\n@@ -1 +0,0 @@\n');
+  assert.deepEqual([...d].map(([f, s]) => [f, [...s]]), [['a.js', [3, 4, 19]]]);
+});
+
+test('bad arguments are refused', () => {
+  const o = parseArgs(['--file', 'wallpaper/a.js', '--lines', '2-5', '--sample', '3', '--seed', '9', '--jobs', '2', '--list']);
+  assert.deepEqual([o.file, o.lines, o.sample, o.seed, o.jobs, o.list], ['a.js', [2, 5], 3, 9, 2, true]);
+  assert.deepEqual(parseArgs(['--file', 'a.js', '--lines', '7']).lines, [7, 7]);
+  for (const argv of [[], ['--list'], ['--lines', '1-2'], ['--file', 'a.js', '--lines', '5-2'], ['--file'], ['--sample', '0'], ['--sample', 'x'],
+    ['--changed', '--seed', '1.5'], ['--changed', '--jobs', '0'], ['--id', '--list'], ['--all'], ['a.js']]) {
+    assert.throws(() => parseArgs(argv), Error, argv.join(' '));
+  }
+});
+
+// ---------- Runs over a small wallpaper ----------
+let dir;
+const put = (f, text) => { fs.mkdirSync(join(dir, f, '..'), { recursive: true }); fs.writeFileSync(join(dir, f), text); };
+const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: dir, stdio: 'pipe' });
+const run = (...a) => {
+  const r = spawnSync(process.execPath, [join(dir, 'scripts/mutate.mjs'), ...a], { encoding: 'utf8' });
+  return { code: r.status, out: r.stdout + r.stderr };
+};
+const MAIN = `import { rand } from './util.js';
+const low = n => n < 40;
+function never() { return low(1); }
+function frame() { }
+window.__stickmanBrawl = { low, never };
+requestAnimationFrame(frame);
+`;
+const RULE = MAIN.replace('low, never', 'low, never, high: n => n > 70');
+const testOf = (name, body) => `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadMain, source } from './load-main.mjs';
+test('${name}', () => { const { game } = loadMain(); ${body} });
+`;
+const wallpaper = () => {
+  const folder = join(dir, 'wallpaper');
+  return fs.readdirSync(folder).map(f => join(folder, f)).map(f => [f, fs.readFileSync(f, 'utf8'), fs.statSync(f).mtimeMs]);
+};
+
+before(() => {
+  dir = fs.mkdtempSync(join(tmpdir(), 'mutate-test-'));
+  for (const f of ['scripts/mutate.mjs', 'scripts/mutate-hooks.mjs', 'scripts/shard.mjs', 'tests/load-main.mjs', 'tests/module-scan.mjs']) {
+    put(f, fs.readFileSync(fileURLToPath(new URL('../' + f, import.meta.url)), 'utf8'));
+  }
+  put('package.json', '{ "type": "module" }');
+  put('.gitignore', 'node_modules/\n');
+  put('.gitattributes', '* -text\n');
+  put('scripts/mutate-accepted.json', '[]');
+  put('wallpaper/util.js', 'const fightRand = (a, b) => b;\nconst rand = (a, b) => fightRand(a, b);\nexport { rand };\n');
+  put('wallpaper/main.js', MAIN);
+  put('tests/low.test.mjs', testOf('low', 'assert.ok(game.low(39)); assert.ok(!game.low(40));'));
+  git('init', '-q'); git('add', '.'); git('commit', '-q', '-m', 'a'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+});
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+test('--changed names a rule no test looks at, and not once one does; wallpaper/ is left as it was', () => {
+  assert.equal(run('--changed').code, 0, 'nothing changed');
+  put('wallpaper/main.js', RULE);
+  const was = wallpaper();
+  // The rule on a line every load executes, called by no test: its place never runs
+  let r = run('--changed');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /no test runs {3}main\.js:5:\d+:number {2}\[70 -> 88\]/);
+  // Called, but not looked at closely
+  put('tests/high.test.mjs', testOf('high', 'assert.ok(game.high(100));'));
+  r = run('--changed');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /survived {7}main\.js:5:\d+:number {2}\[70 -> 88\]/);
+  assert.match(r.out, /3 mutants: 2 noticed, 1 survived, 0 where no test runs/);
+  assert.match(r.out, /running 1 of 2 test files/, 'the other file\'s coverage is kept');
+  put('tests/high.test.mjs', testOf('high', 'assert.ok(game.high(71)); assert.ok(!game.high(70));'));
+  r = run('--changed');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /3 mutants: 3 noticed/);
+  assert.deepEqual(wallpaper(), was);
+});
+
+test('a test that fails because its patch no longer fits does not count as noticing', () => {
+  const ID = 'main.js:2:22:number';   // 40, in low
+  put('tests/low.test.mjs', testOf('low', "assert.ok(game.low(1)); assert.ok(source.includes('n < 40'), 'main.js no longer has n < 40');"));
+  let r = run('--id', ID);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /survived .*1 of them could not patch/);
+  // The accepted list takes it out of a wider run; the entry for a line that is gone is reported
+  put('scripts/mutate-accepted.json', JSON.stringify([{ file: 'main.js', line: 'const low = n => n < 40;', change: '40 -> 50', reason: 'a test' },
+    { file: 'main.js', line: 'gone();', change: 'remove gone()', reason: 'a test' }]));
+  r = run('--file', 'main.js', '--lines', '2');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /1 mutants: 1 noticed.*1 more accepted/);
+  assert.match(r.out, /accepted, but gone: main\.js: gone\(\);/);
+});
+
+test('it exits 2 on bad arguments, an unknown module or an unknown mutant', () => {
+  for (const argv of [[], ['--all'], ['--file', 'none.js'], ['--id', 'main.js:1:1:turn']]) assert.equal(run(...argv).code, 2, argv.join(' '));
+});
+
+test('a run killed while a mutant runs leaves wallpaper/ as it was', async () => {
+  const mark = join(dir, 'mark');
+  // In the mutant (40 -> 50) the test leaves a mark and stays busy for a moment
+  put('tests/low.test.mjs', testOf('low', "if (!game.low(45)) return; (await import('node:fs')).writeFileSync(new URL('../mark', import.meta.url), ''); for (const t = Date.now(); Date.now() - t < 1000;);")
+    .replace('() => {', 'async () => {'));
+  const was = wallpaper();
+  const p = spawn(process.execPath, [join(dir, 'scripts/mutate.mjs'), '--id', 'main.js:2:22:number'], { stdio: 'ignore' });
+  const closed = new Promise(r => p.once('close', r));
+  while (!fs.existsSync(mark) && p.exitCode === null) await new Promise(r => setTimeout(r, 20));
+  assert.ok(fs.existsSync(mark), 'the mutant ran');
+  p.kill('SIGKILL');
+  await closed;
+  assert.deepEqual(wallpaper(), was);
+  await new Promise(r => setTimeout(r, 1200));   // The test's own process ends by itself before the folder goes
+});
