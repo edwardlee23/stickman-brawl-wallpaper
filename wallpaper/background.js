@@ -42,7 +42,7 @@ const bg = {
     if (py >= floorY) return '#0c0d12';
     for (const b of bgBuildings(floorY)) {
       if (b.x > px) break;
-      if (px < b.x + b.w + 1 && py >= floorY - b.h) return '#0a0c14';
+      if (px < b.x + b.w + bgUnit() && py >= floorY - b.h) return '#0a0c14';
     }
     const t = clamp(py / floorY, 0, 1) * (stops.length - 1), i = Math.min(Math.floor(t), stops.length - 2);
     const c0 = stops[i], c1 = stops[i + 1], k = t - i;
@@ -61,6 +61,10 @@ const bgHash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return
 // flicker from it, never from fightRand, so a paused redraw draws the same picture and
 // drawing never shifts the fight's random sequence (issue #501)
 const drawRand = (s, a, b) => a + bgHash(s) * (b - a);
+// The scenery's unit: one CSS pixel of a 720-high screen. Every size in a theme is a multiple
+// of it, so the same aspect ratio gives the same picture at 720p, 1080p, 1440p and 4K
+// (issue #726). It follows the screen's height, as the world does, but not the Figure size.
+const bgUnit = () => SH / 720;
 function bgSky(c, top, bottom, colors) {
   const g = c.createLinearGradient(0, top, 0, bottom);
   colors.forEach((col, i) => g.addColorStop(i / (colors.length - 1), col));
@@ -68,47 +72,54 @@ function bgSky(c, top, bottom, colors) {
 }
 // The skyline's buildings, left to right, as { i, x, w, h } in screen pixels
 function* bgBuildings(floorY) {
-  for (let x = -10, i = 0; x < SW; i++) {
-    const w = 40 + bgHash(i) * 90, h = floorY * (0.18 + bgHash(i + 50) * 0.32);
+  const u = bgUnit();
+  for (let x = -10 * u, i = 0; x < SW; i++) {
+    const w = (40 + bgHash(i) * 90) * u, h = floorY * (0.18 + bgHash(i + 50) * 0.32);
     yield { i, x, w, h };
-    x += w + 4 + bgHash(i + 99) * 14;
+    x += w + (4 + bgHash(i + 99) * 14) * u;
   }
 }
 function bgSkyline(c, floorY, lit) {
+  const u = bgUnit();
   for (const { i, x, w, h } of bgBuildings(floorY)) {
-    c.fillStyle = '#0a0c14'; c.fillRect(x, floorY - h, w + 1, h);
+    c.fillStyle = '#0a0c14'; c.fillRect(x, floorY - h, w + u, h);
     c.fillStyle = '#3a3420';
-    for (let wy = floorY - h + 10; wy < floorY - 12; wy += 16)
-      for (let wx = x + 7, j = 0; wx < x + w - 10; wx += 13, j++)
-        if (bgHash(i * 131 + wy * 7 + j) < lit) c.fillRect(wx, wy, 5, 7);
+    // A window is lit by its building, row and column, so it is lit at every screen size
+    for (let r = 0, wy = floorY - h + 10 * u; wy < floorY - 12 * u; wy = floorY - h + (10 + 16 * ++r) * u)
+      for (let j = 0, wx = x + 7 * u; wx < x + w - 10 * u; wx = x + (7 + 13 * ++j) * u)
+        if (bgHash(i * 131 + r * 112 + j) < lit) c.fillRect(wx, wy, 5 * u, 7 * u);
   }
 }
 function bgPaint(c, theme, date) {
-  const floorY = floorTop * S;
+  const floorY = floorTop * S, u = bgUnit();
   c.fillStyle = cfg.bg; c.fillRect(0, 0, SW, SH);
   if (theme === 'dojo') {
     c.fillStyle = '#1a1510'; c.fillRect(0, 0, SW, floorY);
-    const pw = Math.max(80, SW / 7), top = SH * 0.08, bottom = floorY - SH * 0.05;
-    for (let x = pw * 0.2; x + pw * 0.8 < SW; x += pw) {
+    const pw = Math.max(80 * u, SW / 7), top = SH * 0.08, bottom = floorY - SH * 0.05;
+    // As many windows (0.8 of a bay wide, 0.2 apart) as fit with a margin, the row centered on
+    // the wall so both ends keep the same gap (issue #725)
+    const n = Math.max(1, Math.floor((SW + pw * 0.2) / pw + 1e-9)), x0 = (SW - (n * pw - pw * 0.2)) / 2;
+    for (let k = 0; k < n; k++) {
+      const x = x0 + k * pw;
       c.fillStyle = '#29231a'; c.fillRect(x, top, pw * 0.8, bottom - top);
       c.fillStyle = '#1a1510';
-      for (let k = 1; k < 3; k++) c.fillRect(x + pw * 0.8 * k / 3 - 1, top, 2, bottom - top);
-      for (let y = top + (bottom - top) / 4; y < bottom - 4; y += (bottom - top) / 4) c.fillRect(x, y - 1, pw * 0.8, 2);
+      for (let m = 1; m < 3; m++) c.fillRect(x + pw * 0.8 * m / 3 - u, top, 2 * u, bottom - top);
+      for (let m = 1; m < 4; m++) c.fillRect(x, top + (bottom - top) * m / 4 - u, pw * 0.8, 2 * u);
     }
-    c.fillStyle = '#120e0a'; c.fillRect(0, floorY - 6, SW, 6);
+    c.fillStyle = '#120e0a'; c.fillRect(0, floorY - 6 * u, SW, 6 * u);
     c.fillStyle = '#17120c'; c.fillRect(0, floorY, SW, SH - floorY);
     c.fillStyle = '#100c08';
-    const bh = Math.max(14, (SH - floorY) / 8);
-    for (let y = floorY, r = 0; y < SH; y += bh, r++) {
-      c.fillRect(0, y, SW, 1.5);
-      for (let x = (r % 2) * 90; x < SW; x += 180) c.fillRect(x, y, 1.5, bh);
+    const bh = Math.max(14 * u, (SH - floorY) / 8);
+    for (let r = 0, y = floorY; y < SH; y = floorY + ++r * bh) {
+      c.fillRect(0, y, SW, 1.5 * u);
+      for (let k = 0, x = (r % 2) * 90 * u; x < SW; x = ((r % 2) * 90 + ++k * 180) * u) c.fillRect(x, y, 1.5 * u, bh);
     }
   } else if (theme === 'rooftop') {
     bgSky(c, 0, floorY, bg.SKY.night);
     c.fillStyle = '#353a4c'; c.beginPath(); c.arc(SW * 0.8, SH * 0.16, SH * 0.055, 0, Math.PI * 2); c.fill();
     bgSkyline(c, floorY, 0.22);
     c.fillStyle = '#0c0d12'; c.fillRect(0, floorY, SW, SH - floorY);
-    c.fillStyle = '#16171e'; c.fillRect(0, floorY, SW, 3);
+    c.fillStyle = '#16171e'; c.fillRect(0, floorY, SW, 3 * u);
   } else if (theme === 'comic') {
     c.fillStyle = '#16141d'; c.fillRect(0, 0, SW, SH);
     const cx = SW / 2, cy = SH / 2, r = Math.hypot(SW, SH);
@@ -120,16 +131,16 @@ function bgPaint(c, theme, date) {
       c.fill();
     }
     c.fillStyle = '#24212f';
-    for (let y = 7; y < SH; y += 14) for (let x = 7 + ((y - 7) / 14) % 2 * 7; x < SW; x += 14) {
+    for (let row = 0, y = 7 * u; y < SH; y = (7 + 14 * ++row) * u) for (let k = 0, x = (7 + row % 2 * 7) * u; x < SW; x = (7 + row % 2 * 7 + 14 * ++k) * u) {
       const d = Math.hypot(x - cx, y - cy) / (r / 2);
-      if (d > 0.35) { c.beginPath(); c.arc(x, y, Math.min(4, d * 3.2), 0, Math.PI * 2); c.fill(); }
+      if (d > 0.35) { c.beginPath(); c.arc(x, y, Math.min(4, d * 3.2) * u, 0, Math.PI * 2); c.fill(); }
     }
   } else if (theme === 'daynight') {
     const phase = bg.skyPhase(date);
     bgSky(c, 0, floorY, bg.SKY[phase]);
     if (phase === 'night') {
       c.fillStyle = '#5a6078';
-      for (let i = 0; i < 90; i++) c.fillRect(bgHash(i) * SW, bgHash(i + 300) * floorY * 0.7, 1.5, 1.5);
+      for (let i = 0; i < 90; i++) c.fillRect(bgHash(i) * SW, bgHash(i + 300) * floorY * 0.7, 1.5 * u, 1.5 * u);
     }
     bgSkyline(c, floorY, phase === 'day' ? 0 : phase === 'night' ? 0.22 : 0.1);
     c.fillStyle = '#0c0d12'; c.fillRect(0, floorY, SW, SH - floorY);

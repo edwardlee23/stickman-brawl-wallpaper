@@ -558,9 +558,10 @@ test('the rooftop lights 22% of its window places (#430)', () => {
   const want = [];
   buildings.forEach(([, x, top, w1, h], i) => {
     const bw = w1 - 1;
-    for (let wy = top + 10; wy < top + h - 12; wy += 16)
-      for (let wx = x + 7, j = 0; wx < x + bw - 10; wx += 13, j++)
-        if (hash(i * 131 + wy * 7 + j) < 0.22) want.push([wx, wy].join());
+    // Lit by building, row and column, so the same windows light at any screen size (#726)
+    for (let r = 0, wy = top + 10; wy < top + h - 12; wy = top + 10 + 16 * ++r)
+      for (let j = 0, wx = x + 7; wx < x + bw - 10; wx = x + 7 + 13 * ++j)
+        if (hash(i * 131 + r * 112 + j) < 0.22) want.push([wx, wy].join());
   });
   assert.ok(want.length > 10, want.length + ' windows');
   assert.deepEqual(lit, want);
