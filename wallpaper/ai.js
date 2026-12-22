@@ -12,12 +12,15 @@ import { ruleTarget } from './rounds.js';
 // With the setting on, each fighter has a main style (f.main), one of those that are on, whose
 // moves it picks more often: together they weigh SIGNATURE in pickMove, about as much as the
 // moves of every other style, whether the style has two moves or eight. The other styles keep
-// their weights, so a fighter still has a move at any distance.
-const SIGNATURE = 90;
+// their weights, so a fighter still has a move at any distance. The specials do far more damage
+// than the rest, so as a main style they weigh less, or their fighters win twice as often (#793):
+// hardly more than without the setting (33.6), which still makes them about 0.40 of their own
+// fighter's moves and 0.27 of another's, whose own main style crowds them out.
+const SIGNATURE = 90, SIGNATURE_SUPER = 36;
 const signatureK = {};   // By style: how many times its moves' own weights that is
 for (const m of MOVES) signatureK[m.style] = (signatureK[m.style] || 0) + m.w;
 for (const m of SPECIALS) signatureK[m.style] = (signatureK[m.style] || 0) + m.w * 1.6;
-for (const s in signatureK) signatureK[s] = SIGNATURE / signatureK[s];
+for (const s in signatureK) signatureK[s] = (s === 'super' ? SIGNATURE_SUPER : SIGNATURE) / signatureK[s];
 // Of the moves f may make, those of its main style, or all of them when none is
 function favored(f, moves) {
   const own = f.main ? moves.filter(m => m.style === f.main) : [];

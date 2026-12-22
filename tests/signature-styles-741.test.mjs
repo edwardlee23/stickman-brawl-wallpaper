@@ -127,10 +127,33 @@ test('each fighter picks its main style clearly more often than the others do, a
   for (const s of STYLES) {
     const total = Object.values(picks[s]).reduce((a, b) => a + b);
     assert.ok(total > 60, s + ': only ' + total + ' moves');
-    const own = share(s, s), next = Math.max(...STYLES.filter(o => o !== s).map(o => share(o, s)));
-    assert.ok(own > 1.3 * next && own > next + 0.1, s + ': ' + own.toFixed(2) + ' of its own fighter, ' + next.toFixed(2) + ' of another');
+    const own = share(s, s), theirs = STYLES.filter(o => o !== s).map(o => share(o, s)), next = Math.max(...theirs);
+    if (s === 'super') {
+      // It weighs less than the others (#793): about 0.40 of its own fighter's moves and 0.27 of the
+      // others', too near for the highest of eight samples this small. The next test compares the
+      // exact shares; here it stands above the others' average
+      const mean = theirs.reduce((a, b) => a + b) / theirs.length;
+      assert.ok(own > 1.2 * mean && own > mean + 0.05, s + ': ' + own.toFixed(2) + ' of its own fighter, ' + mean.toFixed(2) + ' of the others');
+    } else assert.ok(own > 1.3 * next && own > next + 0.1, s + ': ' + own.toFixed(2) + ' of its own fighter, ' + next.toFixed(2) + ' of another');
     const others = STYLES.filter(o => o !== s && picks[s][o] > 0).length;
     assert.ok(own < 0.8 && others >= 4, s + ' picks ' + JSON.stringify(picks[s]));
+  }
+});
+
+test('Specials weighs less as a main style than the others, yet is still picked more by its own fighter (#793)', () => {
+  // The share of style s among the moves fighter 0 picks with that main style, over evenly spread rolls
+  const share = (main, s) => {
+    let roll = 0, own = 0;
+    const N = 500, { game, window } = loadMain({ random: () => roll, look: false, expose: 'window.__in = { pickMove };' });
+    const [a, b] = game.fighters;
+    Object.assign(a, { x: 300, z: 60, facing: 1, target: b, main }); Object.assign(b, { x: 500, z: 60, facing: -1, target: a });
+    for (let i = 0; i < N; i++) { roll = (i + 0.5) / N; if (window.__in.pickMove(a, b).style === s) own++; }
+    return own / N;
+  };
+  const others = STYLES.filter(s => s !== 'super'), own = share('super', 'super');
+  for (const s of others) {
+    assert.ok(own < 0.8 * share(s, s), 'Specials ' + own + ' of its own fighter, ' + s + ' ' + share(s, s));
+    assert.ok(own > 1.3 * share(s, 'super'), 'Specials ' + own + ' of its own fighter, ' + share(s, 'super') + ' of one of ' + s);
   }
 });
 
