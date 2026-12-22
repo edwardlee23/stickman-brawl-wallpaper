@@ -31,6 +31,7 @@ export const TOL = {
   screen: 1,        // A head or a joint is inside the walls, and below the top of the screen
   jump: 99,         // One body length (torso, neck, head and leg): the hip moves no farther in a step past its speed
   flinch: 20,       // A flinch on the feet moves the hip no farther past its speed (pose changes reach about 19)
+  turn: 20,         // A lying body's head moves no farther along x from its hip in a step
   stuck: 12,        // Seconds a fighter may hold one state and spot (outside waiting and the banner)
 };
 
@@ -350,12 +351,29 @@ const onSurface = (S, platforms, x, y, tol) =>
   (y >= S.floorTop - tol && y <= S.floorTop + S.DEPTH + tol) ||
   platforms.some((p) => Math.abs(y - p.y) <= tol && x >= p.x0 - tol && x <= p.x1 + tol);
 
+// Adds to bad each number of o that is not finite, those in its lists too (a crack's lines, the
+// chips of debris, a bolt's points), but not of the other things it names (a shot's owner, a prop's ledge)
+function notFinite(o, at, bad) {
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v === 'number') { if (!Number.isFinite(v)) bad.push(at + k + ' ' + v); }
+    else if (Array.isArray(v) || (Array.isArray(o) && v && typeof v === 'object')) notFinite(v, at + k + '.', bad);
+  }
+}
+
 export const INVARIANTS = [
   {
     id: 'finite',
-    about: "Every fighter's position, speed and joints are finite numbers: the rules below compare with >, which is false for NaN, so none of them sees one (#757)",
-    check({ fighters }) {
+    about: "Every fighter's position, speed and joints, and every number of an item, a prop, a shot and an effect, are finite: the rules below compare with >, which is false for NaN, so none of them sees one (#757, #791)",
+    check({ fighters, game }) {
       const out = [];
+      for (const [what, list, keys] of [['an item', game.items, ['x', 'z', 'alt', 'va', 't']], ['a prop', game.props, ['x', 'y', 'z', 'w', 'h']],
+        ['a shot', game.shots, ['x', 'y', 'z', 'vx', 'vy', 'life']], ['an effect', game.fx, ['t', 'dur']]]) {
+        for (const o of list) {
+          const bad = keys.filter((k) => typeof o[k] !== 'number').map((k) => k + ' ' + o[k]);   // Missing
+          notFinite(o, '', bad);
+          if (bad.length) out.push(what + ' (' + (o.kind || o.type || 'blast') + ') has ' + bad.slice(0, 5).join('; '));
+        }
+      }
       for (const f of fighters) {
         const bad = ['x', 'z', 'alt', 'vx', 'va', 'vz'].filter((k) => !Number.isFinite(f[k])).map((k) => k + ' ' + f[k]);
         for (const [k, j] of Object.entries((f.rag ? f.rag.pts : f.W) || {})) {
@@ -413,6 +431,24 @@ export const INVARIANTS = [
           const past = Math.max(p.x0 - j.x, j.x - p.x1);
           if (past > TOL.ledgeEnd) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + past.toFixed(1) + ' past the ledge ' + p.x0.toFixed(0) + '..' + p.x1.toFixed(0));
         }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'lying-turn',
+    about: 'A body that has lain for more than 0.1 s, or is getting up, does not turn head for feet in one step (#790)',
+    check({ fighters, prev, still, displaced }) {
+      const out = [];
+      if (still) return out;
+      for (const f of fighters) {
+        const p = prev.get(f);
+        // A resize or Floating platforms moved its ledge from under it: it lies along what is there now
+        if (!p || !p.J || !f.W || !LYING.has(f.state) || displaced.has(f)) continue;
+        if (p.state !== 'getup' && !(p.state === 'down' && p.st > 0.1)) continue;
+        // How far the head is along x from the hip: getting up moves it a few units a step at most
+        const a = p.J.head.x - p.J.hip.x, b = f.W.head.x - f.W.hip.x;
+        if (a * b < 0 && Math.abs(b - a) > TOL.turn) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' turned round at x ' + f.x.toFixed(1) + ', its head from ' + p.J.head.x.toFixed(1) + ' to ' + f.W.head.x.toFixed(1));
       }
       return out;
     },
@@ -699,7 +735,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
-        state: f.state, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign, evade: f.evade,
+        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign, evade: f.evade,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,

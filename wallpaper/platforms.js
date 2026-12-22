@@ -270,8 +270,9 @@ function ledges() {
 // ledge drifts only as far as leaves it between FIG_TOP and 25 above the back of the floor (the
 // heights a ledge is laid out at), DRIFT_GAP from the next ledge's end (each of two ledges takes
 // half the gap between them, so two never meet, a body on one is never carried under or into
-// another, and a body thrown down beside a ledge's end lies on the floor between, not on the next), and 16 in from a side wall past WALL, so nothing it carries is pushed into a wall or
-// off screen. It drifts at most DRIFT_SPEED, under half a unit a step, the margin within which a
+// another, and a body thrown down beside a ledge's end lies on the floor between, not on the next), and 16 in from a side wall past WALL, so nothing standing on it is pushed into a wall or
+// off screen. A body longer than its ledge can reach past the ledge's end toward the wall: it lies
+// down only a way that leaves it clear of the walls all along the drift (alongLedge, #790). It drifts at most DRIFT_SPEED, under half a unit a step, the margin within which a
 // body coming down lands on a top (platformAt, surfaceUnder), so a ledge rising to meet a falling
 // body still catches it. At the start of each step (driftLedges) a drifting ledge moves, and
 // carries with it whatever stands or lies on its top: fighters on their feet, lying or getting
@@ -354,6 +355,12 @@ function ledgeAhead(p, secs) {
   if (!p.drift) return p;
   const d = driftAt(p.drift, ledgeClock + secs) - (p.drift.axis === 'x' ? p.ox : p.oy);
   return p.drift.axis === 'x' ? { x0: p.x0 + d, x1: p.x1 + d, y: p.y } : { x0: p.x0, x1: p.x1, y: p.y + d };
+}
+// How far ledge p's drift may still carry it along x from where it is, to the left and to the
+// right, as [a, b] with a <= 0 <= b: [0, 0] for one that does not drift sideways
+function driftReach(p) {
+  const d = p.drift;
+  return d && d.axis === 'x' ? [Math.min(0, d.lo - p.ox), Math.max(0, d.hi - p.ox)] : [0, 0];
 }
 // Where ledge s will be at the top of a jump from the screen height feet that clears its top by
 // 30, as [x0, x1, y]: its stretch inside the walls (span) and its top. A ledge that does not drift
@@ -452,5 +459,5 @@ export {
   WALL, FLOOR, isFloor, layoutPlatforms, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
   chipLand, ragPlatform, ragOnLedge, ragCorners, drawPlatforms, ledges, pickDrifts,
-  resetDrift, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
+  resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

@@ -16,7 +16,7 @@ import {
 } from './world.js';
 import {
   FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, inAir, span,
-  fits, placeOn, stopAtEnds, ceilingOver, inLedge, ragOnLedge, jumpAt
+  fits, placeOn, stopAtEnds, ceilingOver, inLedge, ragOnLedge, driftReach, jumpAt
 } from './platforms.js';
 import {
   spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
@@ -1336,13 +1336,17 @@ class Fighter {
     };
     // On a portrait screen a side ledge is shorter than a lying body: it lies from the ledge's
     // end along the whole ledge, with the hip over it and the head past the other end as
-    // little as can be, or null when that end would put the body in a side wall
+    // little as can be, or null when that end would put the body in a side wall, here or, for a
+    // body not lying yet, anywhere the ledge may drift while it lies: carried there, it would turn
+    // head for feet in one step (issue #790)
+    const lies = this.state === 'getup' || (this.state === 'down' && this.st > 0);
+    const [left, right] = lies ? [0, 0] : driftReach(ledge);
     const fromEnd = s => {
       const P = poses(s), [J] = P, d = (J.head.x > this.x ? x0 : x1) - this.x;
       for (const N of P) if (N.hip.x + d < x0 || N.hip.x + d > x1) return null;
       for (const k in J) {
         const m = k === 'head' ? L.head : 4;
-        if (J[k].x + d < m || J[k].x + d > worldW - m) return null;
+        if (J[k].x + d + left < m || J[k].x + d + right > worldW - m) return null;
       }
       return d;
     };
