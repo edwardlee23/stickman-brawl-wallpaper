@@ -1,7 +1,15 @@
 // Color math for the tests that check what can be seen on what: reading a CSS color, WCAG
 // contrast, blending over a backdrop, and how far apart two colors look (CIEDE2000)
+
+// A NaN compares false with every limit (NaN < 3), so a color that is not finite would pass a
+// check that only looks for too little contrast: it is refused here instead (issue #764)
+function finite(v, what) {
+  if (![v].flat().every(Number.isFinite)) throw new Error('not a finite color: ' + (what ?? v));
+  return v;
+}
 // '#rgb', '#rrggbb', 'rgb()', 'rgba()' or 'hsl()' as [r, g, b] in 0 to 255
-function parse(c) {
+const parse = c => { const v = read(c); if (v.length !== 3) throw new Error('not three channels: ' + c); return finite(v, c); };
+function read(c) {
   let m;
   if ((m = /^#([0-9a-f]{6})$/i.exec(c))) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
   if ((m = /^#([0-9a-f]{3})$/i.exec(c))) return [...m[1]].map(h => parseInt(h + h, 16));
@@ -14,19 +22,20 @@ function parse(c) {
   throw new Error('cannot read the color ' + c);
 }
 const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-const lum = rgb => { const [r, g, b] = rgb.map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const lum = rgb => { const [r, g, b] = finite(rgb).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 // col drawn at alpha over bg, as the canvas blends it
-const over = (col, alpha, bg) => parse(col).map((v, i) => alpha * v + (1 - alpha) * bg[i]);
+const over = (col, alpha, bg) => finite(parse(col).map((v, i) => alpha * v + (1 - alpha) * bg[i]));
 // CIELAB (D65) and the CIEDE2000 color difference
 function lab(rgb) {
-  const [R, G, B] = rgb.map(lin);
+  const [R, G, B] = finite(rgb).map(lin);
   const f = t => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
   const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047), y = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
   const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
 function de2000([L1, a1, b1], [L2, a2, b2]) {
+  finite([L1, a1, b1, L2, a2, b2]);
   const d = Math.PI / 180, C7 = c => c ** 7 / (c ** 7 + 25 ** 7);
   const Cb = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2, G = 0.5 * (1 - Math.sqrt(C7(Cb)));
   const p1 = a1 * (1 + G), p2 = a2 * (1 + G), C1 = Math.hypot(p1, b1), C2 = Math.hypot(p2, b2);

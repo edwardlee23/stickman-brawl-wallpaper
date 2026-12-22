@@ -9,6 +9,11 @@ const ELEMENT = { fire: '#ff8a3d', ice: '#9fe8ff', bolt: '#fff3a0' };
 
 // '#rgb', '#rrggbb', 'rgb()', 'rgba()' or 'hsl()' as [r, g, b, a] with r, g, b in 0 to 255
 function parse(c) {
+  const v = read(c);
+  if (v.length !== 4 || !v.every(Number.isFinite)) throw new Error('not a finite color: ' + c);   // A NaN passes every check for too little (issue #764)
+  return v;
+}
+function read(c) {
   let m;
   if ((m = /^#([0-9a-f]{6})$/i.exec(c))) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)).concat(1);
   if ((m = /^#([0-9a-f]{3})$/i.exec(c))) return [...m[1]].map(h => parseInt(h + h, 16)).concat(1);
