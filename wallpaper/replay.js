@@ -7,7 +7,7 @@ import {
 } from './world.js';
 import { ledgeSnap, ledgePut } from './platforms.js';
 import { Fighter } from './fighter.js';
-import { fitFont } from './rounds.js';
+import { drawTitle, titleWidth } from './letters.js';
 import { items } from './items.js';
 import { props } from './props.js';
 import { weatherT, setWeatherT } from './weather.js';
@@ -114,25 +114,18 @@ function renderReplay() {
     for (const [live, keep] of lists) live.splice(0, live.length, ...keep);
   }
 }
-// "REPLAY" with a red dot, in the top right corner, unzoomed
-const REPLAY_TEXT = 'REPLAY';
-// Sets ctx.font to the tag's and returns the tag's width without its dot
-function replayTagWidth() {
-  fitFont('900', 16, REPLAY_TEXT, worldW / 3);
-  const m = ctx.measureText(REPLAY_TEXT).width;
-  return typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
-}
-// Where the tag starts, its dot included, in world units: the score line keeps left of it (#728).
-// Sets ctx.font.
-const replayTagLeft = () => worldW - 12 - replayTagWidth() - 13;
+// "REPLAY" with a red dot, in the top right corner, unzoomed, lettered in drawn strokes (#731)
+const REPLAY_TEXT = 'REPLAY', REPLAY_PX = 16;
+// The tag's width without its dot, as drawTitle letters it, shrunk to a third of the screen
+const replayTagWidth = () => titleWidth(REPLAY_TEXT, REPLAY_PX, worldW / 3);
+// Where the tag starts, its dot included (centred 7 left of the letters, radius 4), in world
+// units: the score line keeps left of it (#728)
+const replayTagLeft = () => worldW - 12 - replayTagWidth() - 11;
 function drawReplayTag() {
   const x = worldW - 12, y = 26;
-  ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
-  const w = replayTagWidth();
   ctx.globalAlpha = 0.9;
-  ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000'; ctx.strokeText(REPLAY_TEXT, x, y);
-  ctx.fillStyle = '#ffffff'; ctx.fillText(REPLAY_TEXT, x, y);
-  ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(x - w - 9, y - 6, 4, 0, Math.PI * 2); ctx.fill();
+  const { x0 } = drawTitle(REPLAY_TEXT, x, y, REPLAY_PX, worldW / 3, 'right', '#ffffff', 4);
+  ctx.fillStyle = '#ff4d4d'; ctx.beginPath(); ctx.arc(x0 - 7, y - 6, 4, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
 }
 

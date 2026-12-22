@@ -57,7 +57,7 @@ function drawScore() {
   }
   if (!parts.length) return;
   ctx.globalAlpha = 0.85;
-  const right = replayTagLeft() - 8;   // Sets ctx.font, so before the line's own font
+  const right = replayTagLeft() - 8;   // May set ctx.font (a tag in the font), so before the line's own font
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   // Shrunk to fit between the left margin and the REPLAY tag on a narrow screen with long names
   // (issue #249)

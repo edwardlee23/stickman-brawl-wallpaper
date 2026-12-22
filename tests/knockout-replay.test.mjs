@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadMain, source } from './load-main.mjs';
+import { loadMain, source, TITLES } from './load-main.mjs';
 
 const FRAME = 1000 / 60;
 // A copy of main.js that lists, in window.__drawn, the joints of each body it draws, and in
@@ -26,13 +26,13 @@ function load({ replay = true, reduce = false, count = 2, seed = 7 } = {}) {
   const stub = new Proxy(function () {}, { get: () => stub, set: () => true, apply: () => stub });
   const ctx = new Proxy({}, {
     get: (_, k) => k === 'setTransform' ? a => { if (a !== 1) { scale = a; most = Math.max(most, a); } }
-      : k === 'fillText' ? t => texts.push(String(t))
+      : k === 'fillText' || k === '__title' ? t => texts.push(String(t))
       : k === 'measureText' ? t => ({ width: String(t).length * 8 }) : stub,
     set: () => true,
   });
   let next = null, resize = null;
   const { window } = loadMain({
-    search: `?count=${count}&mode=ffa&seed=${seed}&reducemotion=${reduce ? 1 : 0}`, ctx, patch: () => patched, random: null,
+    search: `?count=${count}&mode=ffa&seed=${seed}&reducemotion=${reduce ? 1 : 0}`, ctx, patch: () => patched, expose: TITLES, random: null,
     window: { __drawn: null, __steps: [], addEventListener: (type, fn) => { if (type === 'resize') resize = fn; } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Math, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
   });

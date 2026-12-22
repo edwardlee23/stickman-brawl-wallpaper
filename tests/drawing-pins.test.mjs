@@ -2,7 +2,7 @@
 // decorations, shots and effects, spark cleanup and where the score and win text go (issue #274).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain, mulberry32 } from './load-main.mjs';
+import { loadMain, mulberry32, TITLES } from './load-main.mjs';
 
 // A 2D context that logs every method call as [name, ...args] and every property set as
 // ['=name', value]; methods return the same recorder, so gradients log their stops too.
@@ -22,7 +22,7 @@ function load({ query = '?count=2', seed = 1 } = {}) {
   let next = null;
   const { window } = loadMain({
     stiff: true,   // pins drawing against f.W
-    search: query, canvas, random: mulberry32(seed),
+    search: query, canvas, random: mulberry32(seed), expose: TITLES,
     document: { createElement: () => { const c = { log: [], width: 0, height: 0, style: {} }; c.getContext = () => recorder(c.log); made.push(c); return c; } },
     window: { addEventListener: (k, f) => { (listeners[k] ??= []).push(f); } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; } },
@@ -325,7 +325,7 @@ test('the win text is drawn at a fifth of the screen height', () => {
   w.game.checkRound(0.016);
   w.game.checkRound(1);
   w.render();
-  const t = w.screen.find(e => e[0] === 'fillText' && e[1] === w.game.winnerText);
+  const t = w.screen.find(e => e[0] === '__title' && e[1] === w.game.winnerText);
   assert.ok(t, 'no win text');
   assert.ok(near(t[3], 540 * 0.2), `win text at y = ${t[3]}`);
 });

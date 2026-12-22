@@ -3,7 +3,7 @@
 // shows on the next frame, as the name tags and the score already do.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain } from './load-main.mjs';
+import { loadMain, TITLES } from './load-main.mjs';
 
 // Loads the wallpaper; log records every canvas method called as [name, ...args] and every
 // property set as ['=name', value]
@@ -13,16 +13,16 @@ function load(search = '?count=2&mode=ffa') {
     get: (_, k) => (k === 'measureText' ? () => ({ width: 40 }) : (...a) => { log.push([k, ...a]); return { addColorStop() {} }; }),
     set: (_, k, v) => { log.push(['=' + String(k), v]); return true; },
   });
-  const { game, window } = loadMain({ search, ctx });
+  const { game, window } = loadMain({ search, ctx, expose: TITLES });
   return {
     game, we: window.wallpaperPropertyListener,
-    // Draws one frame and gives the banner: its text and the fill color it was drawn in
+    // Draws one frame and gives the banner: its text and the color it was drawn in
     banner(text) {
       log.length = 0;
       game.render();
-      const i = log.findIndex(e => e[0] === 'fillText' && e[1] === text);
-      if (i < 0) return { texts: log.filter(e => e[0] === 'fillText').map(e => e[1]) };
-      return { text, color: log.slice(0, i).filter(e => e[0] === '=fillStyle').pop()?.[1] };
+      const e = log.find(e => e[0] === '__title' && e[1] === text);
+      if (!e) return { texts: log.filter(e => e[0] === '__title').map(e => e[1]) };
+      return { text, color: e[4] };
     },
   };
 }

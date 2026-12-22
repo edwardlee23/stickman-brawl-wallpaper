@@ -4,7 +4,7 @@
 // fire, item sparks and shadows, the held staff, sparks and afterimages.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain, mulberry32 } from './load-main.mjs';
+import { loadMain, mulberry32, TITLES } from './load-main.mjs';
 
 // A 2D context that logs every method call as [name, ...args] and every property set as
 // ['=name', value]; methods return the same recorder, so gradients log their stops too.
@@ -27,7 +27,7 @@ function load({ query = '?count=2', seed = 1 } = {}) {
   let next = null;
   const { window } = loadMain({
     stiff: true,   // pins drawing against f.W
-    search: query, canvas, document, random: mulberry32(seed),
+    search: query, canvas, document, random: mulberry32(seed), expose: TITLES,
     window: { addEventListener: (k, f) => { (listeners[k] ??= []).push(f); } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
   });
@@ -73,22 +73,24 @@ function ready(opts) {
 }
 
 // ---------- Text ----------
-test('the win text is drawn with a 6 px black outline under its fill, centred at a fifth of the height', () => {
+test('the win text is lettered in round-capped strokes, a black outline under its color, centred at a fifth of the height (#731)', () => {
   const w = ready();
   w.game.fighters[1].state = 'ko';
   w.game.checkRound(0.016);
   w.game.checkRound(1);
   w.render();
   const text = w.game.winnerText;
-  const s = w.screen.findIndex(e => e[0] === 'strokeText' && e[1] === text);
-  const f = w.screen.findIndex(e => e[0] === 'fillText' && e[1] === text);
-  assert.ok(s >= 0, 'no outline');
-  assert.ok(f > s, 'no fill over the outline');
-  for (const i of [s, f]) {
-    assert.ok(near(w.screen[i][2], worldW / 2) && near(w.screen[i][3], worldH * 0.2), `${w.screen[i][0]} at ${w.screen[i][2]}, ${w.screen[i][3]}`);
-  }
-  assert.equal(lastSet(w.screen, s, 'lineWidth'), 6);
-  assert.equal(lastSet(w.screen, s, 'strokeStyle'), '#000000');
+  const t = w.screen.findIndex(e => e[0] === '__title' && e[1] === text);
+  assert.ok(t >= 0, 'no win text');
+  assert.ok(near(w.screen[t][2], worldW / 2) && near(w.screen[t][3], worldH * 0.2), `win text at ${w.screen[t][2]}, ${w.screen[t][3]}`);
+  assert.ok(!w.screen.some(e => (e[0] === 'fillText' || e[0] === 'strokeText') && e[1] === text), 'win text set in a font');
+  // The strokes drawn for it: the black outline first, then the color over it, each wider than the next
+  const from = w.screen.findLastIndex((e, i) => i < t && e[0] === 'save');
+  const strokes = w.screen.slice(from, t).flatMap((e, i) => (e[0] === 'stroke' ? [{ col: lastSet(w.screen, from + i, 'strokeStyle'), lw: lastSet(w.screen, from + i, 'lineWidth'), cap: lastSet(w.screen, from + i, 'lineCap') }] : []));
+  assert.deepEqual(strokes.map(s => s.col), ['#000000', '#000000', w.screen[t][4], w.screen[t][4]]);
+  assert.ok(strokes.every(s => s.cap === 'round'), 'not round-capped');
+  assert.ok(strokes[0].lw > strokes[2].lw && strokes[1].lw > strokes[3].lw, 'the outline is not wider than the color over it');
+  assert.ok(strokes[2].lw > strokes[3].lw, 'the line does not thin');
 });
 
 test('a draw is announced in the line color', () => {
@@ -99,9 +101,9 @@ test('a draw is announced in the line color', () => {
   assert.equal(w.game.winnerText, 'DRAW');
   w.game.checkRound(1);
   w.render();
-  const i = w.screen.findIndex(e => e[0] === 'fillText' && e[1] === 'DRAW');
+  const i = w.screen.findIndex(e => e[0] === '__title' && e[1] === 'DRAW');
   assert.ok(i >= 0, 'no DRAW drawn');
-  assert.equal(lastSet(w.screen, i, 'fillStyle'), w.game.cfg.line);
+  assert.equal(w.screen[i][4], w.game.cfg.line);
 });
 
 test('the score board text has a 3 px black outline', () => {

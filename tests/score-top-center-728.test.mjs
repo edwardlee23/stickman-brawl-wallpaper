@@ -2,13 +2,14 @@
 // corner, and of the win banner, the tournament bracket and the REPLAY tag (issue #728)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain } from './load-main.mjs';
+import { loadMain, TITLES } from './load-main.mjs';
 
 // Text width from the font size in ctx.font: 0.86 em per Latin character, 1 em per CJK one, as
 // fit-banner-score.test.mjs measures it
 const pxOf = font => Number(/([\d.]+)px/.exec(font)[1]);
 const textW = (t, font) => Array.from(String(t)).reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 0.86 : 1) * pxOf(font), 0);
-// Loads the wallpaper with a canvas that records every fillText and arc
+// Loads the wallpaper with a canvas that records every fillText and arc, and every title
+// drawTitle letters in strokes (the win banner and REPLAY, #731) with the box it was drawn in
 function load(search, w, h, properties) {
   const texts = [], arcs = [];
   const state = { font: '10px sans-serif', textAlign: 'start' };
@@ -16,6 +17,7 @@ function load(search, w, h, properties) {
     get: (_, k) => {
       if (k === 'measureText') return t => ({ width: textW(t, state.font) });
       if (k === 'fillText') return (t, x, y) => { texts.push({ t, x, y, font: state.font, align: state.textAlign }); };
+      if (k === '__title') return (t, x, y, col, b) => { texts.push({ t, x, y, box: b }); };
       if (k === 'arc') return (x, y, r) => { arcs.push({ x, y, r }); };
       return () => ({ addColorStop() {} });
     },
@@ -23,13 +25,15 @@ function load(search, w, h, properties) {
   });
   const { game, window } = loadMain({
     search, width: w, height: h, ctx, properties,
-    expose: 'window.__in = { drawScore, drawReplayTag, get worldH() { return worldH; }, get S() { return S; } };',
+    expose: TITLES + ' window.__in = { drawScore, drawReplayTag, get worldH() { return worldH; }, get S() { return S; } };',
   });
   return { game, inner: window.__in, texts, arcs };
 }
 // A drawn text's box in world units: from its left end to its right, and from its ascent to its
-// descent around the baseline
+// descent around the baseline. A lettered title reaches up to about its size above the baseline,
+// with its outline and tilt.
 function box(o) {
+  if (o.box) return { l: o.box.x0, r: o.box.x1, t: o.y - o.box.px, b: o.y + 0.25 * o.box.px };
   const px = pxOf(o.font), w = textW(o.t, o.font);
   const l = o.align === 'center' ? o.x - w / 2 : o.align === 'right' ? o.x - w : o.x;
   return { l, r: l + w, t: o.y - 0.8 * px, b: o.y + 0.25 * px };
@@ -59,7 +63,7 @@ function scene(search, w, h, props = {}) {
   const parts = texts.slice();
   texts.length = 0; arcs.length = 0; inner.drawReplayTag();
   const dot = arcs[0];
-  const replay = union([box(texts[0]), { l: dot.x - dot.r, r: dot.x + dot.r, t: dot.y - dot.r, b: dot.y + dot.r }]);
+  const replay = union([box(texts.find(o => o.t === 'REPLAY')), { l: dot.x - dot.r, r: dot.x + dot.r, t: dot.y - dot.r, b: dot.y + dot.r }]);
   const g = game.bracketBox(), S = inner.S;
   const bracket = g && { l: g.x / S, r: (g.x + g.w) / S, t: g.y / S, b: (g.y + g.h) / S };
   return { parts, score: union(parts.map(box)), banner: bannerText && box(bannerText), replay, bracket, worldW: game.worldW };

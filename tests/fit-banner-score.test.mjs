@@ -2,7 +2,7 @@
 // score line are shrunk to fit a narrow (portrait) screen with long names (issue #249)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain } from './load-main.mjs';
+import { loadMain, TITLES } from './load-main.mjs';
 
 // Text width from the font size in ctx.font: 0.86 em per Latin character, 1 em per CJK one,
 // about what Chrome measures for the banner's 900 26px "Microsoft JhengHei"
@@ -10,7 +10,8 @@ const textW = (t, font) => {
   const px = Number(/([\d.]+)px/.exec(font)[1]);
   return Array.from(String(t)).reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 0.86 : 1) * px, 0);
 };
-// Loads the wallpaper; every fillText is recorded with the font and textAlign it was drawn in
+// Loads the wallpaper; every fillText is recorded with the font and textAlign it was drawn in,
+// and every title drawTitle letters in strokes (#731) with the box it was drawn in
 function load(search, w, h) {
   const texts = [];
   const state = { font: '10px sans-serif', textAlign: 'start' };
@@ -19,14 +20,16 @@ function load(search, w, h) {
     get: (_, k) => {
       if (k === 'measureText') return t => ({ width: textW(t, state.font) });
       if (k === 'fillText') return (t, x, y) => { texts.push({ t, x, y, font: state.font, align: state.textAlign }); };
+      if (k === '__title') return (t, x, y, col, box) => { if (!texts.some(o => o.t === t)) texts.push({ t, x, y, box }); };
       return () => grad;
     },
     set: (_, k, v) => { state[k] = v; return true; },
   });
-  const { game, window } = loadMain({ search, width: w, height: h, ctx });
+  const { game, window } = loadMain({ search, width: w, height: h, ctx, expose: TITLES });
   return { game, we: window.wallpaperPropertyListener, texts };
 }
 const span = o => {
+  if (o.box) return [o.box.x0, o.box.x1];
   const w = textW(o.t, o.font);
   const left = o.align === 'center' ? o.x - w / 2 : o.x;
   return [left, left + w];
@@ -66,7 +69,7 @@ for (const [what, search, w, h, scale, name] of cases) {
 test('the win banner keeps its full size where it fits', () => {
   const { game, we, texts } = load('?count=3&mode=ffa', 1280, 720);
   we.applyUserProperties({ fighternames: { value: 'Bo' } });
-  assert.match(winBy(game, texts, 0).font, /\b26px/);
+  assert.equal(winBy(game, texts, 0).box.px, 26);
 });
 
 for (const [script, name] of [['CJK', '火柴人格鬥火柴人格鬥火柴'], ['Latin', 'MMMMMMMMMMMM']]) {
