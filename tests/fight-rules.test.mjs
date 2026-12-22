@@ -228,7 +228,7 @@ test("a slam's shockwave reaches 150 px along the floor and misses fighters high
   a.startMove(byId(game, 'slam'));
   Object.assign(a.md, { ph: 'down' });
   a.alt = 0;
-  a.u_slam(DT);
+  a.updAttack(DT);
   assert.equal(far.hp, 1000, '170 px away');
   assert.equal(high.hp, 1000, '60 up');
   assert.ok(near.hp < 1000, '100 px away');
@@ -241,7 +241,7 @@ test('a teleport or a lightning call at a knocked-out target ends at once', () =
     a.startMove(byId(game, id));
     e.state = 'ko';
     a.st = 0.2;
-    a['u_' + id](DT);
+    a.updAttack(DT);
     assert.notEqual(a.state, 'attack', id);
   }
 });
@@ -346,7 +346,7 @@ test('a wall-run leap ends when it hits the other wall', () => {
   place(e, { x: 600 });
   a.target = e;
   leap(game, a, { x: 14, facing: -1, vx: -700 });
-  a.u_wallrun(DT);
+  a.updAttack(DT);
   assert.notEqual(a.state, 'attack');
 });
 
@@ -356,7 +356,7 @@ test('a wall run turns into the leap at the top of the screen', () => {
   a.startMove(byId(game, 'wallrun'));
   Object.assign(a.md, { ph: 'climb', dir: -1, t0: 0, dur: 10 });
   Object.assign(a, { x: 14, hover: true, va: 440, alt: 5000 });
-  a.u_wallrun(DT);
+  a.updAttack(DT);
   assert.equal(a.md.ph, 'leap');
 });
 

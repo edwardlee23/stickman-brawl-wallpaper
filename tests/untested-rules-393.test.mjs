@@ -22,7 +22,7 @@ function load(props = {}, count = 2) {
     window: { addEventListener(type, fn) { (listeners[type] ??= []).push(fn); } },
     random: () => context?.__rnd ?? seeded(),
     // main.js also exposes, as window.__in, the internals these tests read or set
-    expose: 'window.__in = { reachable, MOVE_BY, get view() { return view; }, set shake(v) { shake = v; } };',
+    expose: 'window.__in = { reachable, MOVE_BY, get view() { return view; }, set shake(v) { shake = v; }, get homeTo() { return homeTo; }, set homeTo(v) { homeTo = v; } };',
     properties: props });
   ({ context } = l);
   context.__rnd = null;
@@ -223,12 +223,12 @@ test('a slam keeps a fifth of its forward speed as it comes down (#393)', () => 
 });
 
 test('a dive homes in on its target at 860, turning up to 2.5 rad a second (#393)', () => {
-  const { game, a } = face(200, 900, { ealt: 0 });
+  const { game, a, inn } = face(200, 900, { ealt: 0 });
   a.startMove(special(game, 'dive'));
   until(a, f => f.state !== 'attack' || f.md.ph === 'dive');
   assert.equal(a.md.ph, 'dive');
-  const calls = [], homeTo = a.homeTo;
-  a.homeTo = function (t, speed, turn, dt) { calls.push([speed, turn]); return homeTo.call(this, t, speed, turn, dt); };
+  const calls = [], { homeTo } = inn;
+  inn.homeTo = (f, t, speed, turn, dt) => { calls.push([speed, turn]); return homeTo(f, t, speed, turn, dt); };
   a.update(DT);
   assert.deepEqual(calls, [[860, 2.5]]);
 });

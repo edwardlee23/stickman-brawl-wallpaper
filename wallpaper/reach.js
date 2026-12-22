@@ -60,7 +60,7 @@ function pathHits(O, E, J, pad = 0) {
 
 // ---------- Reach (#626) ----------
 // Where each move can hit, in one place next to the hit code, which reads the same numbers from
-// here: change one and both change. Not so for the numbers fighter.js has as literals of its own, to
+// here: change one and both change. Not so for the numbers specials.js has as literals of its own, to
 // be changed in both places: the wall run's run, climb and leap (u_wallrun), the cast of the
 // fireball, ice and shuriken (u_fireball, u_ice, u_shuriken), and the 0.75 s an energy beam charges
 // before it fires, which the beam's soonest below counts (u_beam). Two questions are kept apart:

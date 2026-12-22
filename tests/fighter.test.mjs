@@ -56,7 +56,7 @@ test('a teleport follows up only with moves from enabled styles', () => {
     a.startMove(game.SUPER.find(m => m.id === 'teleport'));
     a.md.ph = 'gone';
     a.st = 0.25;
-    a.u_teleport(0);
+    a.updAttack(0);
     assert.equal(a.move.style, 'super', `follow-up ${a.move.id}`);
   }
 });
@@ -100,7 +100,7 @@ for (const [wall, x, facing] of [['left', 14, 1], ['right', WORLD_W - 14, -1]]) 
     a.startMove(game.SUPER.find(m => m.id === 'teleport'));
     a.md.ph = 'gone';
     a.st = 0.25;
-    a.u_teleport(0);
+    a.updAttack(0);
     assert.ok(Math.abs(a.x - e.x) >= 20, `attacker at ${a.x}, target at ${e.x}`);
     assert.equal(a.facing, Math.sign(e.x - a.x), 'faces the target');
   });

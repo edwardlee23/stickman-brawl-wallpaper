@@ -16,7 +16,7 @@ function hold(f, o) {
 }
 
 test('an energy beam fired through a crate breaks it (#625)', () => {
-  const { game } = loadMain({ search: '?count=2&mode=ffa', seed: 690, look: false, properties: { props: { value: true } } });
+  const { game, window } = loadMain({ search: '?count=2&mode=ffa', seed: 690, look: false, properties: { props: { value: true } }, expose: 'window.__in = { beamLine };' });
   const [a, e] = game.fighters;
   // One crate on the floor; the rest are taken away
   const p = game.props.find(q => q.y === game.groundY(q.z));
@@ -32,7 +32,7 @@ test('an energy beam fired through a crate breaks it (#625)', () => {
   a.state = 'idle';
   a.startMove(special(game, 'beam'));
   // The crate stands where the beam's line passes halfway up it
-  const { O, E } = a.beamLine(a.beamAim(e)), y = p.y - p.h / 2;
+  const { O, E } = window.__in.beamLine(a, a.beamAim(e)), y = p.y - p.h / 2;
   assert.ok(E.y > y, 'the beam ends above the crate');
   p.x = O.x + (E.x - O.x) * (y - O.y) / (E.y - O.y);
   let fired = false;

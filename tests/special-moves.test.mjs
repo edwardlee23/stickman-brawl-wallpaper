@@ -140,15 +140,15 @@ test('a dive turns downward once it is 230 above the surface it started from, ev
   const { game, a } = load();
   a.startMove(byId(game, 'dive'));
   place(a, { alt: 240, va: 500 });
-  a.u_dive(DT);
+  a.updAttack(DT);
   assert.equal(a.md.ph, 'dive');
   // Just under and just over the cap (#597)
   for (const [alt, ph] of [[225, 'jump'], [235, 'dive']]) {
     const w = load();
     w.a.startMove(byId(w.game, 'dive'));
-    w.a.u_dive(DT);   // The jump: it records the surface it starts from
+    w.a.updAttack(DT);   // The jump: it records the surface it starts from
     place(w.a, { alt, va: 500 });
-    w.a.u_dive(DT);
+    w.a.updAttack(DT);
     assert.equal(w.a.md.ph, ph, 'at ' + alt + ' above the floor');
   }
 });
