@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, stubContext } from './load-main.mjs';
 
-const EXPOSE = 'window.__in = { glowOp: () => glowOp, reachable, BOOMERANG, clash, CLASH_STAGGER };';
+const EXPOSE = 'window.__in = { glowOp: () => glowOpFor(ELEMENT.fire), reachable, BOOMERANG, clash, CLASH_STAGGER };';
 // A fighter held still and out of the fight's own choices, as the tests set it
 const HELD = { va: 0, vx: 0, vz: 0, st: 0, dur: 99, hp: 1000, cool: 99, retarget: 99, evade: 0, dash: 0, hover: false,
   move: null, md: null, invis: false };

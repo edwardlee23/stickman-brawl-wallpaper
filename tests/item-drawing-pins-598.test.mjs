@@ -174,10 +174,11 @@ test("the health bar's track is drawn at 0.25 alpha (#598)", () => {
   assert.ok(bars.length >= 2, 'no health bar track');
   assert.ok(near(lastSet(log, 'globalAlpha', bars[0][1]), 0.25 * w.a.alpha), 'track alpha ' + lastSet(log, 'globalAlpha', bars[0][1]));
 });
-test('a backdrop brighter than 127.5 is light, one just under it is not (#598)', () => {
+// Light is where black stands out more than white does: a WCAG luminance over 0.179 (#745)
+test('a backdrop on which black stands out more than white is light, one just under it is not (#598, #745)', () => {
   const { game, run } = load();
   game.cfg.bgTheme = 'plain';
-  for (const [bg, light] of [['#808080', true], ['#7f7f7f', false], ['rgb(128,128,128)', true], ['rgb(127,127,127)', false], ['#c8c8c8', true]]) {
+  for (const [bg, light] of [['#767676', true], ['#757575', false], ['rgb(118,118,118)', true], ['rgb(117,117,117)', false], ['#c8c8c8', true]]) {
     game.cfg.bg = bg;
     assert.equal(run('lightBackdrop')(), light, bg);
   }
