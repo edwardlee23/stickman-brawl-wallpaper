@@ -1,4 +1,5 @@
-// The pictures of the settings in README.md, README.zh-TW.md and README.zh-CN.md, recorded
+// The pictures of the settings in README.md, README.zh-TW.md, README.zh-CN.md and
+// README.ja.md, recorded
 // into docs/images/ by scripts/record-settings.mjs. Each one is a GIF of a few seconds (secs)
 // or a still PNG (no secs). Fields:
 //   name      file name in docs/images/, without the extension

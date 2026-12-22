@@ -17,6 +17,7 @@ test('a staff is usable with the striking styles off, unless every style is off,
     ['README.md', /with boxing, Muay Thai and taekwondo all off, unless every style is off, fighters leave it on the floor/],
     ['README.zh-TW.md', /拳擊、泰拳和跆拳道都關掉（但不是所有流派都關掉）時，角色不撿 ?長棍/],
     ['README.zh-CN.md', /拳击、泰拳和跆拳道都关掉（但不是所有流派都关掉）时，角色不捡 ?长棍/],
+    ['README.ja.md', /ボクシング、ムエタイ、テコンドーがすべてオフ（ただしすべての流派がオフのときを除く）のとき、キャラは棒を拾わず/],
   ]) assert.ok(re.test(flat(read(f))), f + ' does not state the staff rule as ' + re);
 });
 

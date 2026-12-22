@@ -91,7 +91,7 @@ node scripts/record-settings.mjs --check          # each GIF shows its caption
 ```
 
 A new setting people can see gets a picture: an entry in the list (a GIF for
-motion, a still PNG otherwise), and the image in all three READMEs, in the
+motion, a still PNG otherwise), and the image in all four READMEs, in the
 same order. The tests check that the list, `docs/images/` and the READMEs agree.
 
 The benchmark (`scripts/bench.mjs`, #621) measures what a frame costs: fixed
@@ -133,12 +133,14 @@ and `docs/images/` recorded again must come out byte for byte the same.
 ## Rules
 
 - Docs, comments and commit messages are in English. The settings panel keeps
-  its Traditional and Simplified Chinese translations, and `README.zh-TW.md` and
-  `README.zh-CN.md` are the README in Traditional and Simplified Chinese: a
-  change to `README.md` is made to all three, using the panel's `zh-cht` and
-  `zh-chs` labels for the settings.
+  its Traditional Chinese, Simplified Chinese and Japanese translations, and
+  `README.zh-TW.md`, `README.zh-CN.md` and `README.ja.md` are the README in
+  Traditional Chinese, Simplified Chinese and Japanese: a change to `README.md`
+  is made to all four, using the panel's `zh-cht`, `zh-chs` and `ja-jp` labels
+  for the settings.
 - Every settings label in `project.json` is a `ui_` token with a translation in
-  every language under `general.localization` (`en-us`, `zh-cht`, `zh-chs`).
+  every language under `general.localization` (`en-us`, `zh-cht`, `zh-chs`,
+  `ja-jp`).
   The tests fail otherwise.
 - Every setting in `project.json` must be read in
   `wallpaperPropertyListener.applyUserProperties` in `main.js`.
@@ -194,7 +196,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/letters.js` | The win banner's and REPLAY's lettering, drawn as strokes in code (#731). |
 | `wallpaper/project.json` | Wallpaper Engine manifest: title, settings panel, translations. |
 | `wallpaper/preview.jpg` | Workshop preview image. Keep it square: the editor crops it to a square on upload. |
-| `README.md`, `README.zh-TW.md`, `README.zh-CN.md` | The README in English, Traditional Chinese and Simplified Chinese, kept in step. |
+| `README.md`, `README.zh-TW.md`, `README.zh-CN.md`, `README.ja.md` | The README in English, Traditional Chinese, Simplified Chinese and Japanese, kept in step. |
 | `demo.gif` | Animated demo shown in the README; not used by Wallpaper Engine. |
 | `docs/images/` | Pictures of the settings shown in the READMEs; not used by Wallpaper Engine. |
 | `scripts/record-demo.mjs` | Records `demo.gif` (seeded, fixed time step); needs Playwright and ffmpeg. |

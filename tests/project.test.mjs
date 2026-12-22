@@ -38,7 +38,7 @@ test('every label is a ui_ token translated in every language', () => {
     for (const o of p.options ?? []) tokens.add(o.label);
   }
   for (const t of tokens) assert.match(t, /^ui_/, `label "${t}" is not a ui_ token`);
-  assert.deepEqual(Object.keys(localization).sort(), ['en-us', 'zh-chs', 'zh-cht']);
+  assert.deepEqual(Object.keys(localization).sort(), ['en-us', 'ja-jp', 'zh-chs', 'zh-cht']);
   for (const [lang, table] of Object.entries(localization)) {
     for (const t of tokens) {
       assert.ok(t in table, `${lang} is missing ${t}`);

@@ -46,7 +46,7 @@ test('the setting is in the panel only with Floating platforms on, labelled in e
   const p = pj.general.properties.movingplatforms;
   assert.ok(p, 'no movingplatforms setting');
   assert.equal(p.type, 'bool'); assert.equal(p.value, false); assert.equal(p.condition, 'platforms.value');
-  for (const lang of ['en-us', 'zh-cht', 'zh-chs']) assert.ok(pj.general.localization[lang][p.text], lang + ' has no ' + p.text);
+  for (const lang of ['en-us', 'zh-cht', 'zh-chs', 'ja-jp']) assert.ok(pj.general.localization[lang][p.text], lang + ' has no ' + p.text);
 });
 
 test('with it on, some ledges drift, slowly, inside the screen and apart from each other', () => {
