@@ -4,10 +4,10 @@ import { clamp, approach, sgn, fxRand, rand } from './util.js';
 import { L } from './skeleton.js';
 import { WOOD } from './moves.js';
 import { ctx, worldW, DEPTH, groundY, fighters, stats } from './world.js';
-import { FLOOR, isFloor, surfaceOf, topY, span, fits, placeOn, chipLand, ledges } from './platforms.js';
+import { FLOOR, isFloor, surfaceOf, surfaceUnder, topY, span, fits, placeOn, chipLand, ledges } from './platforms.js';
 import { spawnSparks, addFx, dust, debris } from './fx.js';
 import { sfx } from './sound.js';
-import { items } from './items.js';
+import { items, itemHalf } from './items.js';
 import { path, lineInk } from './render.js';
 
 // ---------- Props (issue #625) ----------
@@ -20,7 +20,7 @@ import { path, lineInk } from './render.js';
 // fighter in a prop. A body thrown, knocked flying, falling, lying or knocked out into one breaks
 // it (bodiesBreakProps), and so does a fireball, an energy blast or an energy beam; a shuriken, an
 // ice shard or a boomerang stops at one and cracks it, and a second breaks it. An item dropping
-// over one, or onto one a moving ledge carried under it, lands clear of it (#792). Every round lays
+// over one, or onto one a moving ledge carries under it, lands clear of it (#792). Every round lays
 // them out again. All of it runs only while there are props, and the layout draws from fightRand
 // only with the setting on, so with it off the fight a seed gives, and every picture of it, is what
 // it was.
@@ -85,7 +85,7 @@ function layoutProps() {
 // nearest spot clear of bodies and of the other props, and goes, unbroken, when there is none (#677).
 // So does one that would stand inside another prop, as a far narrower world brings them together,
 // and one on a ledge now shorter than the prop goes (#792),
-// and an item left inside a prop moves out of it in depth (#755).
+// and an item left inside a prop moves out of it (#755).
 // A resize calls this once the bodies and the items are where it puts them.
 function placeProps() {
   const ls = ledges();
@@ -197,20 +197,33 @@ function bodiesBreakProps() {
     }
   }
 }
-// An item dropping over a prop, landing in one or left inside one by a resize, is moved in depth to
-// lie clear of it: to the nearest depth clear of every prop near its x, as two may stand close
-// together after a resize (#755). There is always one: each prop takes 26 of the depth, and few are
-// that near.
+// An item dropping over a prop, or left inside one by a resize, is moved to lie clear of it, on the
+// surface it lies on or falls to. On the floor it moves in depth, to the nearest depth clear of
+// every prop near its x, as two may stand close together after a resize (#755). There is always
+// one: each prop takes 26 of the depth, and few are that near.
 function clearOfProps(it) {
-  // One at rest is only in the way of the props on its own surface
-  const near = props.filter(p => Math.abs(it.x - p.x) < p.w / 2 + 8 && (!it.rest || p.s === surfaceOf(it)));
+  const s = it.rest ? surfaceOf(it) : surfaceUnder(it.x, it.z, groundY(it.z) - it.alt);
+  if (!isFloor(s)) { besideProps(it, s); return; }
+  const near = props.filter(p => p.s === s && Math.abs(it.x - p.x) < p.w / 2 + 8);
   const clear = z => z >= 0 && z <= DEPTH && !near.some(p => Math.abs(z - p.z) < PROP_D + 4 - 1e-6);   // Give or take float error
   if (clear(it.z)) return;
   const spots = near.flatMap(p => [p.z + PROP_D + 4, p.z - PROP_D - 4]).filter(clear);
   if (spots.length) it.z = spots.reduce((m, z) => (Math.abs(z - it.z) < Math.abs(m - it.z) ? z : m));
 }
-// Moves an item that has landed, or that a resize left inside a prop, clear of the props (#755,
-// #792), at the same screen height, so one on a ledge stays on its top
+// A ledge's top is at one screen height at every depth, so an item moved in depth would still be
+// drawn behind the prop. It moves along ledge s instead, to the nearest place where it is drawn
+// beside every prop there, or on a ledge too short for that to the end farther from them (#805)
+function besideProps(it, s) {
+  const on = props.filter(p => p.s === s), gap = p => p.w / 2 + itemHalf(it);
+  const at = x => on.some(p => Math.abs(x - p.x) < gap(p) - 1e-6);   // Give or take float error
+  if (!at(it.x)) return;
+  const spots = on.flatMap(p => [p.x - gap(p), p.x + gap(p)]).filter(x => fits(s, x) && !at(x));
+  const room = x => Math.min(...on.map(p => Math.abs(x - p.x)));
+  it.x = spots.length ? spots.reduce((m, x) => (Math.abs(x - it.x) < Math.abs(m - it.x) ? x : m))
+    : span(s).reduce((m, x) => (room(x) > room(m) ? x : m));
+}
+// Moves an item that is falling, or that a resize left inside a prop, clear of the props (#755,
+// #792), at the same screen height
 function moveClear(it) {
   const z = it.z;
   clearOfProps(it);
