@@ -1,9 +1,9 @@
 // Weather: rain or snow over the backdrop (issue #625, issue #620)
 import { cfg } from './config.js';
 import { rand } from './util.js';
-import { ctx, worldW, worldH, floorTop, DEPTH } from './world.js';
+import { ctx, S, worldW, worldH, floorTop, DEPTH } from './world.js';
 import { lightBackdrop } from './render.js';
-import { bgHash } from './background.js';
+import { bgHash, dojoPanes } from './background.js';
 
 // This round's weather ('' clear, 'rain' or 'snow'; see Weather below) and the game seconds it has
 // fallen for, which move the drops and flakes
@@ -19,7 +19,9 @@ function setWeatherT(v) { weatherT = v; }
 // seconds the weather has fallen for, so there is no state to keep: the weather stops with a pause
 // and slows with the slow-motion finish, a paused redraw draws the same picture, and a replay
 // draws the rain of its own moment. It flashes nothing, and it moves with the screen shake only
-// as the world does, so Reduce flashing and screen shake keeps it steady.
+// as the world does, so Reduce flashing and screen shake keeps it steady. The dojo is a room, so
+// there it falls only behind the paper windows, clipped to them; its effects stay the same on
+// every background (issue #730).
 const RAIN_FIRE = 0.7, RAIN_GLOW = 0.55;
 const RAIN_AREA = 3500, SNOW_AREA = 5000, WEATHER_MAX = 400;   // World area per drop and per flake, and the most drawn
 const RAIN_SLANT = 0.2;   // How far a drop drifts across for each unit it falls
@@ -34,6 +36,13 @@ function pickWeather() {
 function drawWeather() {
   const light = lightBackdrop(), t = weatherT, wide = worldW + 60;
   const wrap = x => ((x % wide) + wide) % wide - 30;
+  const indoors = cfg.bgTheme === 'dojo';
+  if (indoors) {
+    // The panes are in screen pixels, a world unit being S of them, as the backdrop is drawn
+    ctx.save(); ctx.beginPath();
+    for (const p of dojoPanes()) ctx.rect(p.x / S, p.y / S, p.w / S, p.h / S);
+    ctx.clip();
+  }
   ctx.beginPath();
   if (weather === 'rain') {
     const n = Math.min(WEATHER_MAX, Math.round(worldW * worldH / RAIN_AREA));
@@ -58,6 +67,7 @@ function drawWeather() {
     ctx.fillStyle = light ? 'rgba(105,120,148,0.7)' : 'rgba(235,240,248,0.8)';
     ctx.fill();
   }
+  if (indoors) ctx.restore();
 }
 
 export {

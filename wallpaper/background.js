@@ -90,21 +90,27 @@ function bgSkyline(c, floorY, lit) {
         if (bgHash(i * 131 + r * 112 + j) < lit) c.fillRect(wx, wy, 5 * u, 7 * u);
   }
 }
+// The dojo's paper windows, left to right, as { x, y, w, h } in screen pixels. bgPaint paints
+// them, and the weather falls only behind them (issue #730)
+function dojoPanes() {
+  const floorY = floorTop * S, u = bgUnit(), out = [];
+  const pw = Math.max(80 * u, SW / 7), top = SH * 0.08, bottom = floorY - SH * 0.05;
+  // As many windows (0.8 of a bay wide, 0.2 apart) as fit with a margin, the row centered on
+  // the wall so both ends keep the same gap (issue #725)
+  const n = Math.max(1, Math.floor((SW + pw * 0.2) / pw + 1e-9)), x0 = (SW - (n * pw - pw * 0.2)) / 2;
+  for (let k = 0; k < n; k++) out.push({ x: x0 + k * pw, y: top, w: pw * 0.8, h: bottom - top });
+  return out;
+}
 function bgPaint(c, theme, date) {
   const floorY = floorTop * S, u = bgUnit();
   c.fillStyle = cfg.bg; c.fillRect(0, 0, SW, SH);
   if (theme === 'dojo') {
     c.fillStyle = '#1a1510'; c.fillRect(0, 0, SW, floorY);
-    const pw = Math.max(80 * u, SW / 7), top = SH * 0.08, bottom = floorY - SH * 0.05;
-    // As many windows (0.8 of a bay wide, 0.2 apart) as fit with a margin, the row centered on
-    // the wall so both ends keep the same gap (issue #725)
-    const n = Math.max(1, Math.floor((SW + pw * 0.2) / pw + 1e-9)), x0 = (SW - (n * pw - pw * 0.2)) / 2;
-    for (let k = 0; k < n; k++) {
-      const x = x0 + k * pw;
-      c.fillStyle = '#29231a'; c.fillRect(x, top, pw * 0.8, bottom - top);
+    for (const { x, y: top, w, h } of dojoPanes()) {
+      c.fillStyle = '#29231a'; c.fillRect(x, top, w, h);
       c.fillStyle = '#1a1510';
-      for (let m = 1; m < 3; m++) c.fillRect(x + pw * 0.8 * m / 3 - u, top, 2 * u, bottom - top);
-      for (let m = 1; m < 4; m++) c.fillRect(x, top + (bottom - top) * m / 4 - u, pw * 0.8, 2 * u);
+      for (let m = 1; m < 3; m++) c.fillRect(x + w * m / 3 - u, top, 2 * u, h);
+      for (let m = 1; m < 4; m++) c.fillRect(x, top + h * m / 4 - u, w, 2 * u);
     }
     c.fillStyle = '#120e0a'; c.fillRect(0, floorY - 6 * u, SW, 6 * u);
     c.fillStyle = '#17120c'; c.fillRect(0, floorY, SW, SH - floorY);
@@ -176,4 +182,4 @@ function drawBackground(ox, oy) {
   ctx.drawImage(bg.canvas, 0, 0, SW, SH);
 }
 
-export { bg, bgHash, drawRand, drawBackground };
+export { bg, bgHash, drawRand, dojoPanes, drawBackground };
