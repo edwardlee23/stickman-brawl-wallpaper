@@ -256,9 +256,10 @@ test('Day and night lights none of its windows by day, 10% at dawn and dusk and 
     });
     const want = [];
     buildings.forEach(([, x, top, w1, h], i) => {
-      for (let wy = top + 10; wy < top + h - 12; wy += 16)
-        for (let wx = x + 7, j = 0; wx < x + w1 - 1 - 10; wx += 13, j++)
-          if (hash(i * 131 + wy * 7 + j) < share) want.push([wx, wy].join());
+      // Lit by building, row and column, so the same windows light at any screen size (#726)
+      for (let r = 0, wy = top + 10; wy < top + h - 12; wy = top + 10 + 16 * ++r)
+        for (let j = 0, wx = x + 7; wx < x + w1 - 1 - 10; wx = x + 7 + 13 * ++j)
+          if (hash(i * 131 + r * 112 + j) < share) want.push([wx, wy].join());
     });
     assert.ok(buildings.length > 3, 'no skyline at ' + hour);
     if (share) assert.ok(want.length > 5, want.length + ' windows at ' + hour);
