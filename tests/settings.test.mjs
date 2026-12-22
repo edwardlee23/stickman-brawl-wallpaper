@@ -90,6 +90,7 @@ const EXPECT = {
   clickblast: [true, (g, v) => assert.equal(g.cfg.clickBlast, v)],
   audioreactive: [true, (g, v) => assert.equal(g.cfg.audio, v)],
   audiostrength: [20, (g, v) => assert.equal(g.cfg.audioStrength, v / 100)],
+  signaturestyles: [true, (g, v) => assert.equal(g.cfg.signature, v)],
   slowmofinish: [true, (g, v) => assert.equal(g.cfg.slowmo, v)],
   knockoutreplay: [true, (g, v) => assert.equal(g.cfg.koReplay, v)],
   backgroundtheme: ['dojo', (g, v) => assert.equal(g.cfg.bgTheme, v)],

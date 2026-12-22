@@ -12,7 +12,7 @@ const byOrder = Object.keys(props).sort((a, b) => props[a].order - props[b].orde
 // The panel's groups, top to bottom (#729): Fight, Arena, Look, On screen, Sound and input, Moves.
 // Unique color sits under Mode, whose free-for-all it needs.
 const PANEL = [
-  'fightercount', 'gamemode', 'colorful', 'roundrules', 'gamespeed', 'figurescale',
+  'fightercount', 'gamemode', 'colorful', 'roundrules', 'gamespeed', 'figurescale', 'signaturestyles',
   'platforms', 'movingplatforms', 'props', 'items', 'weather',
   'backgroundtheme', 'backgroundcolor', 'linecolor', 'fighternames', 'headgear',
   'showhealth', 'showscore', 'slowmofinish', 'knockoutreplay', 'reducemotion',

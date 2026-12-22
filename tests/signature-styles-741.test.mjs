@@ -1,0 +1,186 @@
+// Signature styles (issue #741): with the setting on, each fighter gets a main style of those that
+// are on, picks its moves more often and keeps it from round to round. Off, nothing changes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadMain } from './load-main.mjs';
+import { SHOTS } from '../scripts/settings-shots.mjs';
+
+const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'super', 'magic', 'ninjutsu'];
+const DT = 1 / 60;
+const on = (...ids) => Object.fromEntries(STYLES.map(s => ['style' + s, { value: ids.includes(s) }]));
+
+// The fight on its own generator, from ?seed=, as a browser runs it
+function load({ seed = 1, count = 8, props = {}, ...o } = {}) {
+  const w = loadMain({ search: '?mode=ffa&count=' + count + '&seed=' + seed, random: null, look: false,
+    properties: { ...props }, ...o });
+  w.set = p => w.window.wallpaperPropertyListener.applyUserProperties(p);
+  return w;
+}
+const SIGNED = { signaturestyles: { value: true } };
+const mains = game => Array.from(game.fighters, f => f.main);
+const tally = list => { const n = {}; for (const s of list) n[s] = (n[s] || 0) + 1; return n; };
+// Every fighter's place, state, move and health after each step
+function record(game, seconds) {
+  const out = [];
+  for (let i = 0; i < seconds * 60; i++) {
+    game.update(DT);
+    out.push(game.fighters.map(f => [f.x, f.z, f.alt, f.hp, f.state, f.move ? f.move.id : '-'].join()).join(' '));
+  }
+  return out;
+}
+
+test('off, no fighter has a main style, and a fight is the one played after it was on and off again (#741)', () => {
+  const plain = load(), touched = load();
+  assert.deepEqual(mains(plain.game), Array(8).fill(null));
+  // Turning it on and off deals and takes back the styles without drawing a number of the fight's
+  touched.set(SIGNED); touched.set({ signaturestyles: { value: false } });
+  assert.deepEqual(mains(touched.game), Array(8).fill(null));
+  assert.deepEqual(record(touched.game, 30), record(plain.game, 30));
+});
+
+test('with one style on, or none, the fight is the one without the setting (#741)', () => {
+  for (const styles of [on('sumo'), on('magic'), on()]) {
+    const a = load({ props: styles }), b = load({ props: { ...styles, ...SIGNED } });
+    assert.deepEqual(record(b.game, 30), record(a.game, 30));
+  }
+});
+
+test('as few fighters as possible share a style, and the seed fixes who has which (#741)', () => {
+  const orders = new Set();
+  for (const seed of [1, 2, 3, 4]) for (const count of [2, 6, 9, 16]) {
+    const list = mains(load({ seed, count, props: SIGNED }).game), n = Object.values(tally(list));
+    assert.equal(n.length, Math.min(count, 9), count + ' fighters: ' + list);
+    assert.ok(Math.max(...n) - Math.min(...n) <= 1, count + ' fighters: ' + list);
+    assert.deepEqual(mains(load({ seed, count, props: SIGNED }).game), list);
+    if (count === 9) orders.add(list.join());
+  }
+  assert.equal(orders.size, 4, 'the seeds deal alike');
+  // Only the styles that are on are dealt
+  const few = mains(load({ count: 6, props: { ...on('judo', 'magic', 'sumo'), ...SIGNED } }).game);
+  assert.deepEqual(tally(few), { judo: 2, magic: 2, sumo: 2 });
+});
+
+test('a fighter keeps its main style from round to round (#741)', () => {
+  const { game } = load({ props: SIGNED });
+  const was = mains(game), first = game.fighters[0];
+  assert.ok(was.every(s => STYLES.includes(s)), was.join());
+  game.newRound(true);
+  assert.notEqual(game.fighters[0], first);
+  assert.deepEqual(mains(game), was);
+});
+
+test('a style turned off in mid-fight is dealt again to the fighters who had it, and to them alone (#741)', () => {
+  for (const count of [6, 9, 16]) {
+    const w = load({ count, props: SIGNED }), was = mains(w.game), gone = was[0], first = w.game.fighters[0];
+    w.set({ ['style' + gone]: { value: false } });
+    assert.equal(w.game.fighters[0], first, 'a new round began');
+    const now = mains(w.game);
+    for (const [i, s] of was.entries()) {
+      if (s === gone) assert.ok(now[i] && now[i] !== gone, '#' + i + ' has ' + now[i]);
+      else assert.equal(now[i], s, '#' + i);
+    }
+    // Turned on again, no style is shared more than it must be
+    w.set({ ['style' + gone]: { value: true } });
+    const n = tally(mains(w.game)), counts = STYLES.map(s => n[s] || 0);
+    assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, JSON.stringify(n));
+  }
+});
+
+test('each fighter picks its main style clearly more often than the others do, and still picks other styles (#741)', () => {
+  // picks[main][style]: the moves fighters of that main style started, reactions left out
+  const picks = Object.fromEntries(STYLES.map(s => [s, Object.fromEntries(STYLES.map(t => [t, 0]))]));
+  for (const seed of [1, 2, 3]) {
+    const { game } = load({ seed, count: 9, props: SIGNED }), was = new WeakMap();
+    for (let i = 0; i < 60 * 150; i++) {
+      game.update(DT);
+      for (const f of game.fighters) {
+        const m = f.state === 'attack' ? f.move : null;
+        if (m && m !== was.get(f) && !m.reactive && m.style !== 'items') picks[f.main][m.style]++;
+        was.set(f, m);
+      }
+    }
+  }
+  const share = (main, s) => picks[main][s] / Object.values(picks[main]).reduce((a, b) => a + b);
+  for (const s of STYLES) {
+    const total = Object.values(picks[s]).reduce((a, b) => a + b);
+    assert.ok(total > 60, s + ': only ' + total + ' moves');
+    const own = share(s, s), next = Math.max(...STYLES.filter(o => o !== s).map(o => share(o, s)));
+    assert.ok(own > 1.3 * next && own > next + 0.1, s + ': ' + own.toFixed(2) + ' of its own fighter, ' + next.toFixed(2) + ' of another');
+    const others = STYLES.filter(o => o !== s && picks[s][o] > 0).length;
+    assert.ok(own < 0.8 && others >= 4, s + ' picks ' + JSON.stringify(picks[s]));
+  }
+});
+
+// Two fighters standing 30 apart, fighter 0 with the given main style
+function pair(main, random) {
+  const { game } = loadMain({ random, look: false });
+  const [a, b] = game.fighters;
+  Object.assign(a, { x: 600, z: 60, facing: 1, target: b, main }); Object.assign(b, { x: 630, z: 60, facing: -1, target: a });
+  for (const f of [a, b]) f.W = f.joints();
+  return { game, a, b };
+}
+const ROLLS = Array.from({ length: 20 }, (_, i) => i / 20);
+// The styles act() has fighter 0 start a move of, over every roll
+const started = (main, act) => new Set(ROLLS.map(r => { const p = pair(main, r); act(p); return p.a.move && p.a.move.style; }));
+
+test('the follow-up of a teleport prefers the main style, and takes any other without one there (#741)', () => {
+  const follow = ({ a }) => a.followUp();
+  assert.ok(started(null, follow).size > 2);
+  assert.deepEqual([...started('muaythai', follow)], ['muaythai']);
+  assert.deepEqual([...started('ninjutsu', follow)], ['ninjutsu']);
+  assert.ok(started('judo', follow).size > 2, 'judo has no follow-up');
+});
+
+test('the counter of a parry prefers the main style (#741)', () => {
+  const parry = ({ game, a, b }) => { b.startMove(game.MOVE_BY.jab, true); a.parry(b, { x: 615, y: 300 }); };
+  assert.ok(started(null, parry).size > 1);
+  for (const s of ['boxing', 'sumo']) assert.deepEqual([...started(s, parry)], [s]);
+});
+
+test('a strike that meets a strike prefers the main style (#741)', () => {
+  // The roll that has a warned fighter meet the strike, then one for which strike it throws
+  const meet = main => {
+    const out = new Set();
+    for (const r of ROLLS) {
+      const rolls = [];
+      const { game, a, b } = pair(main, () => (rolls.length ? rolls.shift() : 0.5));
+      b.x = 640; b.W = b.joints(); a.nextMove = null;
+      rolls.push(0.64, r);
+      b.startMove(game.MOVE_BY.hook);
+      out.add(a.move && a.move.style);
+    }
+    return out;
+  };
+  assert.deepEqual([...meet(null)].sort(), ['boxing', 'sumo']);
+  for (const s of ['boxing', 'sumo']) assert.deepEqual([...meet(s)], [s]);
+});
+
+test('the next strike of a combo prefers the main style (#741)', () => {
+  const next = main => {
+    const out = new Set();
+    for (let x = 612; x <= 660; x += 4) for (const r of ROLLS) {
+      const { game, a, b } = pair(main, r);
+      b.x = x;
+      a.startMove(game.MOVE_BY.lowkick, true);
+      b.setState('hit'); b.dur = 0.5; a.chain = b;
+      if (a.chainOn()) out.add(x + ' ' + a.move.style);
+    }
+    return out;
+  };
+  const free = next(null), styles = new Set([...free].map(k => k.split(' ')[1]));
+  assert.ok(styles.size > 1, [...free].join());
+  for (const s of styles) {
+    const own = next(s);
+    // Where a strike of the main style reaches, no other is thrown; elsewhere the choice is as before
+    const at = new Set([...free].filter(k => k.endsWith(' ' + s)).map(k => k.split(' ')[0]));
+    assert.deepEqual([...own].sort(), [...free].filter(k => k.endsWith(' ' + s) || !at.has(k.split(' ')[0])).sort(), s);
+  }
+});
+
+test('the picture names each fighter after the style it was dealt (#741)', () => {
+  const NAMES = { boxing: 'Boxing', muaythai: 'Muay Thai', taekwondo: 'Taekwondo', judo: 'Judo', wrestling: 'Wrestling', sumo: 'Sumo',
+    super: 'Specials', magic: 'Magic', ninjutsu: 'Ninjutsu' };
+  const shot = SHOTS.find(s => s.name === 'signature-styles');
+  const { game } = loadMain({ search: shot.query + '&seed=' + shot.seed, random: null, properties: shot.props });
+  assert.equal(shot.props.fighternames.value, mains(game).map(s => NAMES[s]).join(', '));
+});

@@ -24,6 +24,7 @@ const cfg = {
   audio: false,         // React to music (Wallpaper Engine's audio listener)
   audioStrength: 0.5,   // 0 to 1
   clickBlast: false,    // a click on the wallpaper launches the fighters near it
+  signature: false,     // Signature styles: each fighter has a main style it picks more often
   rules: 'normal',      // Round rules: 'normal' | 'king' | 'ladder' | 'survival' | 'tournament'
   platforms: false,     // floating platforms, off by default
   moving: false,        // Moving platforms: some floating ledges drift, off by default

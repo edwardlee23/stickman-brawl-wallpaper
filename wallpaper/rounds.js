@@ -80,6 +80,30 @@ function drawScore() {
   ctx.globalAlpha = 1;
 }
 
+// ---------- Signature styles (issue #741) ----------
+// The order the styles are dealt in, from the seed but not from fightRand: a deal never shifts the fight's numbers
+const deck = Object.keys(cfg.styles), deckRand = mulberry((SEED ^ 0x27d4eb2f) >>> 0);
+for (let i = deck.length - 1; i > 0; i--) {
+  const j = Math.floor(deckRand(0, i + 1));
+  [deck[i], deck[j]] = [deck[j], deck[i]];
+}
+let dealt = [];   // The main style of each fighter number, kept from round to round
+// Deals each fighter without a main style that is on the one the fewest have. With fewer than two
+// styles on there is nothing to prefer, and nobody has one
+function dealStyles() {
+  const on = deck.filter(s => cfg.styles[s]);
+  if (!cfg.signature || on.length < 2) dealt = [];
+  else {
+    dealt = fighters.map((_, i) => (on.includes(dealt[i]) ? dealt[i] : null));
+    const n = s => dealt.filter(d => d === s).length;
+    const fewest = () => on.reduce((a, b) => (n(b) < n(a) ? b : a)), most = () => on.reduce((a, b) => (n(b) > n(a) ? b : a));
+    for (let i = 0; i < dealt.length; i++) dealt[i] ??= fewest();
+    // A style turned back on takes over from the styles most fighters share
+    while (n(most()) - n(fewest()) > 1) dealt[dealt.lastIndexOf(most())] = fewest();
+  }
+  for (const f of fighters) f.main = dealt[f.id] ?? null;
+}
+
 // ---------- Rounds ----------
 // decided: the round before ended with a winner or a draw and its banner ran out. Any other
 // new round (a time-out, a reset from the settings panel, the first) restores everyone.
@@ -117,6 +141,7 @@ function newRound(decided = false) {
     f.facing = teams ? (i % 2 ? -1 : 1) : x < worldW / 2 ? 1 : -1;
     fighters.push(f);
   }
+  dealStyles();
   applyRoundRules(prev, decided);
   pickDrifts();    // Which ledges drift this round (#625)
   layoutProps();   // Broken props come back (#625)
@@ -387,6 +412,6 @@ function drawCrown(J, alpha) {
 
 export {
   roundOver, roundTimer, roundTime, setRoundTime, score, fitFont, drawScore, newRound, winnerText,
-  winnerColor, checkRound, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting, ruleTarget,
-  roundRulesStep, drawCrown
+  winnerColor, checkRound, dealStyles, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting,
+  ruleTarget, roundRulesStep, drawCrown
 };
