@@ -248,7 +248,8 @@ test('a teleport or a lightning call at a knocked-out target ends at once', () =
 
 // The mark goes down 0.15 s into the cast and the bolt falls on it at 0.75 s: aimed where the target
 // will be when it falls, it lands on a target walking at a steady speed, and inReach says so (#669)
-for (const speed of [40, 90, 200]) {
+// 110 is the fastest a fighter walks; faster on the ground it slows, which tests/lightning-lead-750.test.mjs covers
+for (const speed of [40, 90, 110]) {
   test(`lightning strikes a target walking at ${speed} px/s where it is when the bolt falls (#669)`, () => {
     const { game, window } = loadMain({ search: '?count=2&mode=ffa', random: () => 0.99, expose: 'window.__in = { inReach, REACH };' });
     const [a, e] = game.fighters, { inReach, REACH } = window.__in, m = byId(game, 'lightning');

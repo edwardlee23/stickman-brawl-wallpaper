@@ -4,7 +4,7 @@
 import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
 import { VICTORIES } from './skeleton.js';
-import { FLOOR, layoutPlatforms, placeOn } from './platforms.js';
+import { FLOOR, layoutPlatforms, placeOn, surfaceUnder, topY } from './platforms.js';
 import { ragView } from './ragdoll.js';
 import { newRound, ladderQueue, layoutWaiting } from './rounds.js';
 import { items } from './items.js';
@@ -90,6 +90,13 @@ function resize() {
   placeProps();
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
+  // A lightning mark moves as the fighters do, onto the surface now under it, and the bolt falls on
+  // it, or a narrower screen leaves both past the wall (issue #753)
+  for (const o of fx) {
+    if (o.type !== 'mark') continue;
+    o.x = placeOn(FLOOR, ladder && oldW > 0 ? o.x * worldW / oldW : o.x);
+    o.y = topY(surfaceUnder(o.x, o.z, -Infinity), o.z);
+  }
   // A crack in the right wall moves with that wall, or it floats mid-screen (issue #388), and so
   // do the chips flung off it (issue #500)
   if (oldW > 0 && worldW !== oldW) {

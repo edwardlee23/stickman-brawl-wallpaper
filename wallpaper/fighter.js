@@ -27,7 +27,7 @@ import { sfx } from './sound.js';
 import { RAG_H, makeRag, stepRag } from './ragdoll.js';
 import {
   segDist, lineEnd, shotPath, hitTest, WARN_PAD, REACH, fkOf, poseJoint, reachOf, inBand, reachable,
-  inReach
+  inReach, aheadX
 } from './reach.js';
 import { pickTarget, altSeen, pickMove } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
@@ -1517,10 +1517,10 @@ class Fighter {
       this.aura = 0.6;
       if (this.st >= R.mark) {
         if (!t || !t.alive) { this.endMove(); return; }
-        // Mark where the target will be when the bolt falls there, lead seconds later (#669)
-        md.ph = 'mark'; md.x = placeOn(FLOOR, t.x + t.vx * R.lead); md.z = t.z;
+        // Mark where the target will be when the bolt falls there, lead seconds later (#669, #750)
+        md.ph = 'mark'; md.x = aheadX(t, R.lead); md.z = t.z;
         this.boltEnd();
-        md.mark = addFx({ type: 'mark', x: md.x, y: md.gy, dur: 0.6, col: ELEMENT.bolt }); md.markX = md.x;
+        md.mark = addFx({ type: 'mark', x: md.x, y: md.gy, z: md.z, dur: 0.6, col: ELEMENT.bolt }); md.markX = md.x;
       }
     } else if (md.ph === 'mark') {
       lerpPose(this.pose, CALL, Math.min(1, dt * 14), this.pose);
@@ -1528,7 +1528,8 @@ class Fighter {
       if (this.st >= R.strike) {
         md.ph = 'rec'; md.t0 = this.st;
         // Found again as it falls: platforms turned off or a resize since the mark move it (issue #390).
-        // It falls as far from where it was aimed as a drifting ledge carried the mark (#673)
+        // It falls as far from where it was aimed as a drifting ledge (#673) or a resize (#753)
+        // carried the mark
         if (md.mark) md.x += md.mark.x - md.markX;
         this.boltEnd();
         const gy = md.gy, pts = [];
