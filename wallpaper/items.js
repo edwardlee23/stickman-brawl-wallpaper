@@ -11,7 +11,7 @@ import { shotPath, REACH, inReach } from './reach.js';
 import { roundOver } from './rounds.js';
 import { burst } from './shots.js';
 import { props, clearOfProps } from './props.js';
-import { path, ink } from './render.js';
+import { path, ink, lineInk } from './render.js';
 
 // ---------- Items ----------
 // Optional pick-ups (the Items setting): every 8 to 15 s a staff, a boomerang or a heart
@@ -247,7 +247,7 @@ function drawItems() {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const it of items) {
     const x = it.x, y = groundY(it.z) - it.alt - 6 - (it.rest ? Math.abs(Math.sin(it.t * 3)) * 3 : 0);
-    ctx.globalAlpha = 0.12; ctx.fillStyle = cfg.line;
+    ctx.globalAlpha = 0.12; ctx.fillStyle = lineInk(0.12);
     // On the surface under it the whole fall, a platform top or the floor (issue #218)
     const s = it.rest ? it.alt : platformAlt(x, it.z, groundY(it.z) - it.alt);
     ctx.beginPath(); ctx.ellipse(x, groundY(it.z) - s, 8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
@@ -260,10 +260,10 @@ function drawItems() {
       ctx.bezierCurveTo(x + 5, y - 8, x + 9, y - 1, x, y + 6);
       ctx.fill(); ctx.stroke();
     } else if (it.kind === 'staff') {
-      ctx.strokeStyle = WOOD; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
       path({ x: x - 18, y: y + 3 }, { x: x + 18, y: y - 3 });
     } else {
-      ctx.strokeStyle = BOOMERANG_COL; ctx.lineWidth = 3;
+      ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 3;
       boomerangPath(x, y, -Math.PI / 2, 9);
     }
   }
@@ -276,10 +276,10 @@ function drawHeld(f) {
   ctx.globalAlpha = f.alpha; ctx.lineCap = 'round';
   if (f.held.kind === 'staff') {
     const hit = f.move && f.move.staff ? f.move.hit : 'hF', H = J[hit], T = staffTip(J, hit);
-    ctx.strokeStyle = WOOD; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
     path({ x: H.x - (T.x - H.x) * 0.35, y: H.y - (T.y - H.y) * 0.35 }, T);
   } else {
-    ctx.strokeStyle = BOOMERANG_COL; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 2.5;
     boomerangPath(J.hF.x, J.hF.y, -Math.PI / 2, 7);
   }
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';

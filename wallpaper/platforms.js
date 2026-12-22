@@ -6,6 +6,7 @@ import { ctx, worldW, floorTop, G, groundY, FIG_TOP, fighters, fx } from './worl
 import { DEBRIS_G } from './fx.js';
 import { items } from './items.js';
 import { props } from './props.js';
+import { lineInk } from './render.js';
 
 // ---------- Surfaces ----------
 // What a point stands on, and where that surface ends (issue #627). The floor and each floating
@@ -251,10 +252,10 @@ function ragCorners(r) {
   }
 }
 function drawPlatforms() {
-  ctx.fillStyle = cfg.line;
+  const top = lineInk(0.85), under = lineInk(0.15);
   for (const p of platforms) {
-    ctx.globalAlpha = 0.85; ctx.fillRect(p.x0, p.y, p.x1 - p.x0, 2.5);
-    ctx.globalAlpha = 0.15; ctx.fillRect(p.x0 + 3, p.y + 2.5, p.x1 - p.x0 - 6, 4);
+    ctx.fillStyle = top; ctx.globalAlpha = 0.85; ctx.fillRect(p.x0, p.y, p.x1 - p.x0, 2.5);
+    ctx.fillStyle = under; ctx.globalAlpha = 0.15; ctx.fillRect(p.x0 + 3, p.y + 2.5, p.x1 - p.x0 - 6, 4);
   }
   ctx.globalAlpha = 1;
 }

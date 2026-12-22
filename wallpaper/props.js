@@ -8,7 +8,7 @@ import { FLOOR, isFloor, surfaceOf, topY, span, chipLand, ledges } from './platf
 import { spawnSparks, addFx, dust, debris } from './fx.js';
 import { sfx } from './sound.js';
 import { items } from './items.js';
-import { path } from './render.js';
+import { path, lineInk } from './render.js';
 
 // ---------- Props (issue #625) ----------
 // Optional breakable scenery (the Props setting, off by default): crates and barrels that stand
@@ -213,7 +213,7 @@ function clearOfProps(it) {
 // a dark outline, which reads on a dark or a light backdrop and on every theme; a cracked one shows it
 function drawProp(p) {
   const b = propBase(p), l = p.x - p.w / 2, t = b - p.h;
-  ctx.globalAlpha = 0.12; ctx.fillStyle = cfg.line;
+  ctx.globalAlpha = 0.12; ctx.fillStyle = lineInk(0.12);
   ctx.beginPath(); ctx.ellipse(p.x, b, p.w * 0.6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1; ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 1.4; ctx.lineJoin = 'round';
   if (p.kind === 'crate') {

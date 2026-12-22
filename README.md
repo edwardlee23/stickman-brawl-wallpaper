@@ -135,7 +135,8 @@ The day and night sky at 6:00, 12:00, 18:00 and 23:00:
 With "Plain (background color)", "Background color" sets the flat background.
 "Line color" sets the color of the lines with every background; with "Unique
 color per fighter in free-for-all" off, the fighters are drawn in the line
-color too.
+color too. A line color too close to the background to be seen is drawn darker
+or lighter.
 
 ![A light background with dark lines, and a navy background with yellow lines](docs/images/colors.png)
 
