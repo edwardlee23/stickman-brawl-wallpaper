@@ -79,6 +79,9 @@ const lineInk = (alpha = TAG_ALPHA) => {
     return c === cfg.line || alpha === TAG_ALPHA ? c : inkOn(cfg.line, on, alpha);
   });
 };
+// The Line color for a line that has to stand 3:1 at alpha itself, as the bracket's faint ones do:
+// lineInk keeps a color that stands only at TAG_ALPHA (issue #807)
+const lineClear = alpha => kept('clear|' + lineBackdrop() + '|' + cfg.line + '|' + alpha, () => inkOn(cfg.line, lineBackdrop(), alpha, 3, INK_MIN));
 // Unique colors: newRound spreads the hues, and fighters take three lightness levels in turn by
 // number, so neighbors in hue differ in lightness too and 16 fighters still look apart (issue
 // #727). A level is a CIE L* (perceived lightness), the same for every hue: SHADE thirds of the way
@@ -688,6 +691,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lineInk, lineText,
+  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lineInk, lineClear, lineText,
   clearer, render, drawScene
 };

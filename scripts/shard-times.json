@@ -215,6 +215,7 @@
   "tests/recorder-click-clock-595.test.mjs": 2.5,
   "tests/recorder-linked-path-594.test.mjs": 6.7,
   "tests/recorder-pins.test.mjs": 2.7,
+  "tests/replay-framing-806.test.mjs": 6.9,
   "tests/repo-config-guards.test.mjs": 20.3,
   "tests/resize-walls.test.mjs": 2.5,
   "tests/resize.test.mjs": 1.4,

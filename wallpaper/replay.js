@@ -2,7 +2,7 @@
 import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
 import {
-  ctx, SW, SH, S, worldW, groundY, fighters, setFighters, sparks, fx, shots, shake, setShake,
+  ctx, SW, SH, S, worldW, worldH, groundY, fighters, setFighters, sparks, fx, shots, shake, setShake,
   lastKO, slowmoZoom, setSlowmoT
 } from './world.js';
 import { ledgeSnap, ledgePut } from './platforms.js';
@@ -31,15 +31,19 @@ import { STEP, copyJoints, LERP_JUMP } from './main.js';
 // Nothing is kept with the setting off. At 16 fighters the full buffer (150 steps of 16 bodies)
 // measured about 10 MB of heap in Node, the most it holds at any fighter count.
 const REPLAY_STEPS = 150, REPLAY_TAIL = 45, REPLAY_RATE = 0.5, REPLAY_ZOOM = 0.3;
+// The zoom keeps the hip of the body knocked out this far inside the picture, in world units before
+// the zoom, and its center moves at most REPLAY_PAN a step to do so (issue #806)
+const REPLAY_MARGIN = 60, REPLAY_PAN = 40;
 // phase: null, 'tail' (the steps after the knockout) or 'play'; pos: the step drawn, from 0;
-// at: the world point the view zooms toward, where the body knocked out lay as the round ended
-const replay = { buf: [], phase: null, tail: 0, pos: 0, at: null };
-function replayClear() { replay.buf.length = 0; replay.phase = null; replay.tail = 0; replay.pos = 0; replay.at = null; }
+// at: where the body knocked out lay as the round ended, and id: its number; way: the world point
+// the view zooms toward at each step
+const replay = { buf: [], phase: null, tail: 0, pos: 0, at: null, id: null, way: null };
+function replayClear() { replay.buf.length = 0; replay.phase = null; replay.tail = 0; replay.pos = 0; replay.at = null; replay.way = null; }
 // Called by checkRound() as a round ends: a replay follows if one is on and there was a knockout
 function startReplay() {
   if (!cfg.koReplay || !lastKO || !replay.buf.length) return;
   const f = lastKO, p = f.rag ? f.rag.pts.hip : { x: f.x, y: groundY(f.z) - f.alt };
-  replay.at = { x: p.x, y: p.y }; replay.phase = 'tail'; replay.tail = REPLAY_TAIL;
+  replay.at = { x: p.x, y: p.y }; replay.id = f.id; replay.phase = 'tail'; replay.tail = REPLAY_TAIL;
 }
 // The fields of a fighter that drawing reads as they are; the rest are copied below
 const SNAP_KEYS = ['id', 'team', 'hue', 'x', 'z', 'alt', 'state', 'invis', 'alpha', 'dash', 'vx', 'time', 'aura', 'move',
@@ -68,7 +72,7 @@ function recordReplay() {
   // The slow-motion finish ends as the replay starts: its clock runs on real time, which the replay
   // does not hand it, so at 200-300% Speed, where the tail ends before the slow motion does, the
   // rest of it came back after the replay, zoom and all (#678). The replay ends on the plain view.
-  if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; setSlowmoT(-1); }
+  if (replay.phase === 'tail' && --replay.tail <= 0) { replay.phase = 'play'; replay.pos = 0; replay.way = replayWay(); setSlowmoT(-1); }
 }
 // Moves the replay on by real seconds; false once it has ended. A frame that passes the last
 // step draws it, so the replay ends on the step the fight goes on from.
@@ -78,13 +82,36 @@ function replayRun(real) {
   replayClear();
   return false;
 }
+// Where the view zooms toward at each step: where the body lay as the round ended, moved only as
+// far as it takes to keep the body in the picture, before the knockout and as it flies on after it
+// (issue #806). It is worked out at the full zoom: a point in the picture there and without the zoom
+// is in it at every zoom between.
+function replayWay() {
+  const hips = replay.buf.map(r => r.fighters.find(f => f.id === replay.id)?.V?.hip || replay.at);
+  const xs = keepIn(hips.map(p => p.x), replay.at.x, worldW), ys = keepIn(hips.map(p => p.y), replay.at.y, worldH);
+  return xs.map((x, i) => ({ x, y: ys[i] }));
+}
+// One axis of it: the center nearest to at, at each step, that keeps v in a picture size long. The
+// center stays between 0 and size, so the view never shows past the picture's edge. Each step's
+// limits reach the steps around it, looser by REPLAY_PAN a step, so the view starts early for a fast
+// body or a teleport instead of jumping; where that leaves no room it takes the middle.
+function keepIn(vs, at, size) {
+  const z = 1 + REPLAY_ZOOM, m = Math.min(REPLAY_MARGIN * z, size / 2), n = vs.length;
+  const lo = vs.map(v => clamp((v * z - size + m) / REPLAY_ZOOM, 0, size));
+  const hi = vs.map(v => clamp((v * z - m) / REPLAY_ZOOM, 0, size));
+  const reach = (i, j) => { lo[i] = Math.max(lo[i], lo[j] - REPLAY_PAN); hi[i] = Math.min(hi[i], hi[j] + REPLAY_PAN); };
+  for (let i = 1; i < n; i++) reach(i, i - 1);
+  for (let i = n - 2; i >= 0; i--) reach(i, i + 1);
+  return lo.map((l, i) => (l > hi[i] ? (l + hi[i]) / 2 : clamp(at, l, hi[i])));
+}
 // The replay's zoom: in over the first 30% of it, out again over the last 15%, so it ends on the
 // view the fight goes on with; null with Reduce motion on
 function replayZoom() {
-  if (cfg.reduceMotion || !replay.at) return null;
+  if (cfg.reduceMotion || !replay.way) return null;
   const u = replay.pos / Math.max(1, replay.buf.length - 1);
   const z = 1 + REPLAY_ZOOM * ease(clamp(u / 0.3, 0, 1)) * (1 - ease(clamp((u - 0.85) / 0.15, 0, 1)));
-  return { z, cx: clamp(replay.at.x * S, 0, SW), cy: clamp(replay.at.y * S, 0, SH) };
+  const i = Math.floor(replay.pos), a = replay.way[i], b = replay.way[Math.min(i + 1, replay.way.length - 1)], k = replay.pos - i;
+  return { z, cx: clamp((a.x + (b.x - a.x) * k) * S, 0, SW), cy: clamp((a.y + (b.y - a.y) * k) * S, 0, SH) };
 }
 // This frame's zoom: the replay's while it plays, else the slow-motion finish's
 const viewZoom = () => (replay.phase === 'play' ? replayZoom() : slowmoZoom());
