@@ -260,7 +260,8 @@ test('name tags: a tag is drawn in its fighter\'s color', () => {
   assert.equal(tags.length, 3);
   for (const [c, i] of tags) {
     const f = game.fighters.find(f => game.nameOf(f) === c[1]);
-    assert.equal(fillBefore(calls, i), `hsl(${f.hue},80%,66%)`, c[1]);
+    assert.equal(fillBefore(calls, i), game.colorOf(f), c[1]);
+    assert.match(fillBefore(calls, i), /^hsl\(/, c[1]);
   }
 });
 

@@ -36,7 +36,7 @@ import {
   props, propsLaid, layoutProps, placeProps, breakProp, standClear, bodiesBreakProps
 } from './props.js';
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
-import { parseNames, nameOf, gearOf, render } from './render.js';
+import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
 import { bg } from './background.js';
 import { replay, replayClear, recordReplay, replayRun } from './replay.js';
 
@@ -342,7 +342,7 @@ Object.assign(window.__stickmanBrawl, { L, fk, MOVE_BY, STAFF_MOVE, STAFF_STRIKE
   ragCorners, updateShots, updateItems, steerBoomerang, LOOK, GUARD, WALK, walkPose, FOLLOW, LAG, VICTORIES, victoryOf, TAUNTS });
 Object.defineProperty(window.__stickmanBrawl, 'worldW', { get: () => worldW });
 Object.assign(window.__stickmanBrawl, { props, breakProp, layoutProps });
-Object.assign(window.__stickmanBrawl, { nameOf, gearOf, newRound, render });
+Object.assign(window.__stickmanBrawl, { nameOf, gearOf, colorOf, newRound, render });
 Object.defineProperty(window.__stickmanBrawl, 'winnerText', { get: winnerText });
 Object.defineProperty(window.__stickmanBrawl, 'tournament', { get: () => tourney });
 Object.defineProperty(window.__stickmanBrawl, 'roundOver', { get: () => roundOver });

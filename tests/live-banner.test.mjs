@@ -50,8 +50,9 @@ test('the win banner color follows Unique colors and Line color changed during i
   const w = load();
   w.we.applyUserProperties({ colorful: { value: true }, linecolor: { value: '1 1 1' } });
   firstWins(w.game);
-  const hue = w.game.fighters[0].hue;
-  assert.equal(w.banner('#1 WINS!').color, `hsl(${hue},80%,66%)`);
+  const f = w.game.fighters[0];
+  assert.equal(w.banner('#1 WINS!').color, w.game.colorOf(f, true));
+  assert.match(w.banner('#1 WINS!').color, new RegExp('^hsl\\(' + f.hue + ','));
   w.we.applyUserProperties({ colorful: { value: false } });
   assert.equal(w.banner('#1 WINS!').color, 'rgb(255,255,255)');
   w.we.applyUserProperties({ linecolor: { value: '1 0 0' } });

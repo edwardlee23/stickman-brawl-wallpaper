@@ -52,7 +52,7 @@ function drawScore() {
     for (const o of top) {
       if (parts.length) parts.push(['  ', null]);
       const f = fighters[o.id];
-      parts.push([(f ? labelOf(f) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f) : cfg.line]);
+      parts.push([(f ? labelOf(f) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f, true) : cfg.line]);
     }
   }
   if (!parts.length) return;
@@ -100,7 +100,9 @@ function newRound(decided = false) {
     } else {
       x = 40 + (worldW - 80) * (i + 0.5) / n + rand(-10, 10);
     }
-    const f = new Fighter(i, x, rand(0, DEPTH), team, (i * 360 / n + 10) % 360);
+    // Hues evenly spread, starting where the three lightness levels (tint in render.js) keep
+    // every pair of 2 to 16 fighters apart (issue #727)
+    const f = new Fighter(i, x, rand(0, DEPTH), team, (i * 360 / n + 30) % 360);
     f.facing = cfg.mode === 'teams' ? (team ? -1 : 1) : x < worldW / 2 ? 1 : -1;
     fighters.push(f);
   }
@@ -113,7 +115,7 @@ function newRound(decided = false) {
 // changed while it shows is seen at once, as on the name tags and the score (issue #391)
 const winnerText = () => !roundWinner ? 'DRAW' : cfg.mode === 'teams' ? TEAM_NAME[roundWinner.team] + ' WINS!'
   : labelOf(roundWinner) + (tourney && tourney.champion === roundWinner.id ? ' CHAMPION!' : ' WINS!');
-const winnerColor = () => (roundWinner ? colorOf(roundWinner) : cfg.line);
+const winnerColor = () => (roundWinner ? colorOf(roundWinner, true) : cfg.line);
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
 // a stalled round ends after 150 real seconds at any Speed (issue #533). frame() counts the
@@ -307,7 +309,7 @@ function drawBracket(ox, oy) {
       const lost = r < R && t.rounds[r][j >> 1].w !== null && t.rounds[r][j >> 1].w !== id;
       ctx.globalAlpha = lost ? 0.35 : inNow(r, j) || r === R ? 1 : 0.85;
       ctx.lineWidth = 2.5; ctx.strokeStyle = '#000000'; ctx.strokeText(text, r * BR_COL + 1, lineY(r, j) - 2);
-      ctx.fillStyle = f ? colorOf(f) : cfg.line; ctx.fillText(text, r * BR_COL + 1, lineY(r, j) - 2);
+      ctx.fillStyle = f ? colorOf(f, true) : cfg.line; ctx.fillText(text, r * BR_COL + 1, lineY(r, j) - 2);
     }
   }
   ctx.globalAlpha = 1;

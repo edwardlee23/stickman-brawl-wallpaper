@@ -239,7 +239,7 @@ test('a knockout hit stops the fight for 0.16 s', () => {
 
 test('fighters get evenly spread hues', () => {
   const { game } = load('?count=4&mode=ffa');
-  assert.deepEqual([...game.fighters.map(f => f.hue)], [10, 100, 190, 280]);
+  assert.deepEqual([...game.fighters.map(f => f.hue)], [30, 120, 210, 300]);
 });
 
 // A heart at rest dx from a hurt fighter's hip; returns whether it was picked up
