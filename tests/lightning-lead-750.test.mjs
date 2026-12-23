@@ -62,6 +62,13 @@ test('lightning lands on a target whose dash runs into its own target, which it 
   assert.ok(past > 5, 'only ' + past + ' ran past');
 });
 
+test('lightning is not cast at a fighter in a wall run, which leaps off before the bolt falls (#853)', () => {
+  for (const type of ['wallrun', 'fireball']) {
+    const r = cast(400, (e, game) => e.startMove(game.MOVE_BY[type]), { at: 0 });
+    assert.equal(r.reach, type !== 'wallrun', type);
+  }
+});
+
 test('lightning lands on a target that leaps, and on one dashing through the air (#750)', () => {
   lands(cast(500, e => { Object.assign(e, { va: 560, alt: 1, vx: e.facing * 250 }); e.setState('air'); }));
   lands(cast(500, e => { Object.assign(e, { va: 60, alt: 60, vx: e.facing * 560, dash: 0.25, dashed: true, dj: true }); e.setState('air'); }));
