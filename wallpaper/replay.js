@@ -117,6 +117,8 @@ function replayZoom() {
 }
 // This frame's zoom: the replay's while it plays, else the slow-motion finish's
 const viewZoom = () => (replay.phase === 'play' ? replayZoom() : slowmoZoom());
+// What moves of a shadow clone, in the replay and in the live fight (#851)
+const CLONE_KEYS = ['x', 'alt', 'a'];
 // A body u of the way from its record a to its record b, as renderBetween() draws between steps
 function lerpSnap(a, b, u) {
   if (!b || b.id !== a.id || !a.V || !b.V || Math.hypot(b.V.hip.x - a.V.hip.x, b.V.hip.y - a.V.hip.y) > LERP_JUMP) return a;
@@ -125,6 +127,14 @@ function lerpSnap(a, b, u) {
   s.V = s.W = V;
   if (a.rag) s.rag = { pts: V };
   for (const k of ['x', 'z', 'alt']) s[k] = between(a[k], b[k], u);
+  s.th = between(a.th, b.th, u);   // The path of a throw, which its shadow follows (#851)
+  if (a.md && b.md) {
+    // A beam's ends and width, and the shadow clones (#851). A clone's fac is left as it is: half
+    // way from 1 to -1 the clone would be drawn flat
+    const A = a.md, B = b.md, way = (p, q, ks) => { const o = { ...p }; for (const k of ks) o[k] = between(p[k], q[k], u); return o; };
+    s.md = way(A, B, ['O', 'E', 'w']);
+    if (A.clones && B.clones) s.md.clones = A.clones.map((c, i) => way(c, B.clones[i], CLONE_KEYS));
+  }
   return s;
 }
 // What moves of a shot, spark, effect, item or prop: its place and speed, the clocks that turn or
@@ -181,5 +191,6 @@ function drawReplayTag() {
 }
 
 export {
-  replay, replayClear, startReplay, recordReplay, replayRun, viewZoom, renderReplay, drawReplayTag, replayTagLeft
+  replay, replayClear, startReplay, recordReplay, replayRun, viewZoom, renderReplay, drawReplayTag, replayTagLeft,
+  between, CLONE_KEYS
 };
