@@ -3,14 +3,14 @@
 import { cfg } from './config.js';
 import { clamp, approach, ease, sgn, fxRand, rand, pick, mid } from './util.js';
 import {
-  GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK, RUN,
-  CALL, SEAL, WARD
+  L, KEYS, GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN,
+  FLYKICK, RUN, CALL, SEAL, WARD, fk
 } from './skeleton.js';
 import {
   SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, MOVE_BY, ELEMENT
 } from './moves.js';
 import {
-  worldW, groundY, maxAlt, isEnemy, fighters, shots, shake, setShake, hitStop
+  worldW, groundY, maxAlt, TURN_EASE, isEnemy, fighters, shots, shake, setShake, hitStop
 } from './world.js';
 import {
   isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, fits, placeOn, atWall, ceilingOver
@@ -522,6 +522,39 @@ function u_substitute(f, dt) {
   if (f.st >= 0.15) { f.alpha = 1; followUp(f); }
 }
 
+// ---- Eased turns (#803) ----
+// Starts easing a turn made at once in this step of dt: from the joints of the last step, which
+// were turned by angle, faced fac and were in pose, as seen from the way the body faces now
+function startTurn(f, dt, angle, fac = f.drawFacing(), pose = f.pose) {
+  if (!f.W) return;
+  const { x, y } = f.W.hip;
+  f.turn = { t: 0, x: x + f.vx * dt, y: y - f.va * dt, off: null, angle, fac, pose: clonePose(pose) };
+}
+// The joints of a body that a change of a wall run's phase, or the end of a spin at a side wall,
+// turned round and pushed in from the wall in one step, in place of its own joints J (in pose):
+// its hip, its turn, its facing and its pose ease to them over TURN_EASE seconds (#803). The hip
+// keeps its distance from J's, so the body goes on at its own speed meanwhile. As in settled(),
+// only the joints the step keeps, and draws, are eased: a wall run's leap aims and lands its kick by its own
+function turned(f, J, pose) {
+  const from = f.turn;
+  if (!from) return J;
+  if (!from.off) from.off = { x: from.x - J.hip.x, y: from.y - J.hip.y };
+  const v = 1 - from.t / TURN_EASE, K = fk(lerpPose(pose, from.pose, v, {}));
+  const now = f.drawFacing(), fac = now + (from.fac - now) * v;
+  const a = f.rot + from.angle * v, c = Math.cos(a), s = Math.sin(a);
+  const hx = J.hip.x + from.off.x * v, hy = J.hip.y + from.off.y * v, S = {};
+  for (const k in K) {
+    const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
+    S[k] = { x: hx + fac * (lx * c - ly * s), y: hy + lx * s + ly * c };
+  }
+  // Kept off its surface and inside the walls as its own joints are (place(), headInWalls())
+  const fy = groundY(f.z) - f.surfaceAlt(), dx = f.wallLean(S);
+  let lift = 0;
+  for (const k in S) lift = Math.max(lift, S[k].y - Math.max(fy - (k === 'head' ? L.head : 1.5), J[k].y));
+  for (const k in S) { S[k].x += dx; S[k].y -= lift; }
+  return S;
+}
+
 // ---- Wall run ----
 function u_wallrun(f, dt) {
   const md = f.md, m = f.move, t = f.target;
@@ -547,6 +580,7 @@ function u_wallrun(f, dt) {
       }
       f.vx = 0; f.hover = true; f.va = 440; f.alt = Math.max(f.alt, 1);
       f.rot = -Math.PI / 2;                       // Body turns sideways, feet on the wall, running upward
+      startTurn(f, dt, Math.PI / 2);              // From upright, over a few steps (#803)
     }
     // A guard: a wall run is picked within 320 of a wall, which 450 a second reaches in under a
     // second, so the run ends here only if something holds it back from the wall (#691)
@@ -566,6 +600,10 @@ function u_wallrun(f, dt) {
       // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
       // level, so it still leaves the wall
       homeTo(f, t, 700, 1.5, 1);
+      // From sideways, the head away from the wall it now has behind it. Every key of a pose is an
+      // angle, so the climb's pose with each one turned the other way is the same body facing back (#803)
+      for (const k of KEYS) SPOSE[k] = -f.pose[k];
+      startTurn(f, dt, Math.PI / 2, f.facing, SPOSE);
       f.pose = clonePose(FLYKICK);
     }
   } else {
@@ -573,9 +611,12 @@ function u_wallrun(f, dt) {
     f.aura = 0.5;
     // With its target gone there is nothing to steer at: fall like any airborne fighter
     if (!t || !t.alive) { f.endMove(); return; }
+    // The kicking foot, where it is once the turn off the wall is through: eased with the body, it
+    // trailed the leap and missed targets near the wall (#803)
+    const foot = f.W && (f.turn ? f.joints() : f.W).fF;
     // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
     // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
-    homeTo(f, t, 700, 3, dt, f.W && f.W.fF);
+    homeTo(f, t, 700, 3, dt, foot);
     // Steering upward at a target that cannot be hit means the leap has missed (#261, as #215
     // for the dive): stop climbing and fall like any airborne fighter.
     if (f.va > 0 && !t.hittable) {
@@ -596,8 +637,8 @@ function u_wallrun(f, dt) {
       f.endMove();
       return;
     }
-    if (!f.hitDone && f.W) {
-      const H = f.W.fF, P0 = md.prev || H;
+    if (!f.hitDone && foot) {
+      const H = foot, P0 = md.prev || H;
       md.prev = { x: H.x, y: H.y };
       const r = f.sweepHit(P0, H, 8, REACH.wallrun);
       if (r) {
@@ -733,4 +774,4 @@ const SPECIAL_RUN = {
   boomerang: u_boomerang
 };
 
-export { INIT_PHASE, SPECIAL_RUN };
+export { INIT_PHASE, SPECIAL_RUN, startTurn, turned };
