@@ -140,4 +140,4 @@ class DrawnBody {
   }
 }
 
-export { LOOK, LAG, DrawnBody };
+export { LOOK, LAG, TURN_VIEW, DrawnBody };

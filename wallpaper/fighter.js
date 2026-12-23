@@ -282,7 +282,9 @@ class Fighter extends DrawnBody {
         if (this.st >= this.dur) {
           // It breaks out upright: a spin kept through the ice (#389) ends with it. Thawed in the
           // air it goes straight to 'air': 'idle' would spend a step only switching to it (#691)
-          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3);
+          // It turns there over a few steps (#849)
+          const keep = keepTilt(this);
+          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3); keep();
           spawnSparks(this.x, groundY(this.z) - this.alt - 40, ELEMENT.ice, 10);
           sfx('freeze', this.x, 0.5);
         }
@@ -1045,8 +1047,9 @@ class Fighter extends DrawnBody {
     const keep = () => { if (J0) this.holdAt(J0.hip); };
     // A body frozen in the air in a move (a dive, a leap) is held by its hip in the ice as well,
     // from where it was: its feet, in no stance, stood the move's pose on them as it came down,
-    // and the next hit moved its hip up to 20 in one frame (#626)
-    const Jair = !climb && this.state === 'attack' && this.aloft() ? this.joints() : null;
+    // and the next hit moved its hip up to 20 in one frame (#626). So is one launched from the air,
+    // whose hip dropped by 23 in the step it was hit (#850)
+    const Jair = !climb && (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints() : null;
     this.clearMove();
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
     let Lv = o.launch;
@@ -1072,7 +1075,7 @@ class Fighter extends DrawnBody {
       if (Jair) this.holdAt(Jair.hip);
       return;
     }
-    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; keep(); return; }
+    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; keep(); if (Jair) this.holdAt(Jair.hip); return; }
     // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
     // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
     // does not snap upright in one frame (#535)

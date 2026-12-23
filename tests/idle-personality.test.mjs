@@ -16,13 +16,9 @@ function pair() {
 }
 
 test('breathing and taunts draw nothing from Math.random: a seed gives the same fight without them', () => {
-  const run = patch => {
+  const run = (patch, seed) => {
     let n = 0;
-    // A seed whose 60 s holds a round; drawing no longer takes from Math.random (#501), which
-    // shifted the fight seed 11 gave, the aimed wall-run leap (#530) the one seed 12 gave, and
-    // heads held inside the walls (#632) the one seed 13 gave, and the ledge fixes (#633, #634,
-    // #635) the one seed 14 gave, and the wall-run leap that turns once (#816) the one seed 15 gave
-    const rnd = lcg(19);
+    const rnd = lcg(seed);
     const game = load({ search: '?count=4&mode=ffa', patch, random: () => { n++; return rnd(); } });
     let rounds = 0;
     for (let i = 0; i < 3600; i++) { game.update(1 / 60); if (i % 2) game.render(); rounds = game.stats.rounds; }
@@ -33,7 +29,10 @@ test('breathing and taunts draw nothing from Math.random: a seed gives the same 
     .replace('  addFlair(p) {', '$&return;')
     .replace('  taunting() {', '$&return false;')
     .replace('VICTORIES[victoryOf(this)](tp, this.time);', 'VICTORIES[0](tp, this.time);');
-  const plain = run(none), full = run();
+  // The first seed from 19 whose 60 s hold a round: a fix to the fight can shift what a seed gives
+  let seed = 19, plain = run(none, seed);
+  while (plain.rounds < 1 && seed < 29) plain = run(none, ++seed);
+  const full = run(undefined, seed);
   assert.ok(plain.rounds >= 1, 'no round ended');
   assert.ok(full.taunts >= 1, 'no taunt made');
   assert.deepEqual({ ...full, taunts: 0 }, plain);
