@@ -326,8 +326,10 @@ function aheadX(t, T) {
   return x;
 }
 // The bolt falls strike seconds from now where t will be by then (aheadX, #669, #750). It stops at
-// the highest surface over that point, so it does not reach t under a ledge (#174, #421).
+// the highest surface over that point, so it does not reach t under a ledge (#174, #421). A wall
+// runner leaps off its wall before the bolt falls, at a moment not known yet, so none is cast at it (#853).
 function boltFits(me, t, R) {
+  if (t.state === 'attack' && t.move && t.move.type === 'wallrun') return false;
   return groundY(t.z) - t.alt <= topY(surfaceUnder(aheadX(t, R.strike), t.z, -Infinity), t.z) + 0.5;
 }
 // The beam: its line, aimed from the hands at t's body as the charge ends, passes within its half
