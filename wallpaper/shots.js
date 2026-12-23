@@ -23,7 +23,7 @@ function updateShots(dt) {
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
     let boom = s.life <= 0 || s.x < -20 || s.x > worldW + 20 || s.y < -20;
     // A shot coming down onto a platform top bursts there, as on the floor (issue #217)
-    const lh = boom ? null : firstHitDown(P0, s);
+    const lh = boom ? null : firstHitDown(P0, s, 0, true);
     if (lh) { s.x = lh.x; s.y = lh.y; }
     if (!boom && (lh || s.y >= groundY(s.z))) {
       const gy = lh ? lh.y : groundY(s.z);

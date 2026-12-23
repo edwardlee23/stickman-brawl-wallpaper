@@ -37,8 +37,8 @@ function layoutPlatforms() {
   for (const f of fighters) if (f.rag) f.rag.age = Math.min(f.rag.age, 3.5);
   for (const it of items) if (it.alt > 0) it.rest = false;   // An item on a platform falls again too
   if (cfg.platforms) {
-    // bx0, bx1, by: where the ledge is laid out; ox, oy: how far it has drifted from there (#625)
-    const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y, bx0: worldW * a, bx1: worldW * b, by: y, ox: 0, oy: 0, drift: null }); };
+    // bx0, bx1, by: where the ledge is laid out; ox, oy: how far it has drifted from there (#625); was: its top before the step (#820)
+    const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y, bx0: worldW * a, bx1: worldW * b, by: y, was: y, ox: 0, oy: 0, drift: null }); };
     const low = Math.max(FIG_TOP, floorTop - 60);
     add(0.1, 0.32, low); add(0.68, 0.9, low);
     if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
@@ -136,13 +136,15 @@ function inLedge(x, y, feet) {
 // Shots and beams coming down stop at a platform, as lightning and landing fighters do; from
 // below they pass up through it, as fighters jump up through it (issue #217). With a margin m,
 // each platform counts as m longer at both ends (shorter for a negative m), for a reach model
-// that takes a line grazing an end as stopped there, or as passing it (#626).
-function firstHitDown(A, B, m = 0) {
+// that takes a line grazing an end as stopped there, or as passing it (#626). For a shot in flight
+// (flying), whose step starts after the ledges moved, a top that came up past A in this step counts
+// too, met at A: the shot was over it, and flew on through it (#820).
+function firstHitDown(A, B, m = 0, flying = false) {
   if (!(B.y > A.y)) return null;
   let best = null, bt = Infinity;
   for (const p of platforms) {
-    if (A.y > p.y || B.y < p.y) continue;
-    const t = (p.y - A.y) / (B.y - A.y), x = A.x + (B.x - A.x) * t;
+    if (A.y > (flying ? Math.max(p.y, p.was) : p.y) || B.y < p.y) continue;
+    const t = Math.max(0, (p.y - A.y) / (B.y - A.y)), x = A.x + (B.x - A.x) * t;
     if (x >= p.x0 - m && x <= p.x1 + m && t < bt) { bt = t; best = { x, y: p.y }; }
   }
   return best;
@@ -436,6 +438,7 @@ function ledgePut(s) {
 function driftLedges(dt) {
   ledgeClock += dt;
   for (const p of platforms) {
+    p.was = p.y;   // Its top before this step, for the shots (firstHitDown, #820)
     if (!p.drift) continue;
     const x = p.drift.axis === 'x', d = driftAt(p.drift, ledgeClock) - (x ? p.ox : p.oy);
     if (d) carryLedge(p, x ? d : 0, x ? 0 : d);

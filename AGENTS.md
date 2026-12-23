@@ -31,7 +31,7 @@ after every step: no body lying on air or past a ledge's end, no move walking
 off a ledge, no joint sunk into a surface, no crack on air, no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), no lying body turned head for feet in one step
-(#790), no knocked-out body held with a bone through a ledge (#802), the round's weather the Weather setting's, every position, speed and joint
+(#790), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), the round's weather the Weather setting's, every position, speed and joint
 of a fighter and every number of an item, prop, shot and effect finite (#757, #791).
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow

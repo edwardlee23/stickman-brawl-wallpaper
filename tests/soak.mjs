@@ -93,6 +93,8 @@ const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'g
 const propSteps = new WeakMap();
 // The steps in a row each ragdoll has had a bone through a ledge (#802)
 const throughSteps = new WeakMap();
+// Where each shot was, and how high each ledge's top, at the end of the last step (#820)
+const lastShot = new WeakMap(), lastTop = new WeakMap();
 // Whether the bone [a, b] of ragdoll r goes down through the top of ledge q, more than m in from its ends
 const boneThrough = (r, [a, b], q, m) => {
   const [U, D] = r.pts[a].y < r.pts[b].y ? [r.pts[a], r.pts[b]] : [r.pts[b], r.pts[a]];
@@ -547,6 +549,26 @@ export const INVARIANTS = [
         throughSteps.set(f.rag, n);
         if (n === 31) out.push('#' + f.id + ' ragdoll ' + bone[0] + '-' + bone[1] + ' through a ledge for half a second');
       }
+      return out;
+    },
+  },
+  {
+    id: 'shot-through-ledge',
+    about: 'No shot comes down through a ledge top, one that rises to meet it included (#820)',
+    check({ game }) {
+      const out = [];
+      for (const s of game.shots) {
+        const a = lastShot.get(s);
+        lastShot.set(s, { x: s.x, y: s.y });
+        if (!a || s.y <= a.y) continue;
+        for (const q of game.platforms) {
+          // Over the top as the last step left it (a ledge laid out again since has none), and under it now
+          if (!(a.y <= lastTop.get(q)) || s.y <= q.y) continue;
+          const x = a.x + (s.x - a.x) * Math.max(0, (q.y - a.y) / (s.y - a.y));
+          if (x > q.x0 + 1 && x < q.x1 - 1) out.push('a shot (' + (s.kind || 'blast') + ') came down through a ledge top at ' + x.toFixed(1) + ', ' + q.y.toFixed(1) + ', from y ' + a.y.toFixed(2) + ' to ' + s.y.toFixed(2));
+        }
+      }
+      for (const q of game.platforms) lastTop.set(q, q.y);
       return out;
     },
   },
