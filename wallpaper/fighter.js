@@ -36,7 +36,7 @@ import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { DrawnBody } from './motion.js';
-import { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt } from './specials.js';
+import { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt, drawnTilt } from './specials.js';
 
 // ---------- Stickman ----------
 const TMP = clonePose(GUARD), TAU = Math.PI * 2;
@@ -1356,9 +1356,9 @@ class Fighter extends DrawnBody {
       } else {
         const r = ((this.rot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const fs = r < Math.PI ? 1 : -1;
-        // Where its hip tumbled, how it was turned and its pose, which it settles from onto the
+        // Where its hip tumbled, how it was drawn turned and its pose, which it settles from onto the
         // floor (settled(), #630)
-        this.settle = this.W ? { x: this.W.hip.x, y: this.W.hip.y, rot: r, pose: clonePose(this.pose) } : null;
+        this.settle = this.W ? { x: this.W.hip.x, y: this.W.hip.y, ...drawnTilt(this) } : null;
         this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
         // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
         this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);

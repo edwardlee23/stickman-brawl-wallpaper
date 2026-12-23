@@ -49,3 +49,23 @@ for (const size of Object.keys(SIZES)) {
     assert.deepEqual(bad.slice(0, 5), [], bad.length + ' in all');
   });
 }
+
+// A hit eases a tumbling body from how it was drawn (#819). Landing before that is over, it settled
+// from the turn the game gave it, up to half a turn from the one on the screen
+test('#817: a body that lands in the middle of an eased turn settles from how it was drawn', () => {
+  for (const angle of [-2.5, -1, 1, 2.5]) for (const fac of [-1, 1]) for (const facing of [-1, 1]) {
+    const { game } = loadMain({ look: false, random: 0.5 });
+    game.update(DT);
+    const [a, e] = game.fighters, tag = ['angle ' + angle, 'drawn facing ' + fac, 'facing ' + facing].join(', ');
+    Object.assign(e, { x: 100, z: 90, alt: 0, vx: 0, vz: 0, state: 'hit', st: 0, dur: 99, hp: 1000 });
+    Object.assign(a, { x: 600, z: 14, alt: 3, facing, hp: 1000, target: e });
+    a.launch(0, -60, true);
+    Object.assign(a, { rot: 1, rotV: 0 });
+    a.turn = { t: 0, x: a.x, y: game.groundY(14) - 20, off: null, angle, fac, pose: { ...a.pose }, time: a.time, last: null };
+    let was = null, n = 0;
+    for (; n < 12 && a.state !== 'down'; n++) { was = torso(a.W); game.update(DT); if (a.state !== 'down') was = torso(a.W); }
+    assert.ok(a.state === 'down' && n > 1 && n < 5, tag + ': landed after ' + n + ' steps');
+    const d = between(was, torso(a.W));
+    assert.ok(d <= MAX, tag + ': turned ' + d.toFixed(0) + ' degrees as it landed');
+  }
+});

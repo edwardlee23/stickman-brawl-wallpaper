@@ -530,6 +530,16 @@ function startTurn(f, dt, angle, fac = f.drawFacing(), pose = f.pose) {
   const { x, y } = f.W.hip;
   f.turn = { t: 0, x: x + f.vx * dt, y: y - f.va * dt, off: null, angle, fac, pose: clonePose(pose), time: f.time, last: null };
 }
+// How f was last drawn, as { rot, pose } for its facing now: part of the way through a turn being eased,
+// or as the game has it
+function drawnTilt(f) {
+  const last = f.turn && f.turn.last;
+  if (!last) return { rot: f.rot, pose: clonePose(f.pose) };
+  // Faced the other way, the same body has every angle turned the other way, as in keepTilt()
+  const s = last.fac * f.drawFacing() < 0 ? -1 : 1, pose = clonePose(last.pose);
+  for (const k of KEYS) pose[k] *= s;
+  return { rot: last.a * s, pose };
+}
 // The joints of a body that a change of a wall run's phase, or the end of a spin at a side wall,
 // turned round and pushed in from the wall in one step, in place of its own joints J (in pose):
 // its hip, its turn, its facing and its pose ease to them over TURN_EASE seconds (#803). The hip
@@ -825,4 +835,4 @@ const SPECIAL_RUN = {
   boomerang: u_boomerang
 };
 
-export { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt };
+export { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt, drawnTilt };
