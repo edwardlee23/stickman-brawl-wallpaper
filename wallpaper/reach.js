@@ -2,7 +2,7 @@
 import { clamp, approach, sgn, mid } from './util.js';
 import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
-import { worldW, G, groundY, maxAlt } from './world.js';
+import { worldW, G, groundY, maxAlt, SOLID } from './world.js';
 import {
   FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, platformAlt
 } from './platforms.js';
@@ -291,13 +291,16 @@ const CARRIED = new Set(['barrage', 'rising', 'dive', 'slam', 'teleport', 'wallr
 // leap slows to the speed it drifts at in the air until it lands; a strike lunges on until it is
 // out, then slows; a cast, a flinch, a block or ice slows to a stop. The rates are those of updIdle,
 // updAir, updAttack and update(). A tumbling body, or one a special carries along, goes on at its
-// speed. It stops at the side walls, and a move or a dodge at the ends of its ledge too.
+// speed. Its own target, standing in its way, slows it as the two push each other apart (#832).
+// It stops at the side walls, and a move or a dodge at the ends of its ledge too.
 function aheadX(t, T) {
   const m = t.state === 'attack' ? t.move : null;
   if (t.state === 'launched' || (m && CARRIED.has(m.type))) return placeOn(FLOOR, t.x + t.vx * T);
   if (!m && t.state !== 'idle' && t.state !== 'air') return placeOn(FLOOR, t.x + reelSlide(t.vx, T));
   const dt = 1 / 60, n = Math.round(T / dt), out = m && !m.type ? m.wind + m.act : 0;
   const on = m || t.evade > 0 ? surfaceOf(t) : FLOOR;
+  const o = t.target, meets = o && SOLID.has(o.state) && Math.abs(o.alt - t.alt) <= 20 && Math.abs(o.z - t.z) <= 10;
+  let tx = o ? o.x : 0;
   let { x, alt, va, vx, dash, evade } = t, air = t.state === 'air', dodged = false;
   for (let k = 1; k <= n; k++) {
     if (m) {
@@ -316,6 +319,9 @@ function aheadX(t, T) {
       if (evade <= 0 && dash <= 0) vx = approach(vx, dodged ? 0 : clamp(vx, -110, 110), 600 * dt);
     }
     x = placeOn(on, x + vx * dt);
+    // It cannot run through its own target: the two push each other apart (update(), #832)
+    const near = 16 - Math.abs(x - tx);
+    if (meets && !air && near > 0) { const s = x < tx ? -1 : 1; x = placeOn(on, x + s * near / 2); tx -= s * near / 2; }
   }
   return x;
 }

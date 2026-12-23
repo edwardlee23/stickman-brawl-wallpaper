@@ -51,6 +51,17 @@ test('lightning started at a target already dashing lands on it, or inReach says
   }
 });
 
+test('lightning lands on a target whose dash runs into its own target, which it pushes apart from on its way past (#832)', () => {
+  let past = 0;
+  for (let dist = 170; dist <= 300; dist += 10) {
+    const r = cast(dist, dash, { at: 0 });
+    assert.ok(r.reach, dist + ': out of reach');
+    lands(r);
+    if (r.target < 300) past++;
+  }
+  assert.ok(past > 5, 'only ' + past + ' ran past');
+});
+
 test('lightning lands on a target that leaps, and on one dashing through the air (#750)', () => {
   lands(cast(500, e => { Object.assign(e, { va: 560, alt: 1, vx: e.facing * 250 }); e.setState('air'); }));
   lands(cast(500, e => { Object.assign(e, { va: 60, alt: 60, vx: e.facing * 560, dash: 0.25, dashed: true, dj: true }); e.setState('air'); }));
