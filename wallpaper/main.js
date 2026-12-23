@@ -22,7 +22,8 @@ import { RAG_H, ragView } from './ragdoll.js';
 import { hitTest } from './reach.js';
 import { pickTarget, pickMove } from './ai.js';
 import { music, musicReset } from './music.js';
-import { COMBO_NEXT, COMBO_MAX, LOOK, LAG } from './fighter.js';
+import { COMBO_NEXT, COMBO_MAX } from './fighter.js';
+import { LOOK, LAG } from './motion.js';
 import {
   roundOver, roundTime, setRoundTime, score, newRound, winnerText, checkRound, tourney, bracketBox,
   roundRulesStep, dealStyles

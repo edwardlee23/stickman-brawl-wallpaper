@@ -20,8 +20,8 @@ test("the loader's errors name the module that holds the code it patches (#684)"
   assert.ok(read('wallpaper/util.js').includes(RAND), 'util.js has ' + RAND);
   assert.throws(() => loadMain({ patch: (s) => s.replace(RAND, '') }), /util\.js no longer has/);
   const LOOK = '  stepLook(dt) {\n';
-  assert.ok(read('wallpaper/fighter.js').includes(LOOK), 'fighter.js has stepLook');
-  assert.throws(() => loadMain({ look: false, patch: (s) => s.replace(LOOK, '  stepLook2(dt) {\n') }), /fighter\.js no longer has/);
+  assert.ok(read('wallpaper/motion.js').includes(LOOK), 'motion.js has stepLook');
+  assert.throws(() => loadMain({ look: false, patch: (s) => s.replace(LOOK, '  stepLook2(dt) {\n') }), /motion\.js no longer has/);
 });
 
 test('the benchmark turns on the heavy settings added since #621 (#684)', () => {

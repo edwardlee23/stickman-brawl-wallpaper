@@ -3,8 +3,8 @@
 import { cfg } from './config.js';
 import { clamp, approach, ease, easeOut, sgn, rand, pick, mid } from './util.js';
 import {
-  L, LEAN_REACH, KEYS, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORIES, TAUNTS,
-  FLAIR, AIR, TUMBLE, SPLAT, fk, walkPose
+  L, LEAN_REACH, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORIES,
+  AIR, TUMBLE, SPLAT, fk, walkPose
 } from './skeleton.js';
 import {
   MOVES, SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, FOLLOW,
@@ -12,7 +12,7 @@ import {
 } from './moves.js';
 import {
   worldW, DEPTH, G, groundY, maxAlt, LANDED, HIT_STATES, SETTLE, TURN_EASE, SUB_STATES, isEnemy,
-  fighters, shots, shake, setShake, hitStop, victoryOf, BREATH, setLastKO, stats
+  fighters, shots, shake, setShake, hitStop, victoryOf, setLastKO, stats
 } from './world.js';
 import {
   FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, inAir, span,
@@ -35,7 +35,7 @@ import { shotLife } from './shots.js';
 import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from './items.js';
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
-import { bgHash } from './background.js';
+import { DrawnBody } from './motion.js';
 import { INIT_PHASE, SPECIAL_RUN, startTurn, turned } from './specials.js';
 
 // ---------- Stickman ----------
@@ -61,21 +61,6 @@ const COMBO_NEXT = {
 };
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
-// The drawn body is the game pose plus a damped offset per pose key (livelier motion, layer 1):
-// the offset is kicked by the pose's acceleration times g and springs back at w rad/s with
-// damping ratio z, so a pose that stops sharply overshoots a little and settles. Drawing only:
-// hits, grabs and items read the game pose, so the fight is unchanged. The acceleration is
-// clamped to amax rad/s/s, so a pose set in one frame (a landing, a flinch) kicks the offset
-// by a bounded amount instead of by the whole snap.
-const LOOK = { w: 40, z: 0.5, g: 0.35, amax: 400 };
-const LOOK_STEP = 1 / 240;   // Longest spring sub-step, so a slow frame rate stays stable
-// The lag of the drawn head and hands (layer 4): a spring at w rad/s with damping ratio z per
-// point, at most max px from where the pose puts it, driven by at most amax px/s/s, and the
-// joint each point hangs from
-const LAG = { w: 22, z: 0.45, max: { head: 3, hand: 5 }, amax: 3000 };
-const LAG_PARENT = { head: 'sh', hF: 'eF', hB: 'eB' };
-// The pose keys of the limb that leads each joint a strike can land with
-const LEAD_LIMB = { hF: ['aF', 'eF'], hB: ['aB', 'eB'], eF: ['aF'], eB: ['aB'], fF: ['lF', 'kF'], fB: ['lB', 'kB'], kF: ['lF'], kB: ['lB'] };
 // ---------- State changes (#628) ----------
 // Every change of a fighter's state goes through Fighter.setState, which starts the new state as
 // STATE_ENTER says, and every end of a move goes through Fighter.clearMove, which resets what
@@ -120,8 +105,9 @@ const STATE_ENTER = {
   ko: { dash: 0, trailOn: true },
   wait: {},
 };
-class Fighter {
+class Fighter extends DrawnBody {
   constructor(id, x, z, team, hue) {
+    super();
     Object.assign(this, { id, x, z, team, hue });
     this.maxHp = 100;                     // Full health; a king has double
     this.hp = 100; this.facing = 1; this.vx = 0; this.vz = 0; this.alt = 0; this.va = 0;
@@ -142,7 +128,7 @@ class Fighter {
     this.subFrom = null; this.subT = 0;   // A substitution readied against this attacker, for subT seconds
     this.reachT = 0;                      // Seconds the queued move has been out of reach
     this.standoff = 0; this.standoffD = 0; this.circle = 1;   // Spacing: seconds left, distance held, way round in depth
-    this.V = null; this.resetLook();      // The drawn joints, and the spring offset they are drawn with
+    this.V = null; this.resetLook(); this.face = null;   // The drawn joints, and the offsets they are drawn with
   }
   // Every change of state goes through here (#628): it ends a move left running, and starts the
   // new state as STATE_ENTER says
@@ -165,111 +151,12 @@ class Fighter {
   }
   drawFacing() { return this.spin ? -this.facing : this.facing; }
 
-  // Puts the drawn pose back on the game pose, at rest, with no lag
-  resetLook() {
-    const d = {}, v = {}, v0 = {}, lag = {};
-    for (const k of KEYS) { d[k] = 0; v[k] = 0; v0[k] = 0; }
-    for (const k in LAG_PARENT) lag[k] = { x: 0, y: 0, vx: 0, vy: 0 };
-    this.look = { d, v, p0: clonePose(this.pose), v0, lag, par: null, bvx: this.vx, bva: this.va, carry: 0 };
-    this.flair = { w: 0, k: 0, n: this.flair ? this.flair.n : 0 };   // A taunt's weight, kind and count
-  }
-  // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is.
-  stepLook(dt) {
-    if (this.state === 'frozen' || this.rag) { this.resetLook(); return; }
-    // A taunt eases in while the fighter stands waiting for its target to get up, and out once
-    // it moves; each one is picked from the fighter and how many it has made, not fightRand.
-    // Out of idle it is gone at once: a strike, block or flinch is drawn as the fight sees it (#499)
-    const fl = this.flair, want = this.taunting();
-    if (want && fl.w === 0) { fl.n++; fl.k = Math.floor(bgHash(this.id * 31 + fl.n * 7) * TAUNTS.length); }
-    fl.w = this.state === 'idle' ? approach(fl.w, want ? 1 : 0, dt * 4) : 0;
-    // A step shorter than a sub-step (a test's or a caller's short update()) is
-    // carried into the next one: speeds taken over a sliver would kick the springs wildly
-    const look = this.look;
-    look.carry += dt;
-    if (look.carry < LOOK_STEP) return;
-    dt = look.carry; look.carry = 0;
-    const { d, v, p0, v0 } = look, { w, z, g, amax } = LOOK;
-    const n = Math.ceil(dt / LOOK_STEP), h = dt / n;
-    // The point a strike lands with leads it, so it is drawn where it hits: until the strike is
-    // over, a striking hand has no lag and its limb no offset (a staff would magnify either)
-    const m = this.state === 'attack' ? this.move : null, lead = m && !m.type && this.st < m.wind + m.act ? m.hit : null;
-    const still = LEAD_LIMB[lead] || [];
-    for (const k of KEYS) {
-      const vel = (this.pose[k] - p0[k]) / dt, acc = clamp((vel - v0[k]) / dt, -amax, amax);
-      p0[k] = this.pose[k]; v0[k] = vel;
-      if (still.includes(k)) { d[k] = 0; v[k] = 0; continue; }
-      for (let i = 0; i < n; i++) {
-        v[k] += (-w * w * d[k] - 2 * z * w * v[k] - g * acc) * h;
-        d[k] += v[k] * h;
-      }
-    }
-    // The lag (layer 4), in the fighter's own frame: x forward, y down. It is driven by the
-    // acceleration of the joint each point hangs from and by the body's change of speed (not
-    // of place, so a teleport moves nothing), then clamped.
-    const J = fk(this.lookPose()), par = look.par || {};
-    const bx = (this.vx - look.bvx) / dt * this.drawFacing(), by = -(this.va - look.bva) / dt;
-    look.bvx = this.vx; look.bva = this.va;
-    for (const k in LAG_PARENT) {
-      const P = J[LAG_PARENT[k]], q = par[k] || { x: P.x, y: P.y, vx: 0, vy: 0 };
-      const vx = (P.x - q.x) / dt, vy = (P.y - q.y) / dt;
-      let ax = (vx - q.vx) / dt + bx, ay = (vy - q.vy) / dt + by;
-      const a = Math.hypot(ax, ay);
-      if (a > LAG.amax) { ax *= LAG.amax / a; ay *= LAG.amax / a; }
-      par[k] = { x: P.x, y: P.y, vx, vy };
-      if (k === lead) { Object.assign(look.lag[k], { x: 0, y: 0, vx: 0, vy: 0 }); continue; }
-      const o = look.lag[k], max = k === 'head' ? LAG.max.head : LAG.max.hand, lw = LAG.w, lz = LAG.z;
-      for (let i = 0; i < n; i++) {
-        o.vx += (-lw * lw * o.x - 2 * lz * lw * o.vx - ax) * h;
-        o.vy += (-lw * lw * o.y - 2 * lz * lw * o.vy - ay) * h;
-        o.x += o.vx * h; o.y += o.vy * h;
-        const r = Math.hypot(o.x, o.y);
-        if (r > max) { o.x *= max / r; o.y *= max / r; o.vx *= 0.5; o.vy *= 0.5; }
-      }
-    }
-    look.par = par;
-  }
-  // The game pose plus the spring offset
-  lookPose() {
-    const p = {};
-    for (const k of KEYS) p[k] = this.pose[k] + this.look.d[k];
-    this.addFlair(p);
-    return p;
-  }
   // Standing still: true while its target lies on the floor or gets up, and it waits
   taunting() {
     const t = this.target;
     return this.state === 'idle' && this.alive && !roundOver && !this.aloft() && Math.abs(this.vx) < 30 &&
       !!t && t.alive && (t.state === 'down' || t.state === 'getup');
   }
-  // What the drawn pose p adds to the game pose, which hits never see: a slow breath while
-  // standing (the chest rising, the arms lifting with it) and the taunt eased in over it
-  addFlair(p) {
-    if (this.state === 'idle' || this.state === 'wait') {
-      const still = 1 - Math.min(1, Math.abs(this.vx) / 60), b = Math.sin(this.time * BREATH + this.id * 1.7) * still;
-      p.t -= 0.03 * b; p.aF += 0.05 * b; p.aB += 0.05 * b;
-    }
-    const w = this.state === 'idle' ? this.flair.w : 0;
-    if (w > 0) {
-      TAUNTS[this.flair.k](FLAIR, this.time);
-      const u = ease(w);
-      for (const k of KEYS) p[k] += (FLAIR[k] + this.look.d[k] - p[k]) * u;
-    }
-  }
-  // The drawn joints: the game pose plus the spring offset, the head and hands moved by their
-  // lag and swung back onto their segment's length round the joint they hang from, placed as
-  // joints() places the game joints
-  viewJoints() {
-    const J = fk(this.lookPose());
-    for (const k in LAG_PARENT) {
-      const o = this.look.lag[k];
-      if (!o.x && !o.y) continue;
-      const P = J[LAG_PARENT[k]], r = Math.hypot(J[k].x - P.x, J[k].y - P.y);
-      const qx = J[k].x + o.x - P.x, qy = J[k].y + o.y - P.y, s = r / (Math.hypot(qx, qy) || 1);
-      J[k] = { x: P.x + qx * s, y: P.y + qy * s };
-    }
-    return this.settled(this.place(J), this.lookPose());
-  }
-
   // The joints of a body that has just landed lying from a tumble, in place of its lying joints
   // J (in pose), eased from how it tumbled to how it lies over SETTLE seconds: the landing turns
   // it onto its side, sets the lying pose and slides it along the floor at once, which moved the
@@ -318,8 +205,7 @@ class Fighter {
   }
   // Joints J in local coordinates, placed in the world: facing, spin, the body's turn, and the
   // anchor the state holds it by
-  place(J) {
-    const fac = this.drawFacing();
+  place(J, fac = this.drawFacing()) {
     let px = 0, py = 0, ax = this.x, ay = groundY(this.z) - this.alt;
     if (this.state === 'thrown') { px = J.hip.x; py = J.hip.y; ax = this.th.hx; ay = this.th.hy; }
     else if (this.state === 'launched' || this.state === 'splat' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }
@@ -857,7 +743,7 @@ class Fighter {
     let x = t.x - t.facing * 28;
     if (!fits(s, x)) x = t.x + t.facing * 28;
     this.x = placeOn(s, x);
-    this.z = t.z; this.alt = t.alt; this.va = 0; this.turn = null;   // No turn to go on with there (#813)
+    this.z = t.z; this.alt = t.alt; this.va = 0; this.turn = this.face = null;   // No turn to go on with there (#813, #815)
     this.facing = this.x !== t.x ? sgn(t.x - this.x) : -t.facing;
   }
 
@@ -1489,4 +1375,4 @@ class Fighter {
   }
 }
 
-export { COMBO_NEXT, COMBO_MAX, LOOK, LAG, Fighter };
+export { COMBO_NEXT, COMBO_MAX, Fighter };

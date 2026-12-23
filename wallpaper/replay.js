@@ -47,7 +47,7 @@ function startReplay() {
 }
 // The fields of a fighter that drawing reads as they are; the rest are copied below
 const SNAP_KEYS = ['id', 'team', 'hue', 'x', 'z', 'alt', 'state', 'invis', 'alpha', 'dash', 'vx', 'time', 'aura', 'move',
-  'flash', 'king', 'facing', 'spin', 'st', 'ghost', 'hp', 'maxHp'];
+  'flash', 'king', 'facing', 'spin', 'face', 'st', 'ghost', 'hp', 'maxHp'];
 // A copy of what drawing a fighter reads, as a Fighter, so its methods and getters still work
 function snapFighter(f) {
   const s = Object.create(Fighter.prototype);

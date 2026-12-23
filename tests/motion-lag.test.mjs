@@ -51,9 +51,11 @@ test('lag never stretches a limb', () => {
     for (const f of game.fighters) {
       if (f.rag || !f.V) continue;
       const V = f.V;
-      assert.ok(Math.abs(dist(V.head, V.sh) - (L.neck + L.head)) < 1e-6, 'neck drawn ' + dist(V.head, V.sh));
-      assert.ok(Math.abs(dist(V.hF, V.eF) - L.farm) < 1e-6, 'front forearm drawn ' + dist(V.hF, V.eF));
-      assert.ok(Math.abs(dist(V.hB, V.eB) - L.farm) < 1e-6, 'back forearm drawn ' + dist(V.hB, V.eB));
+      // Seen from ahead as it turns round, a limb looks shorter, never longer (#815)
+      const long = (d, l) => (Math.abs(f.viewFacing()) === 1 ? Math.abs(d - l) < 1e-6 : d < l + 1e-6);
+      assert.ok(long(dist(V.head, V.sh), L.neck + L.head), 'neck drawn ' + dist(V.head, V.sh));
+      assert.ok(long(dist(V.hF, V.eF), L.farm), 'front forearm drawn ' + dist(V.hF, V.eF));
+      assert.ok(long(dist(V.hB, V.eB), L.farm), 'back forearm drawn ' + dist(V.hB, V.eB));
     }
   }
 });
