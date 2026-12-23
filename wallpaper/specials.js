@@ -567,6 +567,18 @@ function turned(f, J, pose) {
 }
 
 // ---- Wall run ----
+// A target less than this share of the foot's lead ahead of the hip is kicked from past it, facing the wall.
+// At the whole lead, a kick that arrives a little late would turn in front of its target
+const KICK_BACK = 0.7;
+// Steers a wall run's leap, its body with joints J, so that its kicking foot meets t. It aims with the
+// foot on the side it will kick from, a point that the turn itself does not move: steered by the foot
+// where it was, each turn put the foot past the target, and the next step steered and turned back (#816).
+// Once it is to kick back at the wall it stays so, so a leap turns once at most
+function aimKick(f, t, turn, dt, J) {
+  const md = f.md, lead = Math.abs(J.fF.x - J.hip.x);
+  if (t && (J.hip.x - t.x) * md.dir < lead * KICK_BACK) md.back = true;
+  homeTo(f, t, 700, turn, dt, { x: J.hip.x + (md.back ? md.dir : -md.dir) * lead, y: J.fF.y });
+}
 function u_wallrun(f, dt) {
   const md = f.md, m = f.move, t = f.target;
   if (md.ph === 'run') {
@@ -610,12 +622,13 @@ function u_wallrun(f, dt) {
       // Kick off the wall aimed at the target, not level: turning at 3 rad/s, a level leap
       // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
       // level, so it still leaves the wall
-      homeTo(f, t, 700, 1.5, 1);
+      const from = f.pose;
+      f.pose = clonePose(FLYKICK);
+      aimKick(f, t, 1.5, 1, f.joints());
       // From sideways, the head away from the wall it now has behind it. Every key of a pose is an
       // angle, so the climb's pose with each one turned the other way is the same body facing back (#803)
-      for (const k of KEYS) SPOSE[k] = -f.pose[k];
+      for (const k of KEYS) SPOSE[k] = -from[k];
       startTurn(f, dt, Math.PI / 2, f.facing, SPOSE);
-      f.pose = clonePose(FLYKICK);
     }
   } else {
     lerpPose(f.pose, FLYKICK, Math.min(1, dt * 20), f.pose);
@@ -624,10 +637,10 @@ function u_wallrun(f, dt) {
     if (!t || !t.alive) { f.endMove(); return; }
     // The kicking foot, where it is once the turn off the wall is through: eased with the body, it
     // trailed the leap and missed targets near the wall (#803)
-    const foot = f.W && (f.turn ? f.joints() : f.W).fF;
+    const J = f.turn ? f.joints() : f.W, foot = J.fF;
     // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
     // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
-    homeTo(f, t, 700, 3, dt, foot);
+    aimKick(f, t, 3, dt, J);
     // Steering upward at a target that cannot be hit means the leap has missed (#261, as #215
     // for the dive): stop climbing and fall like any airborne fighter.
     if (f.va > 0 && !t.hittable) {
@@ -640,7 +653,12 @@ function u_wallrun(f, dt) {
       if (t.aloft() || t.alt <= 0) { f.va = 0; f.hover = false; f.vz = 0; f.endMove(); return; }
       f.va = 0;
     }
-    if (Math.abs(f.vx) > 1) f.facing = sgn(f.vx);
+    // Turns to kick back at the wall once the turn off it is through and the foot has room there. The foot
+    // changes sides without striking what is between them
+    if (md.back && f.facing !== md.dir && !f.turn && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {
+      startTurn(f, dt, 0, f.facing);
+      f.facing = md.dir; md.prev = null;
+    }
     // End on landing, hitting the other wall, or flying too long
     if (!f.aloft() || f.st - md.t0 > 1.6 ||
         (f.st - md.t0 > 0.2 && atWall(f.x))) {
@@ -648,7 +666,7 @@ function u_wallrun(f, dt) {
       f.endMove();
       return;
     }
-    if (!f.hitDone && foot) {
+    if (!f.hitDone) {
       const H = foot, P0 = md.prev || H;
       md.prev = { x: H.x, y: H.y };
       const r = f.sweepHit(P0, H, 8, REACH.wallrun);
