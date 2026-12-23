@@ -63,9 +63,11 @@ function snapFighter(f) {
   s.md = md && { ph: md.ph, w: md.w, O: pt(md.O), E: pt(md.E), clones: md.clones && md.clones.map(c => ({ x: c.x, alt: c.alt, fac: c.fac, a: c.a })) };
   return s;
 }
+// Copies of the things in a list; of is the live one, which tells it from the others in the next record (#825)
+const snapList = list => list.map(o => ({ ...o, of: o }));
 function recordReplay() {
-  replay.buf.push({ fighters: fighters.map(snapFighter), shots: shots.map(s => ({ ...s })), sparks: sparks.map(s => ({ ...s })),
-    fx: fx.map(o => ({ ...o })), items: items.map(it => ({ ...it })), props: props.map(p => ({ ...p })), shake, wt: weatherT,
+  replay.buf.push({ fighters: fighters.map(snapFighter), shots: snapList(shots), sparks: snapList(sparks),
+    fx: snapList(fx), items: snapList(items), props: snapList(props), shake, wt: weatherT,
     // Where the ledges were, once one has drifted (#625)
     ledges: ledgeSnap() });
   if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
@@ -122,18 +124,41 @@ function lerpSnap(a, b, u) {
   for (const k in a.V) V[k] = b.V[k] ? { x: a.V[k].x + (b.V[k].x - a.V[k].x) * u, y: a.V[k].y + (b.V[k].y - a.V[k].y) * u } : a.V[k];
   s.V = s.W = V;
   if (a.rag) s.rag = { pts: V };
-  if (Math.abs(b.x - a.x) <= LERP_JUMP) s.x = a.x + (b.x - a.x) * u;
+  for (const k of ['x', 'z', 'alt']) s[k] = between(a[k], b[k], u);
   return s;
+}
+// What moves of a shot, spark, effect, item or prop: its place and speed, the clocks that turn or
+// fade it, and the lines of a crack and the chips a drifting ledge carries (#825)
+const GLIDE_KEYS = ['x', 'y', 'z', 'alt', 'vx', 'vy', 't', 'age', 'life', 'lines', 'bits'];
+// The value u of the way from a to b, and so for each value in a list or an object; a itself where
+// it jumped or is no number
+function between(a, b, u) {
+  if (typeof a === 'number') return Math.abs(b - a) <= LERP_JUMP ? a + (b - a) * u : a;
+  if (a === b || !a || !b || typeof a !== 'object') return a;
+  const o = Array.isArray(a) ? [] : {};
+  for (const k in a) o[k] = between(a[k], b[k], u);
+  return o;
+}
+// The things of list A u of the way to where list B, the next record's, has them. One that is not in
+// B ends between the two, and is drawn as it is (#825)
+function lerpList(A, B, u) {
+  const next = new Map(B.map(o => [o.of, o]));
+  return A.map(a => {
+    const b = next.get(a.of), o = { ...a };
+    if (b) for (const k of GLIDE_KEYS) if (k in a) o[k] = between(a[k], b[k], u);
+    return o;
+  });
 }
 // Draws the replay's frame: the recorded fight put in place of the live one for drawScene()
 function renderReplay() {
   const n = replay.buf.length, i = clamp(Math.floor(replay.pos), 0, n - 1), u = replay.pos - i;
   const A = replay.buf[i], B = replay.buf[Math.min(i + 1, n - 1)];
-  const bodies = u > 1e-9 && B !== A ? A.fighters.map((f, k) => lerpSnap(f, B.fighters[k], u)) : A.fighters;
-  const lists = [[shots, A.shots], [sparks, A.sparks], [fx, A.fx], [items, A.items], [props, A.props]].map(([live, rec]) => [live, live.splice(0, live.length, ...rec)]);
+  const mid = u > 1e-9 && B !== A;   // Between two records: all that moves is drawn on the way (#825)
+  const bodies = mid ? A.fighters.map((f, k) => lerpSnap(f, B.fighters[k], u)) : A.fighters;
+  const lists = Object.entries({ shots, sparks, fx, items, props }).map(([k, live]) => [live, live.splice(0, live.length, ...(mid ? lerpList(A[k], B[k], u) : A[k]))]);
   const liveFighters = fighters, liveShake = shake, liveWT = weatherT;
-  setFighters(bodies); setShake(A.shake); setWeatherT(A.wt);   // The rain falls again with the replay
-  const ledgesNow = ledgePut(A.ledges);
+  setFighters(bodies); setShake(A.shake); setWeatherT(between(A.wt, B.wt, u));   // The rain falls again with the replay
+  const ledgesNow = ledgePut(between(A.ledges, B.ledges, u));
   try { drawScene(); }
   finally {
     ledgePut(ledgesNow);
