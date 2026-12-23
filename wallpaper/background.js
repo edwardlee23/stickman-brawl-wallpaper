@@ -1,7 +1,7 @@
 // Background themes: the dojo, rooftop, comic and day-and-night backdrops (issue #620)
 import { cfg } from './config.js';
 import { clamp } from './util.js';
-import { ctx, SW, SH, dpr, S, floorTop } from './world.js';
+import { ctx, SW, SH, dpr, S, floorTop, setRedraw } from './world.js';
 import { viewZoom } from './replay.js';
 
 // ---------- Background themes ----------
@@ -152,6 +152,9 @@ function bgPaint(c, theme, date) {
     c.fillStyle = '#0c0d12'; c.fillRect(0, floorY, SW, SH - floorY);
   }
 }
+// A browser that loses its graphics process (a driver reset) empties every canvas, then fires
+// contextrestored on each: the cache is painted again, and a paused frame draws once (issue #822)
+function repaint() { bg.key = ''; setRedraw(true); }
 // Called from render() for any theme but Plain, after the flat fill; (ox, oy) is the screen shake
 function drawBackground(ox, oy) {
   // Before the window has a real size the cache would be 0 x 0, which drawImage refuses
@@ -162,7 +165,10 @@ function drawBackground(ox, oy) {
   const phase = cfg.bgTheme === 'daynight' ? bg.skyPhase(date) : '';
   // No cfg.bg: every theme paints over the whole backdrop, so the color never shows in it
   const key = [cfg.bgTheme, SW, SH, dpr, S, phase].join();
-  if (!bg.canvas && typeof document.createElement === 'function') bg.canvas = document.createElement('canvas');
+  if (!bg.canvas && typeof document.createElement === 'function') {
+    bg.canvas = document.createElement('canvas');
+    bg.canvas.addEventListener?.('contextrestored', repaint);
+  }
   // The slow-motion finish zooms the backdrop with the world, about the same point, so its
   // painted floor line stays on the world floor (issue #219). Zoomed in about a point on the
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
@@ -182,4 +188,4 @@ function drawBackground(ox, oy) {
   ctx.drawImage(bg.canvas, 0, 0, SW, SH);
 }
 
-export { bg, bgHash, drawRand, dojoPanes, drawBackground };
+export { bg, bgHash, drawRand, dojoPanes, drawBackground, repaint };
