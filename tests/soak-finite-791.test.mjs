@@ -1,10 +1,12 @@
 // The soak's finite rule reads the items, the props, the shots and the effects as well as the
 // fighters (issue #791): with one of them at NaN no rule reported anything, so a thing could vanish
 // from the picture with the soak green.
+// And every rule of the soak gets a view that breaks it and one that does not (issue #856): eight of
+// them could return nothing with every test green, since they ran only in fights that break no rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { source } from './load-main.mjs';
-import { matrix, soak, INVARIANTS } from './soak.mjs';
+import { matrix, soak, stuckCheck, INVARIANTS, TOL } from './soak.mjs';
 
 const BASE = matrix().find((c) => c.name === '8f ledges items all 100% landscape normal ffa steady props');
 const HEAD = 'function update(dt, real = dt) {\n';
@@ -45,3 +47,84 @@ test('the finite rule reads every number of them, those in their lists too, and 
   assert.equal(says({ fx: [{ ...effect, lines: [[[1, 2], [3, NaN]]] }] }), 1);
   assert.equal(says({ fx: [{ type: 'debris', t: 0, dur: 1, x: 1, y: 2, bits: [{ vx: 1, tl: NaN }] }] }), 1);
 });
+
+// ---------- Every rule, on hand-made views (#856) ----------
+// A world with its floor from y 500 down and one ledge, its top at y 300 from x 300 to 600. At depth
+// 20 the floor is at y 520, so a body on the ledge has alt 220
+const LEDGE = { x0: 300, x1: 600, y: 300, ox: 0, oy: 0 };
+const GAME = { worldW: 1000, L: { head: 8 }, groundY: (z) => 500 + z, platforms: [LEDGE], items: [], props: [], shots: [], fx: [], cfg: { weather: 'off' } };
+const S = { floorTop: 500, worldH: 600, DEPTH: 80, DEBRIS_G: 900, PROP_D: 20, roundOver: false, weather: '', weatherT: 0, props: [], propBase: () => 520,
+  platformAt: (x, y) => (Math.abs(y - LEDGE.y) < 1 && x >= LEDGE.x0 && x <= LEDGE.x1 ? LEDGE : null) };
+// The joints the rules read, of a body standing at x with its feet at y, and of one lying there, its
+// head to the right or, with dir -1, to the left
+const stand = (x, y = 520) => ({ hip: { x, y: y - 40 }, sh: { x, y: y - 75 }, head: { x, y: y - 90 } });
+const lie = (x, y = 520, dir = 1) => ({ hip: { x, y: y - 2 }, sh: { x: x + 34 * dir, y: y - 2 }, head: { x: x + 46 * dir, y: y - 8 } });
+const body = (o) => ({ id: 0, state: 'idle', alive: true, move: null, x: 450, z: 20, alt: 0, vx: 0, va: 0, vz: 0, alpha: 1, rot: 0, dash: 0, aura: 0, liftOff: 0,
+  W: stand(450), aloft: () => false, surfaceAlt: () => 0, ...o });
+// A step's view: fighter f, what it was the step before, and what else differs from a quiet step
+const view = (f, was, more) => ({ game: GAME, S, fighters: f ? [f] : [], prev: new Map(was ? [[f, was]] : []), fresh: [], still: false, displaced: new Map(), moved: null, ...more });
+const thing = (o) => view(null, null, { game: { ...GAME, ...o } });
+const sky = (cfg, weather, weatherT = 0) => view(null, null, { game: { ...GAME, cfg: { weather: cfg } }, S: { ...S, weather, weatherT } });
+
+const JAB = { id: 'jab', type: 'strike' };
+const onLedge = (x) => view(body({ state: 'down', x, alt: 220, W: lie(x, 300) }), { state: 'down' });
+const jabbing = (o) => view(body({ state: 'attack', move: JAB, alt: 220, va: -50, ...o }), { state: 'attack', move: JAB, alt: 220, aloft: false });
+const shin = (foot) => view(body({ state: 'ko', rag: { bones: [['kB', 'fB']], pts: { kB: { x: 450, y: 280, py: 280 }, fB: { x: 450, y: foot, py: foot } } } }));
+const crated = (o) => view(body(o), { state: o.state }, { S: { ...S, props: [{ kind: 'crate', x: 450, z: 20, w: 40, h: 40 }] } });
+const moved = (state, dx) => view(body({ state, W: stand(450 + dx) }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450) });
+
+// How a rule that spans steps is run: the default is one step
+const halfSecond = (check, v) => Array.from({ length: 31 }, () => check(v)).flat();
+const falling = (check, v) => { const a = check(v); v.game.shots[0].y += 20; return [...a, ...check(v)]; };
+// A fighter walking on, at its vx, from the first look to one past the stuck time
+const waiting = (_, { fighters, S, game }) => {
+  const memo = new Map(), a = stuckCheck(fighters, S, memo, 0, game);
+  for (const f of fighters) f.x += f.vx;
+  return [...a, ...stuckCheck(fighters, S, memo, TOL.stuck + 1, game)];
+};
+
+// For each rule: views that each break it, and views near them that do not
+const VIEWS = {
+  'finite': { breaks: [view(body({ vx: NaN }))], clean: [view(body())] },
+  'state-fields': { breaks: [view(body({ trailOn: true }))], clean: [view(body({ trailOn: true, dash: 0.2 }))] },
+  'lying-on-air': { breaks: ['down', 'getup'].map((state) => view(body({ state, alt: 10 }))), clean: [view(body({ state: 'down' }))] },
+  'lying-past-ledge': { breaks: [onLedge(560)], clean: [onLedge(540)] },
+  'lying-turn': {
+    breaks: [view(body({ state: 'getup', W: lie(450, 520, -1) }), { state: 'getup', J: lie(450) })],
+    clean: [view(body({ state: 'getup', W: lie(450) }), { state: 'getup', J: lie(450) })],
+  },
+  'move-off-ledge': { breaks: [jabbing({ x: 605, alt: 219, aloft: () => true })], clean: [jabbing({ x: 595 })] },
+  'sunk': { breaks: [view(body({ state: 'getup', W: lie(450, 530) }))], clean: [view(body({ state: 'getup', W: lie(450) }))] },
+  'bone-through-ledge': { breaks: [shin(330)], clean: [shin(298)], run: halfSecond },
+  'shot-through-ledge': { breaks: [thing({ shots: [{ x: 450, y: 290 }] })], clean: [thing({ shots: [{ x: 700, y: 290 }] })], run: falling },
+  'marks-on-air': {
+    breaks: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 400 }] }), view(null, null, { fresh: [{ type: 'debris', x: 450, y: 290, bits: [{ vx: 200, vy: 0, tl: 1 }] }] })],
+    clean: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 300 }, { type: 'debris', x: 450, y: 300, bits: [{ vx: 100, vy: -900, tl: 1 }] }] })],
+  },
+  // A body thrown into a crate, and a fighter standing in one
+  'in-prop': {
+    breaks: [crated({ state: 'launched', W: lie(450) }), crated({ state: 'idle' })],
+    clean: [crated({ state: 'launched', x: 600, W: lie(600) }), crated({ state: 'idle', x: 600, W: stand(600) })],
+    run: halfSecond,
+  },
+  'weather': { breaks: [sky('off', 'rain'), sky('rain', 'snow'), sky('random', ''), sky('snow', 'snow', NaN)], clean: [sky('off', ''), sky('rain', 'rain'), sky('random', 'snow')] },
+  'off-screen': {
+    breaks: [view(body({ W: stand(-20) })), thing({ items: [{ kind: 'heart', rest: true, x: 1020, z: 20, alt: 0 }] })],
+    clean: [view(body({ W: stand(20) })), thing({ items: [{ kind: 'heart', rest: true, x: 980, z: 20, alt: 0 }] })],
+  },
+  'jump': { breaks: [moved('idle', 110)], clean: [moved('idle', 90)] },
+  'flinch-jump': { breaks: [moved('hit', 25)], clean: [moved('hit', 15)] },
+  'stuck': { breaks: [view(body())], clean: [view(body({ vx: 100 }))], run: waiting },
+};
+
+test('every rule of the soak has views here that break it and views that do not (#856)', () => {
+  assert.deepEqual(Object.keys(VIEWS).sort(), INVARIANTS.map((r) => r.id).sort());
+});
+
+for (const [id, { breaks, clean, run = (check, v) => check(v) }] of Object.entries(VIEWS)) {
+  test('the soak rule ' + id + ' reports a view that breaks it, and not one that keeps it (#856)', () => {
+    const { check } = INVARIANTS.find((r) => r.id === id);
+    breaks.forEach((v, i) => assert.ok(run(check, v).length >= 1, 'breaking view ' + (i + 1) + ' passed'));
+    clean.forEach((v, i) => assert.deepEqual(run(check, v), [], 'clean view ' + (i + 1)));
+  });
+}

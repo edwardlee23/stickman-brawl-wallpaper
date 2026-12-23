@@ -10,10 +10,11 @@
 //   node scripts/soak.mjs --stress 0                   the stressor's actions a second (3; 0 for a plain fight)
 //   node scripts/soak.mjs --list                       the cases, one a line
 //
-// Exits 1 when any case breaks a rule, and 2 on a bad number or an unknown argument (#686).
+// Exits 1 when any case breaks a rule, and 2 on a bad number, a time too short for one step (#856)
+// or an unknown argument (#686).
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { matrix, soak, describe } from '../tests/soak.mjs';
+import { matrix, soak, describe, DT } from '../tests/soak.mjs';
 
 const range = (s) => {
   const m = /^(\d+)(?:-(\d+))?$/.exec(s);
@@ -34,8 +35,11 @@ export function parseArgs(argv) {
     if (a === '--list') { opt.list = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--')) throw new Error(a + ' needs a value');
-    if (a === '--seconds') opt.seconds = number('seconds', v, 0, true);
-    else if (a === '--seed' || a === '--seeds') opt.seeds = range(v);
+    if (a === '--seconds') {
+      opt.seconds = number('seconds', v, 0, true);
+      // soak() rounds the time to whole steps: a run of none would report that no rule broke (#856)
+      if (Math.round(opt.seconds / DT) < 1) throw new Error('--seconds takes a number long enough for one step of 1/60 s, not ' + JSON.stringify(v));
+    } else if (a === '--seed' || a === '--seeds') opt.seeds = range(v);
     else if (a === '--case') opt.name = v;
     else if (a === '--stress') opt.stressRate = number('stress', v, 0, false);
     else throw new Error('Unknown argument: ' + a);

@@ -8,18 +8,18 @@ import assert from 'node:assert/strict';
 import { loadMain, source } from './load-main.mjs';
 
 const STEP_ANCHOR = 'setFreezeGap(freezeGap - dt);';
-const GAME_SECONDS = 60;
+const GAME_SECONDS = 180;
 
 // Runs ?seed=<seed> through the real frame loop, frames every `ms` milliseconds at Speed
-// `speed` (1 is 100%), until GAME_SECONDS of game time have been stepped. Returns the rounds:
-// for each, the state after each step of the fight, up to and including the step that ended it,
-// and whether that step was reached.
-// Two fighters and seed 4 end the first round in 29 s of game time: under the 150 real seconds
-// a round may last before it times out even at 25% Speed, where 60 s of game time take 240 s.
+// `speed` (1 is 100%), until two rounds have ended, or GAME_SECONDS of game time have been stepped.
+// Returns the rounds: for each, the state after each step of the fight, up to and including the
+// step that ended it, and whether that step was reached.
+// Two fighters and seed 215 end the first two rounds in 28 and 25 s of game time. A change to the
+// fight can make them longer: GAME_SECONDS leaves room, and the run stops at the second round's end.
 // The win banner counts real time (#472), and the steps run on under it, so at another Speed
-// another number of steps runs before the next round: only the first round is the same fight
-// whatever the Speed (#668)
-function run({ seed = 4, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
+// another number of steps runs before the next round (4.5 s of game time at 100%, 13.5 s at 300%).
+// Each round is still the same fight whatever the Speed: newRound() seeds every one (#856)
+function run({ seed = 215, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
   let next = null;
   const rounds = [];
   let arr = null, cur = null, steps = 0;
@@ -49,34 +49,30 @@ function run({ seed = 4, ms = 1000 / 60, speed = 1, count = 2 } = {}) {
   });
   assert.equal(game.cfg.speed, speed);
   let t = 0;
-  while (steps < GAME_SECONDS * 60) next(t += ms);
+  while (steps < GAME_SECONDS * 60 && !rounds[1]?.ended) next(t += ms);
   return rounds;
 }
 
-// Both runs' rounds, compared one by one: a round both finished has the same steps, knockouts
-// and winners; the last one, which one run may not have finished, matches as far as both went.
-// rounds, when given, compares only that many
-function same(a, b, what, rounds = Infinity) {
-  const n = Math.min(a.length, b.length, rounds);
-  for (let i = 0; i < n; i++) {
+// Both runs' rounds, compared one by one: the same steps, knockouts and winners. Both must have
+// finished two, so that a round after a win banner is compared whole (#856)
+function same(a, b, what) {
+  for (let i = 0; i < 2; i++) {
     const x = a[i], y = b[i];
+    assert.ok(x && y, what + ': round ' + (i + 1) + ' never started in ' + GAME_SECONDS + ' s');
     const m = Math.min(x.steps.length, y.steps.length);
     for (let k = 0; k < m; k++) assert.equal(y.steps[k], x.steps[k], what + ': round ' + (i + 1) + ', step ' + (k + 1) + ' differs');
-    if (x.ended && y.ended) {
-      assert.equal(y.steps.length, x.steps.length, what + ': round ' + (i + 1) + ' ended on another step');
-      assert.equal(y.winners, x.winners, what + ': round ' + (i + 1) + ' has other winners');
-      assert.equal(y.ko, x.ko, what + ': round ' + (i + 1) + ' has other knockouts');
-    }
+    assert.ok(x.ended && y.ended, what + ': round ' + (i + 1) + ' did not finish in ' + GAME_SECONDS + ' s');
+    assert.equal(y.steps.length, x.steps.length, what + ': round ' + (i + 1) + ' ended on another step');
+    assert.equal(y.winners, x.winners, what + ': round ' + (i + 1) + ' has other winners');
+    assert.equal(y.ko, x.ko, what + ': round ' + (i + 1) + ' has other knockouts');
   }
 }
 
 test('a seed plays the same fight at 30, 60, 144 and 240 Hz and at 25% and 300% Speed (#619)', () => {
   const ref = run();
-  const done = ref.filter(r => r.ended);
-  assert.ok(done.length >= 1, 'the reference run finished only ' + done.length + ' rounds in ' + GAME_SECONDS + ' s');
-  assert.ok(done.every(r => r.ko > 0 && r.winners), 'a round ended with no knockout or no winner');
+  assert.ok(ref.filter(r => r.ended).every(r => r.ko > 0 && r.winners), 'a round ended with no knockout or no winner');
   for (const hz of [30, 144, 240]) same(ref, run({ ms: 1000 / hz }), hz + ' Hz');
-  for (const speed of [0.25, 3]) same(ref, run({ speed }), (speed * 100) + '% Speed', 1);
+  for (const speed of [0.25, 3]) same(ref, run({ speed }), (speed * 100) + '% Speed');
 });
 
 test('another seed plays another fight, and the same seed the same one again (#619)', () => {
