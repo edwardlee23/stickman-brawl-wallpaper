@@ -539,7 +539,7 @@ function turned(f, J, pose) {
   const from = f.turn;
   if (!from) return J;
   if (!from.off) from.off = { x: from.x - J.hip.x, y: from.y - J.hip.y };
-  const v = 1 - Math.min(1, from.t / TURN_EASE), K = fk(lerpPose(pose, from.pose, v, {}));
+  const v = 1 - from.t / TURN_EASE, K = fk(lerpPose(pose, from.pose, v, {}));
   const now = f.drawFacing(), fac = now + (from.fac - now) * v;
   const a = f.rot + from.angle * v, c = Math.cos(a), s = Math.sin(a);
   const hx = J.hip.x + from.off.x * v, hy = J.hip.y + from.off.y * v, S = {};
