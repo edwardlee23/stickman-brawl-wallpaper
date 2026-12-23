@@ -183,7 +183,7 @@ function drawNameTags(list) {
 const GEAR = ['headband', 'mask', 'cap', 'topknot'];
 const gearOf = f => GEAR[f.id % GEAR.length];
 // fac is the way the face looks: the body's, or a mirrored shadow clone's (issue #590)
-function drawHeadgear(f, J, col, alpha, fac = f.drawFacing()) {
+function drawHeadgear(f, J, col, alpha, fac = f.viewFacing()) {
   const h = J.head, r = L.head;
   // u points from the neck up through the head; v points the way the face looks, which is the
   // way the body is drawn, reversed in a spinning move (issue #250)
@@ -384,7 +384,7 @@ function drawFighter(f) {
       const C = {};
       for (const k of JOINTS) C[k] = { x: c.x + (J[k].x - f.x) * c.fac, y: J[k].y - c.alt };
       drawSkeleton(C, col, 0.5 * c.a, 3, true);
-      if (cfg.headgear) drawHeadgear(f, C, col, 0.5 * c.a, f.drawFacing() * c.fac);
+      if (cfg.headgear) drawHeadgear(f, C, col, 0.5 * c.a, f.viewFacing() * c.fac);
     }
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;

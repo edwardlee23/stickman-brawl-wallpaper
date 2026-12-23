@@ -138,7 +138,7 @@ export function loadMain({
   }
   if (!look) {
     for (const [from, to] of [['  stepLook(dt) {\n', '  stepLook(dt) { return;\n'], ['  viewJoints() {\n', '  viewJoints() { return null;\n']]) {
-      if (!code.includes(from)) throw new Error('fighter.js no longer has ' + JSON.stringify(from));
+      if (!code.includes(from)) throw new Error('motion.js no longer has ' + JSON.stringify(from));
       code = code.replace(from, () => to);
     }
   }
