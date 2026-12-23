@@ -36,10 +36,10 @@ import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { DrawnBody } from './motion.js';
-import { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt } from './specials.js';
+import { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt, drawnTilt } from './specials.js';
 
 // ---------- Stickman ----------
-const TMP = clonePose(GUARD);
+const TMP = clonePose(GUARD), TAU = Math.PI * 2;
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
@@ -120,6 +120,7 @@ class Fighter extends DrawnBody {
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
     this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.settle = null;                   // The hip a landing settles from (settled(), #630)
+    this.over = null; this.low = null; this.liftOff = 0;   // The lift being eased (easeLift(), #818)
     this.rise = null;                     // The low pose a flinch rises from (takeHit)
     this.turn = null; this.spun = false;  // The turn being eased (turned(), #803), and spin as the last step left it
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
@@ -168,7 +169,9 @@ class Fighter extends DrawnBody {
     const from = this.settle && this.state === 'down' && this.st < SETTLE ? this.settle : null;
     if (!from) return turned(this, J, pose);
     const u = this.st / SETTLE, K = fk(lerpPose(from.pose, pose, u, {}));
-    const a = this.rot + from.turn * (1 - u), c = Math.cos(a), s = Math.sin(a), fac = this.drawFacing();
+    // The short way round to the side it lies on, which alongLedge() may have changed (#817)
+    const turn = from.rot - this.rot, a = this.rot + (turn - TAU * Math.round(turn / TAU)) * (1 - u);
+    const c = Math.cos(a), s = Math.sin(a), fac = this.drawFacing();
     const hx = from.x + (J.hip.x - from.x) * u, hy = from.y + (J.hip.y - from.y) * u, S = {};
     for (const k in K) {
       const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
@@ -194,6 +197,7 @@ class Fighter extends DrawnBody {
       }
     }
     const dx = lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2;
+    lift = Math.max(0, lift + Math.min(0, this.liftOff));
     for (const k in S) { S[k].x += dx; S[k].y -= lift; }
     return S;
   }
@@ -222,8 +226,10 @@ class Fighter extends DrawnBody {
     if (this.state === 'launched' || this.state === 'splat' || this.state === 'getup' || (this.state === 'frozen' && this.iceHip) ||
         (this.state === 'attack' && this.md && this.md.ph === 'climb' && this.move && this.move.type === 'wallrun')) {
       const fy = groundY(this.z) - this.surfaceAlt();
-      let lift = 0;
-      for (const k in W) lift = Math.max(lift, W[k].y - (fy - (k === 'head' ? L.head : 1.5)));
+      let low = -Infinity;
+      for (const k in W) low = Math.max(low, W[k].y - (fy - (k === 'head' ? L.head : 1.5)));
+      this.low = low;
+      const lift = Math.max(0, low) + this.liftOff;   // Eased where the surface changes (#818)
       if (lift > 0) for (const k in W) W[k].y -= lift;
     }
     return W;
@@ -1350,9 +1356,9 @@ class Fighter extends DrawnBody {
       } else {
         const r = ((this.rot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const fs = r < Math.PI ? 1 : -1;
-        // Where its hip tumbled, how it was turned and its pose, which it settles from onto the
+        // Where its hip tumbled, how it was drawn turned and its pose, which it settles from onto the
         // floor (settled(), #630)
-        this.settle = this.W ? { x: this.W.hip.x, y: this.W.hip.y, turn: r - (fs > 0 ? 1 : 3) * Math.PI / 2, pose: clonePose(this.pose) } : null;
+        this.settle = this.W ? { x: this.W.hip.x, y: this.W.hip.y, ...drawnTilt(this) } : null;
         this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
         // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
         this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);

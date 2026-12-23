@@ -33,6 +33,7 @@ export const TOL = {
   jump: 99,         // One body length (torso, neck, head and leg): the hip moves no farther in a step past its speed
   flinch: 20,       // A flinch on the feet moves the hip no farther past its speed (pose changes reach about 19)
   turn: 20,         // A lying body's head moves no farther along x from its hip in a step
+  land: 30,         // Degrees a body turns in a step as it settles from a landing: half a turn takes the 9 steps of SETTLE, and its pose eases meanwhile
   stuck: 12,        // Seconds a fighter may hold one state and spot (outside waiting and the banner)
 };
 
@@ -449,7 +450,7 @@ export const INVARIANTS = [
   },
   {
     id: 'lying-turn',
-    about: 'A body that has lain for more than 0.1 s, or is getting up, does not turn head for feet in one step (#790)',
+    about: 'A body lying or getting up does not turn head for feet in one step (#790), and one landing from a tumble turns onto its side over the settle (#817)',
     check({ fighters, prev, still, displaced }) {
       const out = [];
       if (still) return out;
@@ -457,7 +458,15 @@ export const INVARIANTS = [
         const p = prev.get(f);
         // A resize or Floating platforms moved its ledge from under it: it lies along what is there now
         if (!p || !p.J || !f.W || !LYING.has(f.state) || displaced.has(f)) continue;
-        if (p.state !== 'getup' && !(p.state === 'down' && p.st > 0.1)) continue;
+        // Launched at the very end of the last step (st 0), its joints are still those of the state
+        // before, a spinning kick drawn turned round, say
+        if (f.state === 'down' && ((p.state === 'launched' && p.st > 0) || (p.state === 'down' && p.st <= 0.1))) {
+          const angle = (J) => Math.atan2(J.head.y - J.hip.y, J.head.x - J.hip.x) * 180 / Math.PI;
+          const d = Math.abs(((angle(f.W) - angle(p.J)) % 360 + 540) % 360 - 180);
+          if (d > TOL.land) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' turned ' + d.toFixed(0) + ' degrees as it landed at x ' + f.x.toFixed(1));
+          continue;
+        }
+        if (p.state !== 'getup' && p.state !== 'down') continue;
         // How far the head is along x from the hip: getting up moves it a few units a step at most
         const a = p.J.head.x - p.J.hip.x, b = f.W.head.x - f.W.hip.x;
         if (a * b < 0 && Math.abs(b - a) > TOL.turn) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' turned round at x ' + f.x.toFixed(1) + ', its head from ' + p.J.head.x.toFixed(1) + ' to ' + f.W.head.x.toFixed(1));
@@ -526,7 +535,9 @@ export const INVARIANTS = [
         for (const [k, j] of Object.entries(f.W)) {
           const r = k === 'head' ? L.head : 0;
           if (lifted && !ledge && j.y + r - floor > TOL.sink) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - floor).toFixed(1) + ' below the floor');
-          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y > TOL.ledgeSink) {
+          // A tumbling body come over a ledge's top is lifted onto it over a few steps: until then
+          // it may hang under it by what is left of the lift (easeLift(), #818)
+          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y + Math.min(0, f.liftOff) > TOL.ledgeSink) {
             out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - ledge.y).toFixed(1) + ' below the top of its ledge');
           }
         }
