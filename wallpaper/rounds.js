@@ -13,7 +13,7 @@ import { burst } from './shots.js';
 import { clearItems } from './items.js';
 import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
-import { colorOf, labelOf, lineClear, lineText } from './render.js';
+import { colorOf, ink, labelOf, lineClear, lineText } from './render.js';
 import { replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
@@ -406,7 +406,8 @@ function drawCrown(J, alpha) {
   const h = J.head, dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1;
   const ux = dx / d, uy = dy / d;   // From the neck up through the head
   const x = h.x + ux * (L.head + 1), y = h.y + uy * (L.head + 1);
-  ctx.globalAlpha = alpha; ctx.fillStyle = '#ffd43b'; ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1;
+  ctx.globalAlpha = alpha; ctx.fillStyle = '#ffd43b'; ctx.lineWidth = 1;
+  ctx.strokeStyle = ink('#b8860b');   // The outline shows the gold on any plain background (#852)
   ctx.beginPath();
   // a across the head, b up it: on an upright head, along x and against y as before
   for (const [a, b] of [[-7, 0], [-7, -7], [-3.5, -3], [0, -8], [3.5, -3], [7, -7], [7, 0]]) ctx.lineTo(x - uy * a - ux * b, y + ux * a - uy * b);

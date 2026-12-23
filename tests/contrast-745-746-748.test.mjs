@@ -1,7 +1,8 @@
 // Colors chosen with the contrast they get. On any Plain Background color, the medium ones too, the
 // fighters, their health bars and their name tags stand 3:1 or more, and glows and the weather can
 // be seen (issue #745); text over a black outline has a fill that stands 3:1 on black with any Line
-// color (issue #746); the bracket's lines read on a light background (issue #748).
+// color (issue #746); the bracket's lines read on a light background (issue #748), and
+// the king's crown on any plain one (issue #852).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, TITLES } from './load-main.mjs';
@@ -149,6 +150,28 @@ test('on every backdrop the rain and the snow are drawn in the one of their two 
       assert.equal(drawn[0].col, two[by[0] >= by[1] ? 0 : 1], name + ' ' + kind + ': ' + by.map(x => x.toFixed(2)));
     }
   }
+});
+
+// ---------- #852 ----------
+// The colors a king's crown is drawn in: its gold fill and the outline stroked right after it
+const crown = (bg, props = {}) => {
+  const ops = load(3, 'ffa', bg, { roundrules: v('king'), ...props }).draw(), i = ops.findIndex(o => o.k === 'fill' && o.col === '#ffd43b');
+  assert.ok(i >= 0 && ops[i + 1].k === 'stroke', 'no crown drawn');
+  return ops[i + 1].col;
+};
+test("on every backdrop the outline of the king's crown stands 3:1 or more (#852)", () => {
+  const faint = [];
+  for (const [name, bg] of Object.entries({ ...BACKDROPS, light: LIGHT, silver: [192, 192, 200], gold: [200, 160, 60] })) {
+    const col = crown(bg), r = contrast(parse(col), bg);
+    if (r < 3) faint.push(name + ': ' + col + ', ' + r.toFixed(2) + ':1');
+  }
+  assert.deepEqual(faint, []);
+});
+
+test('the crown keeps its outline color on the default, white and drawn backgrounds (#852)', () => {
+  assert.equal(crown(null), '#b8860b');
+  assert.equal(crown([255, 255, 255]), '#b8860b');
+  assert.equal(crown([178, 178, 178], { backgroundtheme: v('dojo') }), '#b8860b');
 });
 
 // ---------- #746 ----------
