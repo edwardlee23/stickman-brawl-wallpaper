@@ -566,6 +566,28 @@ function turned(f, J, pose) {
   return S;
 }
 
+// For a throw or a click blast, which ends a turned body's move and stands it upright or turns it
+// round: called before it, returns what to call after it, which goes on from how the last step
+// drew the body (#819). A launched body keeps its turn, and tumbles about where its hip was; the
+// rest is eased. An upright body is left alone. Taken from the drawn joints, as a landing (settled())
+// or a climb's start may still be easing its turn
+function keepTilt(f) {
+  const { W, rot } = f, fac = f.drawFacing(), pose = clonePose(f.pose);
+  return () => {
+    if (!rot || !W) return;
+    if (f.state === 'launched') {
+      f.rot = rot; f.x = W.hip.x;
+      f.alt = Math.max(f.alt, groundY(f.z) - 14 - W.hip.y);   // Never lower: a body lying on a ledge stays over it
+    }
+    // Faced the other way, the same body has every angle of its pose turned the other way (#803)
+    const now = f.drawFacing();
+    if (now !== fac) for (const k of KEYS) pose[k] = -pose[k];
+    const J = fk(pose), a = Math.atan2(W.sh.y - W.hip.y, now * (W.sh.x - W.hip.x)) - Math.atan2(J.sh.y - J.hip.y, J.sh.x - J.hip.x) - f.rot;
+    startTurn(f, 0, Math.atan2(Math.sin(a), Math.cos(a)), now, pose);   // The short way round
+    f.retake();
+  };
+}
+
 // ---- Wall run ----
 // A target less than this share of the foot's lead ahead of the hip is kicked from past it, facing the wall.
 // At the whole lead, a kick that arrives a little late would turn in front of its target
@@ -803,4 +825,4 @@ const SPECIAL_RUN = {
   boomerang: u_boomerang
 };
 
-export { INIT_PHASE, SPECIAL_RUN, startTurn, turned };
+export { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt };

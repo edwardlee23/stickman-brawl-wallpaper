@@ -28,6 +28,7 @@ import {
   roundOver, roundTime, setRoundTime, score, newRound, winnerText, checkRound, tourney, bracketBox,
   roundRulesStep, dealStyles
 } from './rounds.js';
+import { keepTilt } from './specials.js';
 import { updateShots } from './shots.js';
 import {
   items, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, withStaff, steerBoomerang,
@@ -394,8 +395,10 @@ function clickBlast(e) {
     if (d >= BLAST_R) continue;
     const k = 1 - d / BLAST_R, uy = d ? dy / d : 0;
     if (f.state === 'frozen') shatterIce(c);   // The blast shatters the ice as a hit does (issue #354)
+    const keep = keepTilt(f);
     f.clearMove();
     f.launch(sgn(dx) * (260 + 540 * k), (220 + 480 * k) * clamp(0.5 - uy, 0.3, 1.5));
+    keep();   // From how a tumbling, lying or climbing body was drawn (#819)
   }
 }
 window.addEventListener('pointerdown', clickBlast);
