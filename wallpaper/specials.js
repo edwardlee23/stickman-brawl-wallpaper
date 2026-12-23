@@ -544,7 +544,7 @@ function turned(f, J, pose) {
   const dt = f.time - from.time, last = from.last;
   if (last && last.state !== f.state) {
     Object.assign(from, { t: 0, off: null, angle: last.a - f.rot, fac: last.fac, pose: last.pose,
-      x: clamp(f.W.hip.x + f.vx * dt, 0, worldW), y: f.W.hip.y - f.va * dt });
+      x: f.W.hip.x + f.vx * dt, y: f.W.hip.y - f.va * dt });
   }
   if (!from.off) from.off = { x: from.x - J.hip.x, y: from.y - J.hip.y };
   const v = 1 - from.t / TURN_EASE, P = lerpPose(pose, from.pose, v, {}), K = fk(P);
@@ -552,7 +552,8 @@ function turned(f, J, pose) {
   const a = f.rot + from.angle * v, c = Math.cos(a), s = Math.sin(a);
   // The game's joints, taken first in each step, and not the drawn ones after them
   if (!last || dt > 0) Object.assign(from, { time: f.time, last: { state: f.state, a, fac, pose: P } });
-  const hx = J.hip.x + from.off.x * v, hy = J.hip.y + from.off.y * v, S = {};
+  // Inside the walls: a body flying at one stops there while the rest of the distance is still to go
+  const hx = clamp(J.hip.x + from.off.x * v, 0, worldW), hy = J.hip.y + from.off.y * v, S = {};
   for (const k in K) {
     const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
     S[k] = { x: hx + fac * (lx * c - ly * s), y: hy + lx * s + ly * c };

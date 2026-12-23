@@ -68,3 +68,18 @@ test('#813: a wall runner whose substitution takes a hit in the middle of a turn
     }
   });
 });
+
+test('#813: a tumbling body that a wall stops before its turn is through is drawn inside the wall', () => {
+  for (const side of [-1, 1]) {
+    const { game, a, W } = runner(200, side, 'climb', 0);
+    a.launch(0, 300);
+    game.update(DT);
+    // Lying in the air with its head away from the wall, its hip 1 from it, and drawn 20 nearer
+    Object.assign(a.turn, { off: { x: side * 20, y: 0 }, angle: 0, fac: a.facing });
+    Object.assign(a, { x: side < 0 ? 1 : W - 1, vx: 0, rot: -side * a.facing * Math.PI / 2, rotV: 0 });
+    a.headInWalls = () => {};
+    game.update(DT);
+    assert.ok(a.turn, 'the turn was over');
+    assert.ok(a.W.hip.x >= 0 && a.W.hip.x <= W, 'the hip was drawn at ' + a.W.hip.x.toFixed(1) + ' of ' + W);
+  }
+});
