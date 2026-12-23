@@ -26,9 +26,9 @@ const maxAlt = z => groundY(z) - FIG_TOP;
 
 // ---------- Resize ----------
 let laidOut = false;         // Whether the world has had a real (non-zero) size yet
-// Set when resize() clears the canvas, or when a setting changes; a paused frame then draws
-// once, so a resize while Wallpaper Engine has the wallpaper paused does not leave the screen
-// blank (issue #256), and a setting changed while paused shows at once (issue #307)
+// Set when resize() clears the canvas, or when a setting changes; a paused frame, or one an FPS
+// limit skips (#821), then draws once, so a resize while Wallpaper Engine has the wallpaper paused
+// does not leave the screen blank (issue #256), and a setting changed then shows at once (issue #307)
 let redraw = false;
 function setRedraw(v) { redraw = v; }
 function resize() {
