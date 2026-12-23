@@ -100,8 +100,8 @@ class DrawnBody {
   // Turns the drawn body toward the way the game's body faces, over TURN_VIEW seconds and through
   // edge on: placed by its facing alone, it was mirrored in one step (#815). face runs from -1 to
   // 1; null, for a body new or just teleported, is the way it faces. Out of sight, or in a turn of
-  // its own (turned(), #803), it follows at once. A strike's turn is through as its active time starts, and in that time it
-  // follows at once, so the strike is drawn where it hits
+  // its own (turned(), #803), it follows at once. A strike's turn is through as its active time
+  // starts, and in that time it follows at once, so the strike is drawn where it hits
   stepFace(dt) {
     const want = this.drawFacing();
     if (this.invis || this.turn || this.face === null) { this.face = want; return; }
