@@ -250,6 +250,10 @@ function glowOpFor(col) {
   return light >= dark ? 'lighter' : 'multiply';
 }
 const glowCore = col => (glowOpFor(col) === 'lighter' ? '#ffffff' : col);
+// The see-through color the gradient of a glow of color col ends in. A canvas fades the color along
+// with its alpha, so under 'multiply' one that ended in black darkened the backdrop to a gray ring
+// halfway: there it ends in its own color (issue #827). Added light keeps black, as before.
+const glowRim = col => (glowOpFor(col) === 'lighter' ? 'rgba(0,0,0,0)' : `rgba(${rgbaOf(col).slice(0, 3).map(Math.round).join(',')},0)`);
 // A plain effect's or item's color (a ring, a spark, the hit flash, a staff). On a painted theme,
 // and wherever it stands 3:1 or more against the Plain Background color when drawn at alpha, it is
 // drawn as it is. Else it is darkened or lightened, keeping its hue and alpha, until it stands 3:1:
@@ -408,7 +412,7 @@ function drawFighter(f) {
     const H = mid(J.hF, J.hB), r = 3 + Math.min(1, f.st / 0.4) * 8 + Math.sin(f.time * 40);
     ctx.save(); ctx.globalCompositeOperation = glowOpFor(ELEMENT.fire);
     const g = ctx.createRadialGradient(H.x, H.y, 0, H.x, H.y, r * 1.6);
-    g.addColorStop(0, '#ffe28a'); g.addColorStop(0.5, ELEMENT.fire); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, '#ffe28a'); g.addColorStop(0.5, ELEMENT.fire); g.addColorStop(1, glowRim(ELEMENT.fire));
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.6, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
@@ -443,7 +447,7 @@ function drawFighter(f) {
     if (md.ph === 'charge') {
       const r = 3 + Math.min(1, f.st / 0.75) * 8 + Math.sin(f.time * 50);
       const g = ctx.createRadialGradient(H.x, H.y, 0, H.x, H.y, r * 1.8);
-      g.addColorStop(0, glowCore(col)); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, glowCore(col)); g.addColorStop(0.4, col); g.addColorStop(1, glowRim(col));
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(H.x, H.y, r * 1.8, 0, Math.PI * 2); ctx.fill();
     } else if (md.ph === 'fire' && md.w > 0 && md.O) {
       // Its widest line is 2.8 w across and its end 2.8 w in radius

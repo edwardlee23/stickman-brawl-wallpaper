@@ -1,5 +1,6 @@
 // On a light or medium Background color the smoke puff stands out about as it does on the default one
-// (issue #826). On the dark default it is drawn as it was.
+// (issue #826), and the glow of a charge fades straight into the background, with no gray ring
+// around it (issue #827). On the dark default both are drawn as they were.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -65,4 +66,51 @@ test('on every backdrop from dark to light the smoke stands out about as on the 
 test('on the default background and on every painted theme the smoke keeps its color (#826)', () => {
   assert.equal(smoke(null), SMOKE);
   for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) assert.equal(smoke([245, 240, 225], theme), SMOKE, theme);
+});
+
+// ---------- #827 ----------
+const CHARGES = { fireball: { move: { type: 'fireball' }, st: 0.4 }, beam: { move: { type: 'beam' }, st: 0.75 } };
+function charge(kind, bg, theme) {
+  const w = load(bg, theme);
+  Object.assign(w.game.fighters[0], { invis: false, md: { ph: 'charge' }, ...CHARGES[kind] });
+  const g = w.draw().filter(o => o.fill.stops);
+  assert.equal(g.length, 1, kind + ': one glow is drawn');
+  return { op: g[0].op, stops: g[0].fill.stops };
+}
+const rgba = c => [...parse(c), c.startsWith('rgba') ? alphaOf(c) : 1];
+// What a glow leaves on bg under multiply at the place u from its middle to its rim: a canvas blends
+// two stops channel by channel, the alpha too
+function under(stops, u, bg) {
+  const i = Math.max(1, stops.findIndex(s => s[0] >= u)), [[a, p], [b, q]] = [stops[i - 1], stops[i]].map(([at, c]) => [at, rgba(c)]);
+  const c = p.map((x, k) => x + (q[k] - x) * (u - a) / (b - a));
+  return bg.map((x, k) => x * (1 - c[3]) + c[3] * x * c[k] / 255);
+}
+
+for (const kind of Object.keys(CHARGES)) {
+  test('on a light background the glow of a charged ' + kind + ' fades straight into it (#827)', () => {
+    for (const name of ['light', 'cream', 'silver', 'white', 'gray 0.7']) {
+      const bg = BACKDROPS[name], { op, stops } = charge(kind, bg);
+      assert.equal(op, 'multiply', name);
+      const [[from, col], [to, end]] = stops.slice(-2);
+      assert.equal(to, 1);
+      assert.equal(rgba(end)[3], 0, name + ': the rim is see-through');
+      rgba(col).slice(0, 3).forEach((x, i) => assert.ok(Math.abs(x - rgba(end)[i]) <= 1, name + ': ends in ' + end + ', not in ' + col));
+      // No channel gets darker on the way out
+      let last = under(stops, from, bg);
+      for (let u = from + 0.05; u < 1.001; u += 0.05) {
+        const now = under(stops, Math.min(u, 1), bg);
+        now.forEach((x, i) => assert.ok(x >= last[i] - 0.01, name + ': darker again at ' + u.toFixed(2) + ': ' + now.map(Math.round)));
+        last = now;
+      }
+      last.forEach((x, i) => assert.ok(Math.abs(x - bg[i]) < 0.01, name + ': the rim is not the background'));
+    }
+  });
+}
+
+test('on a dark background and on a painted theme the glow of a charge ends as it did (#827)', () => {
+  for (const kind of Object.keys(CHARGES)) for (const [bg, theme] of [[null, 'plain'], [[245, 240, 225], 'dojo']]) {
+    const { op, stops } = charge(kind, bg, theme);
+    assert.equal(op, 'lighter');
+    assert.deepEqual([...stops.at(-1)], [1, 'rgba(0,0,0,0)'], kind + ' on ' + theme);
+  }
 });
