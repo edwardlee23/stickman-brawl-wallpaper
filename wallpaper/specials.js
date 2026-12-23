@@ -10,7 +10,7 @@ import {
   SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, MOVE_BY, ELEMENT
 } from './moves.js';
 import {
-  worldW, groundY, maxAlt, TURN_EASE, isEnemy, fighters, shots, shake, setShake, hitStop
+  worldW, groundY, maxAlt, SETTLE, TURN_EASE, isEnemy, fighters, shots, shake, setShake, hitStop
 } from './world.js';
 import {
   isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, fits, placeOn, atWall, ceilingOver
@@ -22,6 +22,7 @@ import { favored } from './ai.js';
 import { shotLife, fanComing } from './shots.js';
 import { withStaff, u_boomerang } from './items.js';
 import { props, breakProp, propOnPath } from './props.js';
+import { TURN_VIEW } from './motion.js';
 import { colorOf } from './render.js';
 
 // ---------- Specials ----------
@@ -553,7 +554,8 @@ function turned(f, J, pose) {
   // how the last step drew the body (#813)
   const dt = f.time - from.time, last = from.last;
   if (last && last.state !== f.state) {
-    Object.assign(from, { t: 0, off: null, angle: last.a - f.rot, fac: last.fac, pose: last.pose,
+    const a = last.a - f.rot;   // The short way round: a tumble's rot goes on past a whole turn (#848)
+    Object.assign(from, { t: 0, off: null, angle: Math.atan2(Math.sin(a), Math.cos(a)), fac: last.fac, pose: last.pose,
       x: f.W.hip.x + f.vx * dt, y: f.W.hip.y - f.va * dt });
   }
   if (!from.off) from.off = { x: from.x - J.hip.x, y: from.y - J.hip.y };
@@ -582,7 +584,9 @@ function turned(f, J, pose) {
 // rest is eased. An upright body is left alone. Taken from the drawn joints, as a landing (settled())
 // or a climb's start may still be easing its turn
 function keepTilt(f) {
-  const { W, rot } = f, fac = f.drawFacing(), pose = clonePose(f.pose);
+  const { W, rot } = f, fac = f.drawFacing();
+  // A body settling from a landing is drawn on the way to the pose it has (#848)
+  const pose = f.settle && f.state === 'down' && f.st < SETTLE ? lerpPose(f.settle.pose, f.pose, f.st / SETTLE, {}) : drawnTilt(f).pose;
   return () => {
     if (!rot || !W) return;
     if (f.state === 'launched') {
@@ -615,6 +619,7 @@ function u_wallrun(f, dt) {
   const md = f.md, m = f.move, t = f.target;
   if (md.ph === 'run') {
     if (md.dir === undefined) md.dir = f.x < worldW / 2 ? -1 : 1;
+    if (md.from === undefined) md.from = f.facing;
     f.facing = md.dir; f.vx = md.dir * 450; f.trailOn = true;
     f.runStep(dt);
     const p = Object.assign(SPOSE, RUN);
@@ -635,7 +640,9 @@ function u_wallrun(f, dt) {
       }
       f.vx = 0; f.hover = true; f.va = 440; f.alt = Math.max(f.alt, 1);
       f.rot = -Math.PI / 2;                       // Body turns sideways, feet on the wall, running upward
-      startTurn(f, dt, Math.PI / 2);              // From upright, over a few steps (#803)
+      // From upright, over a few steps (#803), and from the facing it had, if the run was too short to
+      // turn round in (#848): worked out as stepFace() does, as the fight reads nothing of the drawn body
+      startTurn(f, dt, Math.PI / 2, approach(md.from, md.dir, (f.st - dt) * 2 / TURN_VIEW));
     }
     // A guard: a wall run is picked within 320 of a wall, which 450 a second reaches in under a
     // second, so the run ends here only if something holds it back from the wall (#691)
@@ -647,6 +654,7 @@ function u_wallrun(f, dt) {
     lerpPose(f.pose, p, Math.min(1, dt * 20), f.pose);
     if (fxRand(0, 1) < 0.3 * dt * 60) spawnSparks(f.x, groundY(f.z) - f.alt, 'rgba(200,200,200,0.6)', 1, false);   // Per second (#593)
     if (f.st - md.t0 > md.dur || f.alt >= maxAlt(f.z) || groundY(f.z) - f.alt <= md.under) {
+      const was = drawnTilt(f);
       md.ph = 'leap'; f.rot = 0; f.hover = false; md.prev = null;
       f.facing = -md.dir;
       f.hover = true; md.t0 = f.st;
@@ -654,13 +662,13 @@ function u_wallrun(f, dt) {
       // Kick off the wall aimed at the target, not level: turning at 3 rad/s, a level leap
       // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
       // level, so it still leaves the wall
-      const from = f.pose;
       f.pose = clonePose(FLYKICK);
       aimKick(f, t, 1.5, 1, f.joints());
-      // From sideways, the head away from the wall it now has behind it. Every key of a pose is an
-      // angle, so the climb's pose with each one turned the other way is the same body facing back (#803)
-      for (const k of KEYS) SPOSE[k] = -from[k];
-      startTurn(f, dt, Math.PI / 2, f.facing, SPOSE);
+      // From sideways, or as far as a short climb had turned it (#848), the head away from the wall it
+      // now has behind it. Every key of a pose is an angle, so the climb's pose with each one turned
+      // the other way is the same body facing back (#803)
+      for (const k of KEYS) SPOSE[k] = -was.pose[k];
+      startTurn(f, dt, -was.rot, f.facing, SPOSE);
     }
   } else {
     lerpPose(f.pose, FLYKICK, Math.min(1, dt * 20), f.pose);
