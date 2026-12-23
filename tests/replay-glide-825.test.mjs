@@ -1,6 +1,7 @@
 // The knockout replay runs at half speed, so every second frame falls between two recorded steps.
 // It draws all that moves on the way between the two, as it draws the fighters: the weather, shots,
-// sparks, items, effects, and a drifting ledge with what is on it (issue #825)
+// sparks, items, effects, and a drifting ledge with what is on it (issue #825). So are the shadow
+// clones, a thrown body's shadow and a beam, and in the live fight the effects too (issue #851)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -109,4 +110,91 @@ test('a drifting ledge is drawn on the way with what is on it (#825)', () => {
     }
   }
   assert.equal(axes.size, 2, 'no ledge drifted on ' + ['x', 'y'].filter(a => !axes.has(a)));
+});
+
+// ---------- #851 ----------
+// The live fight, or a replay of it, at one drawn frame: what the clones, the throw's shadow, the
+// beam, the chips and the rings are drawn from
+function loadRest(seed = 1) {
+  const { game, window } = loadMain({
+    seed, search: '?count=2&mode=ffa', properties: { knockoutreplay: v(true), platforms: v(false) },
+    expose: `window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, addFx, debris, fx };
+      const plain = o => JSON.parse(JSON.stringify(o));
+      window.__look = () => plain({ fx, fighters: fighters.map(f => ({ x: f.x, th: f.th && { hx: f.th.hx, hy: f.th.hy },
+        md: f.md && { O: f.md.O, E: f.md.E, w: f.md.w, clones: f.md.clones } })) });
+      drawScene = () => { window.__drawn = window.__look(); };`,
+  });
+  const I = window.__in, [a, b] = game.fighters;
+  Object.assign(a, { x: 400, z: 60, alt: 0, facing: 1, cool: 99 });
+  Object.assign(b, { x: 560, z: 60, alt: 0, facing: -1, state: 'hit', st: 0, dur: 99, cool: 99, hp: 1000 });
+  // Each step is recorded, and kept as takeBefore() leaves it for the live frame
+  const step = () => { I.takeBefore(); game.update(DT); for (const f of game.fighters) f.V1 = f.V; I.recordReplay(); return window.__look(); };
+  // The frame u of the way through the last step: drawn live, and in the replay
+  const live = u => { I.renderBetween(u); return window.__drawn; };
+  const replayed = u => { I.replay.pos = I.replay.buf.length - 2 + u; I.renderReplay(); return window.__drawn; };
+  return { game, I, a, b, step, draws: { live, replay: replayed }, look: window.__look };
+}
+// Steps until ready(), then once more; checks what get() reads of each frame drawn in that step
+// against the way from its start to its end, and that drawing left the fight as it stood
+function glides(w, ready, get, what) {
+  let A, n = 0;
+  do { A = w.step(); assert.ok(++n < 200, what + ' never came'); } while (!ready());
+  const B = w.step(), from = get(A), to = get(B);
+  assert.ok(from.some((x, i) => Math.abs(x - to[i]) > 0.01), what + ' stood still');
+  for (const [how, draw] of Object.entries(w.draws)) for (const u of [0.25, 0.5]) {
+    const got = get(draw(u));
+    from.forEach((x, i) => near(got[i], mid(x, to[i], u), what + ' ' + i + ', ' + how));
+  }
+  assert.deepEqual(w.look(), B, 'drawing changed the fight');
+}
+const start = (w, list, id) => { w.a.target = w.b; w.a.startMove(list.find(m => m.id === id)); };
+
+test('shadow clones are drawn on the way between steps, live and in the replay (#851)', () => {
+  const w = loadRest();
+  start(w, w.game.NINJA, 'clones');
+  glides(w, () => w.a.md?.ph === 'rush' && w.a.md.clones[1].alt > 1, s => s.fighters[0].md.clones.flatMap(c => [c.x, c.alt]), 'a clone');
+});
+
+test('a clone that turns around in a step is drawn facing one way or the other, at full width (#851)', () => {
+  const w = loadRest();
+  start(w, w.game.NINJA, 'clones');
+  for (let n = 0; w.a.md?.clones?.[0].fac !== -1; n++) { assert.ok(n < 200, 'no clone turned'); w.step(); }
+  for (const draw of Object.values(w.draws)) assert.equal(Math.abs(draw(0.5).fighters[0].md.clones[0].fac), 1);
+});
+
+test("a thrown body's shadow is drawn on the way between steps, live and in the replay (#851)", () => {
+  const w = loadRest();
+  w.b.x = 425;
+  w.step();
+  w.a.move = w.game.MOVES.find(m => m.id === 'seoinage');
+  w.a.applyGrab(w.b);
+  glides(w, () => w.b.state === 'thrown' && w.b.st > 0.2, s => [s.fighters[1].th.hx, s.fighters[1].th.hy], 'the throw');
+});
+
+test('a beam is drawn on the way between steps, live and in the replay (#851)', () => {
+  const w = loadRest();
+  start(w, w.game.SUPER, 'beam');
+  glides(w, () => w.a.md?.ph === 'fire' && w.a.md.w > 0, s => { const { O, E, w: wide } = s.fighters[0].md; return [O.x, O.y, E.x, E.y, wide]; }, 'the beam');
+});
+
+test('chips and rings are drawn on the way between steps, live and in the replay (#851)', () => {
+  const w = loadRest();
+  w.I.debris(300, 60, 4, 0, 400);
+  w.I.addFx({ type: 'ring', x: 90, y: 90, r0: 3, r1: 30, dur: 1, w: 2 });
+  glides(w, () => true, s => s.fx.map(o => o.t), 'an effect');
+});
+
+test('live, an effect made in the step or one that jumped is drawn as it is, and a carried crack and chip go on the way (#851)', () => {
+  const w = loadRest(), { I } = w, [ring, crack, chips, far] = ['ring', 'crack', 'debris', 'ring'].map(type => I.addFx({ type, x: 100, y: 50, dur: 1 }));
+  crack.lines = [[[100, 50], [110, 60]]]; chips.bits = [{ vx: 5, dx: 1, dy: 0 }];
+  I.takeBefore();
+  const lines = crack.lines = [[[104, 50], [114, 60]]], bits = chips.bits = [{ vx: 5, dx: 5, dy: 0 }];
+  ring.x = 104; far.x = 300;
+  I.addFx({ type: 'ring', x: 7, y: 8, dur: 1 }).t = DT;
+  const [r, c, d, f, born] = w.draws.live(0.5).fx;
+  assert.deepEqual([r.x, c.lines[0][0][0], c.lines[0][1][1], d.bits[0].dx], [102, 102, 60, 3]);
+  assert.equal(f.x, 300, 'the one that jumped');
+  assert.deepEqual([born.x, born.t], [7, DT], 'the new one');
+  assert.equal(crack.lines, lines, "the crack's lines were not put back");
+  assert.equal(chips.bits, bits, 'the chips were not put back');
 });

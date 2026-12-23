@@ -40,7 +40,7 @@ import {
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
 import { bg, repaint } from './background.js';
-import { replay, replayClear, recordReplay, replayRun } from './replay.js';
+import { replay, replayClear, recordReplay, replayRun, between, CLONE_KEYS } from './replay.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
@@ -150,7 +150,7 @@ function update(dt, real = dt) {
 // so the steps, and with them the fight a seed gives, are the same at any refresh rate and
 // Speed. A step is taken as soon as acc is above 0, so acc is never more than a step below 0
 // after the steps: the fight runs up to one step ahead of the frame, and render() draws the
-// bodies, shots, sparks and items that share of a step back between the last two steps.
+// bodies, shots, sparks, items and effects that share of a step back between the last two steps.
 // real is capped at 0.2 s, so 300% needs at most 36 steps.
 const STEP = 1 / 60;
 let paused = false, last = performance.now(), next = 0, acc = 0;
@@ -172,9 +172,13 @@ let weatherBefore = 0;
 const copyJoints = J => { const o = {}; for (const k in J) o[k] = { x: J[k].x, y: J[k].y }; return o; };
 function takeBefore() {
   before.length = 0;
-  const keep = (o, a, b, c) => { before.push(o, a, o[a], o, b, o[b]); if (c) before.push(o, c, o[c]); };
+  const keep = (o, ...keys) => { for (const k of keys) before.push(o, k, o[k]); };
   for (const f of fighters) {
     keep(f, 'x', 'z', 'alt');
+    // The path of a throw, which its shadow follows, a beam's ends and width, and the clones (#851)
+    if (f.th) keep(f.th, 'hx', 'hy');
+    if (f.md) keep(f.md, 'O', 'E', 'w');
+    for (const c of f.md?.clones ?? []) keep(c, ...CLONE_KEYS);
     // From the joints the last step ended with, or those something else set since (a resize)
     const from = f.V === f.Vd ? f.V1 : f.V;
     f.V0 = from ? copyJoints(from) : null;
@@ -182,6 +186,9 @@ function takeBefore() {
   for (const s of shots) keep(s, 'x', 'y');
   for (const s of sparks) keep(s, 'x', 'y');
   for (const it of items) keep(it, 'x', 'alt');
+  // An effect is drawn from its clock; the rest is what a drifting ledge carries. One made during
+  // the step is not here, so it is drawn as it is (#851)
+  for (const o of fx) keep(o, 't', 'x', 'y', 'lines', 'bits');
   driftKeep(keep);   // A drifting ledge, and a prop on it, are drawn on the way too (#625)
   weatherBefore = weatherT;
 }
@@ -205,10 +212,12 @@ function renderBetween(u) {
   if (u < 1 - 1e-9) {
     if (weatherT - weatherBefore <= STEP + 1e-9) setWeatherT(weatherBefore + (weatherT - weatherBefore) * u);
     for (let i = 0; i < before.length; i += 3) {
-      const o = before[i], k = before[i + 1], v = before[i + 2], c = o[k];
-      if (typeof c !== 'number' || Math.abs(c - v) > LERP_JUMP) continue;
+      const o = before[i], k = before[i + 1], c = o[k];
+      // Back from where it is now, so what jumped, or was not there before the step, stays there
+      const d = between(c, before[i + 2], 1 - u);
+      if (d === c) continue;
       now.push(o, k, c);
-      o[k] = v + (c - v) * u;
+      o[k] = d;
     }
   }
   try { render(); }
