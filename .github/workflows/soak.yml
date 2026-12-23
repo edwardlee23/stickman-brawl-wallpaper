@@ -3,7 +3,7 @@ name: Soak
 # The soak test's full matrix (#629): every case in tests/soak.mjs, seeds 1 to 3, two minutes of
 # fight each. npm run check runs its fast subset on every pull request (tests/soak.test.mjs).
 # A failure prints the case, seed and step; replay it with
-# node scripts/soak.mjs --case "<case>" --seed <n>.
+# node scripts/soak.mjs --case "<case>" --seed <n> --seconds <s>.
 on:
   schedule:
     - cron: '23 3 * * *'

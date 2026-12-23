@@ -36,8 +36,9 @@ of a fighter and every number of an item, prop, shot and effect finite (#757, #7
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow
 `.github/workflows/soak.yml` runs the full matrix, seeds 1 to 3, two minutes
-each. A failure prints its case, seed and step; replay it with
-`node scripts/soak.mjs --case "<case>" --seed <n>` (`--seconds`, `--stress 0`
+each. A failure prints its case, seed, length and step; replay it with
+`node scripts/soak.mjs --case "<case>" --seed <n> --seconds <s>` (a mid-fight
+change comes at a third and two thirds of the length, #830; `--stress 0`
 for a plain fight, `--list` for the cases).
 
 The mutation runner (`scripts/mutate.mjs`, #779) changes one thing at a time in
