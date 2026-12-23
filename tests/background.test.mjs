@@ -41,7 +41,7 @@ function load({ offscreen = true, width = 1280, height = 720 } = {}) {
   }
   let next = null;
   const { window } = loadMain({
-    search: '?count=2', width, height, canvas, document, random: null,
+    search: '?count=2&seed=1', width, height, canvas, document, random: null,
     window: { addEventListener: (k, f) => { listeners[k] = f; } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Math, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
   });
@@ -232,6 +232,16 @@ function backdropAt(log, px, py) {
   }
   return under;
 }
+// The heads drawn in a frame's log of the screen, S pixels a unit, as { x, y, col } in pixels, without
+// those whose center is off the canvas, where the backdrop has no color (a wall runner's, #831)
+function headsOn(screen, S, width, height) {
+  const out = [];
+  for (let i = 0; i + 2 < screen.length; i++) {
+    const [a, b, c] = screen.slice(i, i + 3), x = a[1] * S, y = a[2] * S;
+    if (a[0] === 'arc' && b[0] === '=fillStyle' && c[0] === 'fill' && x >= 0 && x < width && y >= 0 && y < height) out.push({ x, y, col: b[1] });
+  }
+  return out;
+}
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 test('Day and night fills each head with the backdrop behind it: skyline, floor or sky, in every phase (#497)', () => {
@@ -246,23 +256,28 @@ test('Day and night fills each head with the backdrop behind it: skyline, floor 
       let heads = 0;
       for (let n = 0; n < 40; n++) {
         w.frame();
-        for (let i = 0; i + 2 < w.screen.length; i++) {
-          const [a, b, c] = w.screen.slice(i, i + 3);
-          if (!(a[0] === 'arc' && b[0] === '=fillStyle' && c[0] === 'fill')) continue;
+        for (const { x, y, col } of headsOn(w.screen, S, width, height)) {
           heads++;
-          const want = backdropAt(cache().log, a[1] * S, a[2] * S), at = `${width}x${height} ${phase}`;
-          if (want !== 'sky') { assert.equal(b[1], want, at); continue; }
+          const want = backdropAt(cache().log, x, y), at = `${width}x${height} ${phase}`;
+          if (want !== 'sky') { assert.equal(col, want, at); continue; }
           // Over the sky: a color of the sky's own gradient
-          assert.match(b[1], /^#[0-9a-f]{6}$/, at);
-          rgb(b[1]).forEach((v, ch) => {
+          assert.match(col, /^#[0-9a-f]{6}$/, at);
+          rgb(col).forEach((v, ch) => {
             const vs = stops.map(s => s[ch]);
-            assert.ok(v >= Math.min(...vs) && v <= Math.max(...vs), `${at}: ${b[1]} is not a ${phase} sky color`);
+            assert.ok(v >= Math.min(...vs) && v <= Math.max(...vs), `${at}: ${col} is not a ${phase} sky color`);
           });
         }
       }
       assert.ok(heads > 0, 'no head was filled');
     }
   }
+});
+
+test('a head with its center off the canvas is not looked up, and one just inside is (#831)', () => {
+  const head = (x, y) => [['arc', x, y, 8, 0, 7], ['=fillStyle', '#2d4357'], ['fill']];
+  const at = (x, y) => headsOn(head(x, y), 2, 1080, 1920).length;
+  assert.deepEqual([at(-1, 300), at(541, 300), at(200, -1), at(200, 961)], [0, 0, 0, 0]);
+  assert.deepEqual([at(1, 300), at(539, 300)], [1, 1]);
 });
 
 test('switching back to Plain releases the background cache (#129)', () => {

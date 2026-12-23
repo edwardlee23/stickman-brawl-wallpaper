@@ -1,6 +1,6 @@
 // The fast subset of the soak test (#629), in npm run check: the cases FAST names, one seed,
 // a minute of fight each, with the stressor on. A failure names the case, seed and step; replay it
-// with node scripts/soak.mjs --case "<case>" --seed <n>. The full matrix runs nightly
+// with node scripts/soak.mjs --case "<case>" --seed <n> --seconds <s>. The full matrix runs nightly
 // (scripts/soak.mjs, .github/workflows/soak.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

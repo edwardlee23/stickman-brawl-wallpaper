@@ -773,9 +773,9 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     if (trace) trace(view, i + 1);
     for (const inv of INVARIANTS) {
       if (!inv.check || (only && !only.includes(inv.id))) continue;
-      for (const what of inv.check(view)) fails.push({ id: inv.id, step: i + 1, time, what, last });
+      for (const what of inv.check(view)) fails.push({ id: inv.id, step: i + 1, time, what, last, seconds });
     }
-    if (!only || only.includes('stuck')) for (const what of stuckCheck(fighters, S, memo, time, game)) fails.push({ id: 'stuck', step: i + 1, time, what, last });
+    if (!only || only.includes('stuck')) for (const what of stuckCheck(fighters, S, memo, time, game)) fails.push({ id: 'stuck', step: i + 1, time, what, last, seconds });
     prev.clear();
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
@@ -790,7 +790,8 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
   return fails;
 }
 
-// One line naming a failure, so it can be replayed
+// One line naming a failure, so it can be replayed: with the run's length too, as a mid-fight change
+// comes at a third and two thirds of it (#830)
 export const describe = (c, seed, f) =>
-  '[' + f.id + '] ' + c.name + ', seed ' + seed + ', step ' + f.step + ' (t ' + f.time.toFixed(2) + ' s): ' + f.what +
+  '[' + f.id + '] ' + c.name + ', seed ' + seed + ', --seconds ' + f.seconds + ', step ' + f.step + ' (t ' + f.time.toFixed(2) + ' s): ' + f.what +
   (f.last ? '; last stressor action: ' + f.last : '');
