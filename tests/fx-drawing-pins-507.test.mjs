@@ -269,7 +269,8 @@ test('Day and night lights none of its windows by day, 10% at dawn and dusk and 
 
 test('the rooftop draws a lighter edge 3 high along the top of its floor (#507)', () => {
   const { c, log } = backdrop('rooftop');
-  const i = log.findIndex((e, k) => e[0] === 'fillRect' && lastSet(log, 'fillStyle', k) === '#0c0d12');
+  // The last of its color: the backdrop is painted on that color too (#824)
+  const i = log.findLastIndex((e, k) => e[0] === 'fillRect' && lastSet(log, 'fillStyle', k) === '#0c0d12');
   assert.ok(i >= 0, 'no floor');
   const floorY = log[i][2];
   const j = log.findIndex((e, k) => k > i && e[0] === 'fillRect' && lastSet(log, 'fillStyle', k) === '#16171e');

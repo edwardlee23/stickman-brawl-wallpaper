@@ -1,7 +1,7 @@
 // Background themes: the dojo, rooftop, comic and day-and-night backdrops (issue #620)
 import { cfg } from './config.js';
 import { clamp } from './util.js';
-import { ctx, SW, SH, dpr, S, floorTop } from './world.js';
+import { ctx, SW, SH, dpr, S, floorTop, setRedraw } from './world.js';
 import { viewZoom } from './replay.js';
 
 // ---------- Background themes ----------
@@ -101,9 +101,13 @@ function dojoPanes() {
   for (let k = 0; k < n; k++) out.push({ x: x0 + k * pw, y: top, w: pw * 0.8, h: bottom - top });
   return out;
 }
+// What each theme is painted on: its own floor, or Comic's one color. The floor starts at a fraction
+// of a pixel, so the sky or the wall and the floor each cover part of that row, and what lies under
+// both shows there: the Background color did, as a thin line across the screen (issue #824)
+const BG_BASE = { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12' };
 function bgPaint(c, theme, date) {
   const floorY = floorTop * S, u = bgUnit();
-  c.fillStyle = cfg.bg; c.fillRect(0, 0, SW, SH);
+  c.fillStyle = BG_BASE[theme]; c.fillRect(0, 0, SW, SH);
   if (theme === 'dojo') {
     c.fillStyle = '#1a1510'; c.fillRect(0, 0, SW, floorY);
     for (const { x, y: top, w, h } of dojoPanes()) {
@@ -113,7 +117,7 @@ function bgPaint(c, theme, date) {
       for (let m = 1; m < 4; m++) c.fillRect(x, top + h * m / 4 - u, w, 2 * u);
     }
     c.fillStyle = '#120e0a'; c.fillRect(0, floorY - 6 * u, SW, 6 * u);
-    c.fillStyle = '#17120c'; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = BG_BASE.dojo; c.fillRect(0, floorY, SW, SH - floorY);
     c.fillStyle = '#100c08';
     const bh = Math.max(14 * u, (SH - floorY) / 8);
     for (let r = 0, y = floorY; y < SH; y = floorY + ++r * bh) {
@@ -124,10 +128,9 @@ function bgPaint(c, theme, date) {
     bgSky(c, 0, floorY, bg.SKY.night);
     c.fillStyle = '#353a4c'; c.beginPath(); c.arc(SW * 0.8, SH * 0.16, SH * 0.055, 0, Math.PI * 2); c.fill();
     bgSkyline(c, floorY, 0.22);
-    c.fillStyle = '#0c0d12'; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = BG_BASE.rooftop; c.fillRect(0, floorY, SW, SH - floorY);
     c.fillStyle = '#16171e'; c.fillRect(0, floorY, SW, 3 * u);
   } else if (theme === 'comic') {
-    c.fillStyle = '#16141d'; c.fillRect(0, 0, SW, SH);
     const cx = SW / 2, cy = SH / 2, r = Math.hypot(SW, SH);
     c.fillStyle = '#1c1a25';
     for (let i = 0; i < 48; i += 2) {
@@ -149,9 +152,12 @@ function bgPaint(c, theme, date) {
       for (let i = 0; i < 90; i++) c.fillRect(bgHash(i) * SW, bgHash(i + 300) * floorY * 0.7, 1.5 * u, 1.5 * u);
     }
     bgSkyline(c, floorY, phase === 'day' ? 0 : phase === 'night' ? 0.22 : 0.1);
-    c.fillStyle = '#0c0d12'; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = BG_BASE.daynight; c.fillRect(0, floorY, SW, SH - floorY);
   }
 }
+// A browser that loses its graphics process (a driver reset) empties every canvas, then fires
+// contextrestored on each: the cache is painted again, and a paused frame draws once (issue #822)
+function repaint() { bg.key = ''; setRedraw(true); }
 // Called from render() for any theme but Plain, after the flat fill; (ox, oy) is the screen shake
 function drawBackground(ox, oy) {
   // Before the window has a real size the cache would be 0 x 0, which drawImage refuses
@@ -162,7 +168,10 @@ function drawBackground(ox, oy) {
   const phase = cfg.bgTheme === 'daynight' ? bg.skyPhase(date) : '';
   // No cfg.bg: every theme paints over the whole backdrop, so the color never shows in it
   const key = [cfg.bgTheme, SW, SH, dpr, S, phase].join();
-  if (!bg.canvas && typeof document.createElement === 'function') bg.canvas = document.createElement('canvas');
+  if (!bg.canvas && typeof document.createElement === 'function') {
+    bg.canvas = document.createElement('canvas');
+    bg.canvas.addEventListener?.('contextrestored', repaint);
+  }
   // The slow-motion finish zooms the backdrop with the world, about the same point, so its
   // painted floor line stays on the world floor (issue #219). Zoomed in about a point on the
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
@@ -182,4 +191,4 @@ function drawBackground(ox, oy) {
   ctx.drawImage(bg.canvas, 0, 0, SW, SH);
 }
 
-export { bg, bgHash, drawRand, dojoPanes, drawBackground };
+export { bg, bgHash, drawRand, dojoPanes, drawBackground, repaint };

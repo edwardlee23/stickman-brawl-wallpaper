@@ -39,7 +39,7 @@ import {
 } from './props.js';
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
-import { bg } from './background.js';
+import { bg, repaint } from './background.js';
 import { replay, replayClear, recordReplay, replayRun } from './replay.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
@@ -359,6 +359,7 @@ window.__stickmanBrawl.bg = bg;
 Object.defineProperty(window.__stickmanBrawl, 'replay', { get: () => ({ phase: replay.phase, pos: replay.pos, frames: replay.buf.length }) });
 
 window.addEventListener('resize', resize);
+document.getElementById('c').addEventListener?.('contextrestored', repaint);   // The screen's canvas (#822)
 // A plain browser keeps audio suspended until the page is clicked; Wallpaper Engine does not.
 window.addEventListener('pointerdown', () => { if (!paused && cfg.sound && snd.ac && snd.ac.state === 'suspended') soundSetPaused(false); });
 // Click to blast: a click makes an impact and a crack where it lands and launches the fighters
