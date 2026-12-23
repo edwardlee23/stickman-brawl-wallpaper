@@ -18,7 +18,8 @@
 //             record-settings.mjs --check asserts happen in the clip: moves (move ids that
 //             start), fx (effect types drawn), item (a kind that drops and is picked up),
 //             launched (at least this many fighters launched by the clicks), ko (a knockout),
-//             replay (a knockout replay that starts to play)
+//             replay (a knockout replay that starts to play), hops (at least this many times a
+//             fighter goes from one ledge to another)
 //   tiles     several pictures side by side (2 or 4, 4 as a 2 x 2 grid), each with its own
 //             fields over the shared ones
 // A still is 640 x 360 (each tile of a grid too); a GIF 480 x 270.
@@ -34,22 +35,22 @@ export const SHOTS = [
     tiles: [{ props: { figurescale: v(50) } }, { props: { figurescale: v(200) } }] },
   { name: 'styles-sumo', seed: 1, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylesumo: v(true) },
     shows: { moves: ['tsuppari', 'oshidashi', 'uwatenage'] } },
-  { name: 'styles-super', seed: 37, query: '?count=4&mode=ffa', skip: 8, secs: 5, props: { ...ALL_STYLES_OFF, stylesuper: v(true) },
+  { name: 'styles-super', seed: 6, query: '?count=4&mode=ffa', skip: 8, secs: 5, props: { ...ALL_STYLES_OFF, stylesuper: v(true) },
     shows: { moves: ['blast', 'wallrun', 'slam'] } },
-  { name: 'styles-magic', seed: 14, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true) },
+  { name: 'styles-magic', seed: 9, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true) },
     shows: { moves: ['fireball', 'lightning', 'ice', 'shield'], fx: ['bolt'] } },
   { name: 'styles-ninjutsu', seed: 11, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, styleninjutsu: v(true) },
     shows: { moves: ['shuriken', 'clones', 'smoke'] } },
   // Each fighter is named after the main style this seed deals it (tests/signature-styles-741.test.mjs)
-  { name: 'signature-styles', seed: 5156, query: '?count=4&mode=ffa', skip: 4, secs: 5,
-    props: { signaturestyles: v(true), fighternames: v('Specials, Magic, Wrestling, Sumo'), figurescale: v(150) },
-    shows: { moves: ['doubleleg', 'uwatenage', 'slam', 'blast', 'lightning'] } },
+  { name: 'signature-styles', seed: 980, query: '?count=4&mode=ffa', skip: 1, secs: 5,
+    props: { signaturestyles: v(true), fighternames: v('Specials, Magic, Ninjutsu, Boxing'), figurescale: v(150) },
+    shows: { moves: ['blast', 'wallrun', 'fireball', 'ice', 'clones', 'hook', 'uppercut'] } },
   { name: 'health-and-colors', seed: 1, query: '?count=6&mode=ffa', skip: 3,
     tiles: [{ props: { showhealth: v(true), colorful: v(true) } }, { props: { showhealth: v(false), colorful: v(false) } }] },
   { name: 'reduce-motion-off', seed: 20, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { reducemotion: v(false) },
     shows: { fx: ['flash'] } },
   { name: 'show-score', seed: 1, query: '?count=4&mode=teams', skip: 75, props: { showscore: v(true) } },
-  { name: 'names-headgear', seed: 38, query: '?count=4&mode=ffa', skip: 3,
+  { name: 'names-headgear', seed: 204, query: '?count=4&mode=ffa', skip: 3,
     props: { fighternames: v('Ann, Bo, Cy, Dee'), headgear: v(true), figurescale: v(160) } },
   { name: 'backgrounds', seed: 1, query: '?count=4&mode=ffa', skip: 3, hour: 21,
     tiles: [{ props: { backgroundtheme: v('dojo') } }, { props: { backgroundtheme: v('rooftop') } },
@@ -64,13 +65,13 @@ export const SHOTS = [
     props: { slowmofinish: v(true), reducemotion: v(false) }, shows: { ko: true } },
   { name: 'knockout-replay', seed: 1, query: '?count=2&mode=ffa', ko: 0.5, secs: 6.5,
     props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true, replay: true } },
-  { name: 'king', seed: 17, query: '?count=5&mode=ffa', skip: 3, props: { roundrules: v('king') } },
+  { name: 'king', seed: 32, query: '?count=5&mode=ffa', skip: 3, props: { roundrules: v('king') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
   { name: 'tournament', seed: 1, query: '?count=6&mode=ffa', ko: 1, secs: 6, props: { roundrules: v('tournament'), showscore: v(true) },
     shows: { ko: true } },
   { name: 'items', seed: 3, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'boomerang' } },
-  { name: 'platforms', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { platforms: v(true) } },
+  { name: 'platforms', seed: 177, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { platforms: v(true) }, shows: { hops: 3 } },
   { name: 'moving-platforms', seed: 12, query: '?count=6&mode=ffa', skip: 4, secs: 5, props: { platforms: v(true), movingplatforms: v(true) } },
   { name: 'props', seed: 1, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { props: v(true), platforms: v(true) },
     shows: { fx: ['planks'] } },
