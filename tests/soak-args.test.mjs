@@ -24,12 +24,17 @@ test('a bad number, a flag with no value or an unknown argument is refused (#686
   }
 });
 
-test('the script exits non-zero with a message on a bad argument, and runs nothing (#686)', () => {
-  for (const argv of [['--seconds', 'abc'], ['--cases', 'nothing']]) {
+test('a --seconds too short for one step is refused, and one step is enough (#856)', () => {
+  for (const v of ['0.001', '0.008']) assert.throws(() => parseArgs(['--seconds', v]), /one step/, v);
+  assert.equal(parseArgs(['--seconds', '0.017']).seconds, 0.017);
+});
+
+test('the script exits 2 with a message on a bad argument, and runs nothing (#686)', () => {
+  for (const argv of [['--seconds', 'abc'], ['--seconds', '0.001'], ['--cases', 'nothing']]) {
     let err = null;
     try { execFileSync(process.execPath, [script, ...argv], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { err = e; }
     assert.ok(err, argv.join(' ') + ' exited 0');
-    assert.notEqual(err.status, 0);
+    assert.equal(err.status, 2);
     assert.match(err.stderr, /takes a number|Unknown argument/, argv.join(' '));
     assert.doesNotMatch(err.stdout, /runs \(/, argv.join(' ') + ' ran the soak');
   }

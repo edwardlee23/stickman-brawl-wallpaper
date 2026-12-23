@@ -715,7 +715,7 @@ export const INVARIANTS = [
 // The stuck check spans many steps, so it keeps its own record of each fighter. A fighter on a
 // drifting ledge is placed on the ledge, from where the ledge was laid out: carried along, it has
 // not moved (#625)
-function stuckCheck(fighters, S, memo, time, game) {
+export function stuckCheck(fighters, S, memo, time, game) {
   const out = [];
   for (const f of fighters) {
     if (!f.alive || f.state === 'wait' || S.roundOver) { memo.delete(f); continue; }
