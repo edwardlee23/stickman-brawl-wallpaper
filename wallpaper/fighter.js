@@ -1326,11 +1326,13 @@ class Fighter extends DrawnBody {
         debris(side < 0 ? 0 : worldW, wy, 10, -side, groundY(this.z));
         addFx({ type: 'ring', x: side < 0 ? 0 : worldW, y: wy, r0: 4, r1: 60, dur: 0.3, w: 3 });
         setShake(Math.max(shake, 10)); hitStop(0.07);
+        const keep = keepTilt(this);
         this.setState('splat'); this.vx = 0; this.va = 0; this.splatSide = side;
         // Back first and upright, facing away from the wall, so the whole body stays on screen
         // and a knockout here leaves a ragdoll already inside the walls (issue #223)
         this.facing = -side; this.rot = 0; stats.splats++;
         this.offWall(SPLAT); this.offWall();
+        keep();   // From how it tumbled, not upright in one step (#845)
         if (this.hp <= 0) this.koPending = true;
         return;
       }

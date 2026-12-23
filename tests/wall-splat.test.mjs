@@ -62,8 +62,9 @@ for (const scale of [1, 2]) {
         f.hp = 0; f.koPending = true;
         game.update(DT);
         assert.equal(f.state, 'ko');
-        // A normal step: the ragdoll starts at rest, so no point should move far
-        const max = 12;
+        // A normal step: the ragdoll starts at rest, so no point should move far. Knocked out as it still
+        // turns to the wall (#845), it also unfolds to its bones' length (#829)
+        const max = 14;
         for (let i = 0; i < 6; i++) {
           const before = Object.fromEntries(Object.entries(f.rag.pts).map(([k, p]) => [k, { x: p.x, y: p.y }]));
           game.update(DT);
@@ -75,4 +76,45 @@ for (const scale of [1, 2]) {
       });
     }
   }
+}
+
+// A tumbling body that hits a side wall turns upright against it over a few steps: it stood there
+// in the step it hit, whatever its turn (issue #845)
+// The most a joint moves in a step past the body's speed: half a turn over the 5 steps of TURN_EASE
+// takes the head, 65 from the hip, 40 round it, and the hip comes out from the wall meanwhile
+const MAX = 48;
+
+for (const side of [-1, 1]) for (const facing of [-1, 1]) {
+  test('#845: a body facing ' + facing + ' that tumbles into the ' + (side < 0 ? 'left' : 'right') + ' wall turns upright over a few steps', () => {
+    const bad = [];
+    let hits = 0;
+    for (const alt of [40, 150]) for (let rot = 0.4; rot < 6.2; rot += 0.7) {
+      const { game } = loadMain({ look: false, random: 0.5 });
+      game.update(DT);
+      const [a, e] = game.fighters, W = game.worldW;
+      Object.assign(e, { x: W / 2, z: 90, alt: 0, vx: 0, vz: 0, state: 'hit', st: 0, dur: 99, hp: 1000 });
+      Object.assign(a, { x: side < 0 ? 60 : W - 60, z: 14, alt, facing, hp: 1000, target: e });
+      a.launch(side * 700, 0, true);
+      Object.assign(a, { rot, rotV: 0 });
+      let hit = 0;
+      for (let n = 0; n < 60 && hit < 10; n++) {
+        const was = a.W, own = Math.hypot(a.vx, a.va) * DT;
+        game.update(DT);
+        if (a.state === 'splat') hit++;
+        if (!hit) continue;
+        for (const k of ['hip', 'sh', 'head']) {
+          const d = Math.hypot(a.W[k].x - was[k].x, a.W[k].y - was[k].y) - own;
+          if (d > MAX) bad.push('alt ' + alt + ', rot ' + rot.toFixed(1) + ', step ' + hit + ': ' + k + ' moved ' + d.toFixed(0));
+          assert.ok(a.W[k].x >= 0 && a.W[k].x <= W, k + ' past the wall at x ' + a.W[k].x.toFixed(1));
+          assert.ok(a.W[k].y <= game.groundY(a.z), k + ' below the floor');
+        }
+      }
+      if (!hit) continue;   // Head first, it is kept off the wall (headInWalls())
+      hits++;
+      const up = Math.atan2(a.W.sh.x - a.W.hip.x, a.W.hip.y - a.W.sh.y);
+      assert.ok(Math.abs(up) < 0.5, 'not upright 10 steps after the hit: ' + up.toFixed(2));
+    }
+    assert.ok(hits >= 8, 'only ' + hits + ' hit the wall');
+    assert.deepEqual(bad.slice(0, 5), [], bad.length + ' in all');
+  });
 }
