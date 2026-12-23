@@ -14,7 +14,7 @@ import {
 } from './world.js';
 import {
   layoutPlatforms, ledgeOf, span, firstHitDown, ragPlatform, ragCorners, ledges, driftSetting,
-  driftKeep, driftLedges
+  driftKeep, driftLedges, easeLift
 } from './platforms.js';
 import { shatterIce, crack, impact } from './fx.js';
 import { snd, sfx, soundSetVolume, soundSetPaused } from './sound.js';
@@ -104,6 +104,7 @@ function update(dt, real = dt) {
     // and before the joints are taken, so a ragdoll made from them starts where the body lay
     if (LYING.has(f.state)) f.inWalls();
     else if (!f.rag && f.state !== 'splat' && f.state !== 'wait') f.headInWalls();
+    easeLift(f, dt);
     f.stepLook(dt);
     f.W = f.rag ? f.rag.pts : f.settled(f.joints());
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();

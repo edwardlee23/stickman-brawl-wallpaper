@@ -79,14 +79,18 @@ test('the soak reports a lying body that turns head for feet in one step, and no
   const rule = INVARIANTS.find((r) => r.id === 'lying-turn');
   assert.ok(rule, 'no rule named lying-turn');
   const says = (f, p, view = {}) => rule.check({ prev: new Map([[f, { state: 'down', st: 0.5, ...p }]]), fighters: [f], still: false, displaced: new Map(), ...view }).length;
-  const J = (dx) => ({ hip: { x: 100, y: 0 }, head: { x: 100 + dx, y: 0 } });
+  const J = (dx, dy = 0) => ({ hip: { x: 100, y: 0 }, head: { x: 100 + dx, y: dy } });
   const f = { id: 1, state: 'down', x: 100, W: J(47) };
   assert.equal(says(f, { J: J(-47) }), 1);
   assert.equal(says({ ...f, state: 'getup' }, { J: J(-47) }), 1);
   assert.equal(says({ ...f, state: 'getup' }, { state: 'getup', st: 0, J: J(-30) }), 1);
   assert.equal(says(f, { J: J(46) }), 0);
   assert.equal(says({ ...f, state: 'getup', W: J(2) }, { state: 'getup', J: J(-2) }), 0, 'coming upright is no turn');
-  assert.equal(says(f, { st: 0.05, J: J(-47) }), 0, 'still landing');
+  // Landing from a tumble, it turns onto its side over the settle (#817)
+  assert.equal(says(f, { st: 0.05, J: J(-47) }), 1, 'as it settles');
+  assert.equal(says(f, { state: 'launched', J: J(-47) }), 1, 'in the step it lands');
+  assert.equal(says(f, { state: 'launched', J: J(44, 16) }), 0, 'its share of the settle');
+  assert.equal(says(f, { state: 'launched', J: J(40, 27) }), 1, 'more than its share');
   assert.equal(says({ ...f, state: 'launched' }, { J: J(-47) }), 0, 'knocked flying again');
   assert.equal(says(f, { J: J(-47) }, { still: true }), 0, 'a resize or a new round');
 });

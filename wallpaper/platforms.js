@@ -1,6 +1,6 @@
 // Surfaces: the floor, the walls and the floating platforms, moving ones included (issue #620)
 import { cfg } from './config.js';
-import { clamp, rand } from './util.js';
+import { approach, clamp, rand } from './util.js';
 import { L } from './skeleton.js';
 import { ctx, worldW, floorTop, G, groundY, FIG_TOP, fighters, fx } from './world.js';
 import { DEBRIS_G } from './fx.js';
@@ -92,6 +92,20 @@ function platformAlt(x, z, feet) {
 // Whether b is in the air: above the floor or, with ledges, above the top it would stand on
 function inAir(b) {
   return platforms.length ? b.alt > platformAlt(b.x, b.z, groundY(b.z) - b.alt) + 0.5 : b.alt > 0;
+}
+// A body held by its hip or turned on its side is lifted until no limb is below the surface under it
+// (Fighter.place()). Where that surface changes in a step, as it goes up through a ledge or tumbles
+// low on past its end, the lift changed with it at once, by up to 43 (issue #818): f.liftOff keeps the
+// lift it had and fades at LIFT_EASE units a second, so the lift gets there over a few steps.
+// Called once a step, once the body is where the step leaves it
+const LIFT_EASE = 360;
+function easeLift(f, dt) {
+  const was = f.over, s = f.over = surfaceUnder(f.x, f.z, groundY(f.z) - f.alt);
+  f.liftOff = approach(f.liftOff, 0, LIFT_EASE * dt);
+  if (s === was || (!isFloor(was) && !platforms.includes(was))) return;   // Or its ledge was laid out anew
+  f.low = null; f.joints();                                               // How deep its lowest limb is under s
+  if (f.low === null) return;                                             // Not a body that is lifted
+  f.liftOff += Math.max(0, f.low - topY(was, f.z) + topY(s, f.z)) - Math.max(0, f.low);
 }
 // The stretch of surface s a fighter's x can be on, inside the walls
 function span(s) {
@@ -506,5 +520,5 @@ export {
   WALL, FLOOR, isFloor, layoutPlatforms, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, drawPlatforms, ledges, pickDrifts,
-  resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
+  resetDrift, driftReach, easeLift, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };
