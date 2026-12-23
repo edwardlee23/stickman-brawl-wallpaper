@@ -220,9 +220,12 @@ function frame(now) {
   // between steps) has fighters no step has posed yet: take their joints, as update() would, so
   // they are drawn standing (issue #351)
   const pose = () => { for (const f of fighters) if (!f.W) { f.W = f.joints(); f.V = f.viewJoints(); f.V1 = f.V; f.V0 = null; } };
+  // A frame that runs no step still draws when a resize has cleared the canvas or a setting has
+  // changed: while paused (issues #256 and #307), and between the frames an FPS limit allows (#821)
+  const redrawn = () => { if (redraw) { pose(); render(); } };
   if (paused) {
     last = now; next = 0;
-    if (redraw) { pose(); render(); }
+    redrawn();
     return;
   }
   if (cfg.fps > 0) {
@@ -231,7 +234,7 @@ function frame(now) {
     // and the rate averages out at the limit. 2 ms of slack absorbs timer jitter, so a limit
     // equal to the display rate does not drop a refresh that comes slightly early.
     const interval = 1000 / cfg.fps;
-    if (now < next - 2) return;
+    if (now < next - 2) { redrawn(); return; }
     next += interval;
     if (next < now) next = now + interval;   // Fell behind (first frame, a stall): start over
   }
@@ -262,6 +265,7 @@ function frame(now) {
     update(dt, 0);
     setFreezeGap(freezeGap - dt);
     acc -= dt;
+    pose();   // A round that timed out started the next one in this step: a replay records it standing (#823)
     for (const f of fighters) f.V1 = f.V;
     if (cfg.koReplay && (!roundOver || replay.phase === 'tail')) recordReplay();
   }
@@ -320,7 +324,7 @@ window.wallpaperPropertyListener = Object.assign(window.wallpaperPropertyListene
     if (reset) newRound();
     // A settings change ends a knockout replay at once, and what was recorded goes (#624)
     replayClear();
-    setRedraw(true);   // A paused frame draws once to show the change (issue #307)
+    setRedraw(true);   // The next frame draws, paused or not, to show the change (issue #307)
   },
   // A new FPS limit starts on the next refresh: the due time was set from the old one, so a limit
   // raised from 10 or 1 held the fight for up to a frame of the old limit, then ran a burst (#679)
