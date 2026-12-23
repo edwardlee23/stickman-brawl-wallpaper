@@ -458,7 +458,9 @@ export const INVARIANTS = [
         const p = prev.get(f);
         // A resize or Floating platforms moved its ledge from under it: it lies along what is there now
         if (!p || !p.J || !f.W || !LYING.has(f.state) || displaced.has(f)) continue;
-        if (f.state === 'down' && (p.state === 'launched' || (p.state === 'down' && p.st <= 0.1))) {
+        // Launched at the very end of the last step (st 0), its joints are still those of the state
+        // before, a spinning kick drawn turned round, say
+        if (f.state === 'down' && ((p.state === 'launched' && p.st > 0) || (p.state === 'down' && p.st <= 0.1))) {
           const angle = (J) => Math.atan2(J.head.y - J.hip.y, J.head.x - J.hip.x) * 180 / Math.PI;
           const d = Math.abs(((angle(f.W) - angle(p.J)) % 360 + 540) % 360 - 180);
           if (d > TOL.land) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' turned ' + d.toFixed(0) + ' degrees as it landed at x ' + f.x.toFixed(1));

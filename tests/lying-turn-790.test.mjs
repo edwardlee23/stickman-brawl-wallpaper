@@ -89,6 +89,7 @@ test('the soak reports a lying body that turns head for feet in one step, and no
   // Landing from a tumble, it turns onto its side over the settle (#817)
   assert.equal(says(f, { st: 0.05, J: J(-47) }), 1, 'as it settles');
   assert.equal(says(f, { state: 'launched', J: J(-47) }), 1, 'in the step it lands');
+  assert.equal(says(f, { state: 'launched', st: 0, J: J(-47) }), 0, 'its joints taken before the launch');
   assert.equal(says(f, { state: 'launched', J: J(44, 16) }), 0, 'its share of the settle');
   assert.equal(says(f, { state: 'launched', J: J(40, 27) }), 1, 'more than its share');
   assert.equal(says({ ...f, state: 'launched' }, { J: J(-47) }), 0, 'knocked flying again');
