@@ -143,13 +143,16 @@ test('sound: main.js still makes every sound call it was designed with', () => {
 });
 
 // Fights with every style, items, platforms and props on until every call site in main.js has
-// played, trying more seeds if one fight misses a rare site (a small shot cracking a prop is one,
-// which a change to the AI's picks can move to a later seed, #668)
+// played, trying more seeds if one fight misses a rare site (#668). A small shot cracking a prop
+// comes about once in twenty minutes of fight, so one is thrown at a crate first (#803)
 test('sound: every sfx() call site in main.js plays in an eight-fighter fight', () => {
   const sites = new Set();
   for (let seed = 1; seed <= 8 && SFX_CALLS.some(c => !sites.has(c.line)); seed++) {
     const l = load('?count=8&mode=ffa', seed);
     l.we.applyUserProperties({ soundeffects: { value: true }, items: { value: true }, platforms: { value: true }, props: { value: true } });
+    const { props, shots, fighters: [a], updateShots, groundY } = l.game, p = props.find(o => o.y === groundY(o.z));
+    shots.push({ x: p.x - p.w / 2 - 6, y: p.y - p.h / 2, vx: 500, vy: 0, z: p.z, owner: a, m: l.game.MOVES[0], dmg: 5, life: 3, col: '#fff', kind: 'star' });
+    updateShots(1 / 60);
     for (let t = 0; t < 300 && SFX_CALLS.some(c => !l.sites.has(c.line)); t += 10) run(l.game, 10);
     for (const n of l.sites) sites.add(n);
   }
