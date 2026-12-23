@@ -10,11 +10,13 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 // The farthest the hip may move in one step past what the body's speed carries it (#630, #803)
 const MAX = 20;
+const HEAD = 20;   // And its head, at a wall run's changes of phase
 
 // Places a at x facing facing, its target b at tx, starts move id and steps until 20 steps after
 // it ends. Returns the largest hip move past the speed in any step with when it came, how far the
 // head's centre or shoulders were past a side wall, how far a joint sank below the floor, the
-// phases seen, and whether the body was back on its own joints at the end of each phase
+// phases seen, how far the head moved in the same way, and how far the body was left from its own
+// joints at the end
 function run(id, x, facing, tx) {
   const { game } = loadMain({ random: 0.5 });
   game.update(DT);
@@ -25,9 +27,8 @@ function run(id, x, facing, tx) {
   a.x = x; a.facing = facing;
   a.startMove(game.MOVES.concat(game.SUPER).find((m) => m.id === id));
   const seen = new Set();
-  let prev = { W: a.W, vx: a.vx, va: a.va }, worst = 0, when = '', out = 0, sunk = 0, spun = false, unspun = 0, after = 0;
+  let prev = { W: a.W, vx: a.vx, va: a.va }, worst = 0, head = 0, when = '', out = 0, sunk = 0, after = 0;
   for (let i = 0; i < 400 && after < 20; i++) {
-    const was = a.spin;
     a.cool = b.cool = 99;
     game.update(DT);
     assert.ok(!a.rag, 'the fighter was knocked out');
@@ -35,16 +36,15 @@ function run(id, x, facing, tx) {
     seen.add(at);
     const d = Math.hypot(a.W.hip.x - prev.W.hip.x, a.W.hip.y - prev.W.hip.y) - Math.hypot(a.vx, a.va, prev.vx, prev.va) * DT;
     if (d > worst) { worst = d; when = at + ' at step ' + i; }
+    head = Math.max(head, Math.hypot(a.W.head.x - prev.W.head.x, a.W.head.y - prev.W.head.y) - Math.hypot(a.vx, a.va, prev.vx, prev.va) * DT);
     for (const k of ['head', 'sh']) out = Math.max(out, -a.W[k].x, a.W[k].x - game.worldW);
     for (const k in a.W) sunk = Math.max(sunk, a.W[k].y - game.groundY(a.z));
-    if (a.spin) spun = true;
-    if (was && !a.spin) unspun++;
     if (!a.move) after++;
     prev = { W: a.W, vx: a.vx, va: a.va };
   }
   assert.ok(after >= 20, id + ' never ended');
   const J = a.joints();
-  return { worst, when, out, sunk, seen, spun, unspun, left: Math.hypot(a.W.hip.x - J.hip.x, a.W.hip.y - J.hip.y, a.W.head.x - J.head.x), worldW: game.worldW };
+  return { worst, head, when, out, sunk, seen, left: Math.hypot(a.W.hip.x - J.hip.x, a.W.hip.y - J.hip.y, a.W.head.x - J.head.x) };
 }
 
 const W0 = loadMain({ random: 0.5 }).game.worldW;
@@ -57,6 +57,8 @@ for (const side of [-1, 1]) {
       const r = run('wallrun', at(150), side, at(far));
       for (const ph of ['run', 'climb', 'leap']) assert.ok(r.seen.has(ph), 'no ' + ph + ' with the target ' + far + ' out');
       assert.ok(r.worst <= MAX, 'target ' + far + ' out: the hip moved ' + r.worst.toFixed(1) + ' past its speed in one step (' + r.when + ')');
+      // The head swings round with the turn, a quarter of a turn in five steps: it moved 90 in one
+      assert.ok(r.head <= HEAD, 'target ' + far + ' out: the head moved ' + r.head.toFixed(1) + ' past its speed in one step');
       assert.ok(r.out <= 0.01, 'target ' + far + ' out: the head or shoulders were ' + r.out.toFixed(1) + ' past the wall');
       assert.ok(r.sunk <= 0.01, 'target ' + far + ' out: a joint was ' + r.sunk.toFixed(1) + ' below the floor');
       assert.ok(r.left < 0.01, 'the body never came back to its own joints');

@@ -3,8 +3,8 @@
 import { cfg } from './config.js';
 import { clamp, approach, ease, sgn, fxRand, rand, pick, mid } from './util.js';
 import {
-  L, GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
-  RUN, CALL, SEAL, WARD, fk
+  L, KEYS, GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN,
+  FLYKICK, RUN, CALL, SEAL, WARD, fk
 } from './skeleton.js';
 import {
   SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, MOVE_BY, ELEMENT
@@ -524,11 +524,11 @@ function u_substitute(f, dt) {
 
 // ---- Eased turns (#803) ----
 // Starts easing a turn made at once in this step of dt: from the joints of the last step, which
-// were turned by angle and faced fac, as seen from the way the body faces now
-function startTurn(f, dt, angle, fac = f.drawFacing()) {
+// were turned by angle, faced fac and were in pose, as seen from the way the body faces now
+function startTurn(f, dt, angle, fac = f.drawFacing(), pose = f.pose) {
   if (!f.W) return;
   const { x, y } = f.W.hip;
-  f.turn = { t: 0, x: x + f.vx * dt, y: y - f.va * dt, off: null, angle, fac, pose: clonePose(f.pose) };
+  f.turn = { t: 0, x: x + f.vx * dt, y: y - f.va * dt, off: null, angle, fac, pose: clonePose(pose) };
 }
 // The joints of a body that a change of a wall run's phase, or the end of a spin at a side wall,
 // turned round and pushed in from the wall in one step, in place of its own joints J (in pose):
@@ -600,8 +600,10 @@ function u_wallrun(f, dt) {
       // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
       // level, so it still leaves the wall
       homeTo(f, t, 700, 1.5, 1);
-      // From sideways, the head away from the wall it now has behind it (#803)
-      startTurn(f, dt, Math.PI / 2);
+      // From sideways, the head away from the wall it now has behind it. Every key of a pose is an
+      // angle, so the climb's pose with each one turned the other way is the same body facing back (#803)
+      for (const k of KEYS) SPOSE[k] = -f.pose[k];
+      startTurn(f, dt, Math.PI / 2, f.facing, SPOSE);
       f.pose = clonePose(FLYKICK);
     }
   } else {
