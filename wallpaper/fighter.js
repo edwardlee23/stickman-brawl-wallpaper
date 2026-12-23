@@ -36,7 +36,7 @@ import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { DrawnBody } from './motion.js';
-import { INIT_PHASE, SPECIAL_RUN, startTurn, turned } from './specials.js';
+import { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt } from './specials.js';
 
 // ---------- Stickman ----------
 const TMP = clonePose(GUARD);
@@ -901,7 +901,7 @@ class Fighter extends DrawnBody {
   }
 
   applyGrab(e) {
-    const m = this.move, af = this.facing;
+    const m = this.move, af = this.facing, keep = keepTilt(e);
     if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
     e.loseHp(m.dmg * rand(0.9, 1.1)); e.flash = 0.12; e.clearMove();
     e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
@@ -969,6 +969,7 @@ class Fighter extends DrawnBody {
     } else {
       e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
     }
+    keep();   // From how a tumbling body was drawn, not upright in one step (#819)
   }
 
   // Shadow clones still out when their technique stops early (the caster hit, the target gone)
