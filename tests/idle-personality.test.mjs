@@ -21,8 +21,8 @@ test('breathing and taunts draw nothing from Math.random: a seed gives the same 
     // A seed whose 60 s holds a round; drawing no longer takes from Math.random (#501), which
     // shifted the fight seed 11 gave, the aimed wall-run leap (#530) the one seed 12 gave, and
     // heads held inside the walls (#632) the one seed 13 gave, and the ledge fixes (#633, #634,
-    // #635) the one seed 14 gave
-    const rnd = lcg(15);
+    // #635) the one seed 14 gave, and the wall-run leap that turns once (#816) the one seed 15 gave
+    const rnd = lcg(19);
     const game = load({ search: '?count=4&mode=ffa', patch, random: () => { n++; return rnd(); } });
     let rounds = 0;
     for (let i = 0; i < 3600; i++) { game.update(1 / 60); if (i % 2) game.render(); rounds = game.stats.rounds; }
