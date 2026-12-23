@@ -202,14 +202,21 @@ function ragBoneThrough(A, B, q) {
 // top holds the points over it, and the rest hangs under it (issue #802). Once a bone has been
 // through for 0.1 s it is freed, the way most of the body already is. With its middle under the
 // top, the ledge lets the whole body go (r.free) until no point is left over the top. With its
-// middle over it, r.stuck has ragCorners bring the bones out. Called once a step.
+// middle over it, r.stuck has ragCorners bring the bones out. A body that has come to rest with
+// most of its points under a top and one on it, as a hip caught on the ledge's very corner with no
+// bone more than 3 in, is held there as well, and is let go the same way (#828). Called once a step.
 function ragFree(r) {
   const P = Object.values(r.pts);
   if (r.free && (!platforms.includes(r.free) || P.every(o => o.y > r.free.y) || P.every(o => o.y <= r.free.y))) r.free = null;
   r.stuck = null;
-  const q = platforms.find(q => r.bones.some(([a, b]) => ragBoneThrough(r.pts[a], r.pts[b], q)));
-  let y = 0, vy = 0;
-  for (const o of P) { y += o.y / P.length; vy += (o.y - o.py) / P.length; }
+  let x = 0, y = 0, vy = 0;
+  for (const o of P) { x += o.x / P.length; y += o.y / P.length; vy += (o.y - o.py) / P.length; }
+  const caught = q => P.filter(o => o.y > q.y).length > P.length / 2 && Object.entries(r.pts).some(([k, o]) =>
+    o.x > q.x0 && o.x < q.x1 && Math.abs(o.y - q.y + (k === 'head' ? L.head : 1.5)) <= 3);
+  let q = platforms.find(q => r.bones.some(([a, b]) => ragBoneThrough(r.pts[a], r.pts[b], q)));
+  if (!q && (q = platforms.find(caught)) && !(r.at && Math.hypot(x - r.at.x, y - r.at.y) < 3)) {
+    r.at = { x, y }; r.held = 0;                 // At rest while its middle stays here: a point on a corner can shake
+  }
   r.held = q && vy > -0.5 ? (r.held || 0) + 1 : 0;
   if (r.held < 12 || r.free) return;
   if (y > q.y) r.free = q; else r.stuck = q;
