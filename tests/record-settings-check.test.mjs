@@ -45,6 +45,8 @@ test('the check lists each event a clip names that did not happen (#466)', () =>
   assert.deepEqual(shortfall({ launched: 1 }, seen), ['0 fighters launched by the clicks, not at least 1']);
   assert.deepEqual(shortfall({ ko: true }, seen), ['no knockout']);
   assert.deepEqual(shortfall({ replay: true }, seen), ['no replay']);
+  assert.deepEqual(shortfall({ hops: 2 }, { hops: 1 }), ['1 hops from ledge to ledge, not at least 2']);
+  assert.deepEqual(shortfall({ hops: 2 }, { hops: 2 }), []);
   assert.deepEqual(shortfall({ moves: ['ice'], fx: ['focus'], item: 'staff' }, seen), []);
   assert.deepEqual(shortfall(undefined, seen), []);
 });
@@ -61,7 +63,7 @@ test('the clip watcher notes what starts in the clip, not what was there before 
   win.__fighters = () => [f];
   win.__stickmanBrawl.fx.push({ type: 'focus' });
   assert.deepEqual(watchClip([3, []], win),
-    { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false, replay: false });
+    { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false, replay: false, hops: 0 });
 });
 
 test('the clip watcher notes a knockout in the clip, not one before it (#508)', () => {
@@ -77,6 +79,23 @@ test('the clip watcher notes a knockout in the clip, not one before it (#508)', 
   during.__step = () => { step(); if (++n === 2) f.alive = false; };
   during.__fighters = () => [down, f];
   assert.equal(watchClip([3, []], during).ko, true);
+});
+
+test('the clip watcher counts the times a fighter goes from one ledge to another, not to the floor or up from it (#857)', () => {
+  // Heights over the floor and places along it: two ledges, 100 and 200 up; null is in the air
+  const A = [100, 50], B = [200, 250], FLOOR = [0, 150];
+  const hops = path => {
+    const f = { alive: true, state: 'idle', z: 0, aloft: () => air }, win = page([], [f]);
+    let air = false;
+    const go = at => { air = !at; if (at) [f.alt, f.x] = at; };
+    Object.assign(win.__stickmanBrawl, { groundY: () => 500, platforms: [{ x0: 0, x1: 100, y: 400 }, { x0: 200, x1: 300, y: 300 }] });
+    go(path.shift());
+    win.__step = () => go(path.shift());
+    return watchClip([path.length, []], win).hops;
+  };
+  assert.equal(hops([A, null, null, B, B, null, A]), 2);
+  assert.equal(hops([FLOOR, null, A, null, FLOOR, null, B]), 0);
+  assert.equal(hops([A, null, A]), 0);
 });
 
 test('--check takes the same picture names as a recording', () => {

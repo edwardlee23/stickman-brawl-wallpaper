@@ -162,20 +162,20 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'styles-super': { moves: ['blast', 'wallrun', 'slam'] },
     'styles-magic': { moves: ['fireball', 'lightning', 'ice', 'shield'], fx: ['bolt'] },
     'styles-ninjutsu': { moves: ['shuriken', 'clones', 'smoke'] },
-    'signature-styles': { moves: ['doubleleg', 'uwatenage', 'slam', 'blast', 'lightning'] },
+    'signature-styles': { moves: ['blast', 'wallrun', 'fireball', 'ice', 'clones', 'hook', 'uppercut'] },
     'reduce-motion-off': { fx: ['flash'] },
     'slow-motion': { ko: true },
     items: { item: 'boomerang' },
     'click-blast': { launched: 1 },
+    platforms: { hops: 3 },
     props: { fx: ['planks'] },
     weather: { moves: ['fireball'] },
     tournament: { ko: true },
     'knockout-replay': { ko: true, replay: true },
   };
-  // GIFs whose caption names nothing shows can check: no move, effect, item, launch or knockout
+  // GIFs whose caption names nothing shows can check: no move, effect, item, launch, knockout or hop
   // (#683). Each one moved here needs a reason
   const nothing = {
-    platforms: 'fighters jumping between ledges: no event, the ledges are in every frame',
     'moving-platforms': 'ledges drifting: they move in every frame',
     ladder: 'two fight while the rest cheer: the cheer is a pose, in every frame',
     music: 'lines glowing on each beat: the recorder feeds the beat',

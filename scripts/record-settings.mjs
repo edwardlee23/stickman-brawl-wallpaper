@@ -32,8 +32,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = path.join(ROOT, 'docs', 'images');
 // What a shot's shows field can name, for --check: move ids started, fx types drawn, an item
 // kind that drops and is picked up, fighters launched by the clicks, a knockout, a knockout
-// replay that starts to play
-export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko', 'replay'];
+// replay that starts to play, times a fighter goes from one ledge to another
+export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko', 'replay', 'hops'];
 export const fileOf = shot => shot.name + (shot.secs ? '.gif' : '.png');
 
 // Run before main.js: the local clock stopped at that hour, for the Day and night background
@@ -137,8 +137,8 @@ async function startFrame(browser, shot) {
 export function watchClip([n, clicks], win = window) {
   const sb = win.__stickmanBrawl, at = new Map(clicks);
   const moves = new Set(), fx = new Set(), drops = new Set(), pickups = new Set();
-  const oldFx = new WeakSet(), oldItems = new WeakSet(), move = new WeakMap(), held = new WeakMap(), alive = new WeakMap();
-  let launched = 0, ko = false, replay = false, playing = false;
+  const oldFx = new WeakSet(), oldItems = new WeakSet(), move = new WeakMap(), held = new WeakMap(), alive = new WeakMap(), stood = new WeakMap();
+  let launched = 0, hops = 0, ko = false, replay = false, playing = false;
   // Notes what changed since the last look; the first look, before the clip, only notes
   const look = clip => {
     for (const f of win.__fighters()) {
@@ -147,6 +147,12 @@ export function watchClip([n, clicks], win = window) {
       if (clip && h && held.get(f) !== h) pickups.add(h);
       if (clip && !f.alive && alive.get(f)) ko = true;
       move.set(f, m); held.set(f, h); alive.set(f, f.alive);
+      if (!sb.platforms || !sb.platforms.length || !f.alive || f.aloft()) continue;
+      // The ledge under a fighter that stands, -1 for the floor; a hop is from one ledge to another
+      const y = sb.groundY(f.z) - f.alt;
+      const on = f.alt > 0 ? sb.platforms.findIndex(p => Math.abs(p.y - y) < 2 && f.x >= p.x0 - 2 && f.x <= p.x1 + 2) : -1;
+      if (clip && on >= 0 && stood.get(f) >= 0 && stood.get(f) !== on) hops++;
+      stood.set(f, on);
     }
     const play = !!sb.replay && sb.replay.phase === 'play';
     if (clip && play && !playing) replay = true;
@@ -167,7 +173,7 @@ export function watchClip([n, clicks], win = window) {
     win.__step();
     look(true);
   }
-  return { moves: [...moves], fx: [...fx], drops: [...drops], pickups: [...pickups], launched, ko, replay };
+  return { moves: [...moves], fx: [...fx], drops: [...drops], pickups: [...pickups], launched, ko, replay, hops };
 }
 
 // What shows names that the clip did not show (seen, from watchClip), as messages
@@ -183,6 +189,7 @@ export function shortfall(shows, seen) {
   if (shows.launched !== undefined && seen.launched < shows.launched) out.push(seen.launched + ' fighters launched by the clicks, not at least ' + shows.launched);
   if (shows.ko && !seen.ko) out.push('no knockout');
   if (shows.replay && !seen.replay) out.push('no replay');
+  if (shows.hops !== undefined && !(seen.hops >= shows.hops)) out.push(seen.hops + ' hops from ledge to ledge, not at least ' + shows.hops);
   return out;
 }
 
