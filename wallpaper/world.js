@@ -120,6 +120,9 @@ const SOLID = new Set(['idle', 'attack', 'hit', 'block', 'frozen']);
 const LYING = new Set(['fall', 'down', 'getup']);
 // Seconds a body that lands lying from a tumble takes to settle onto the floor (settled(), #630)
 const SETTLE = 0.15;
+// Seconds a body takes to turn where a wall run changes phase, or where a spin ends at a side wall
+// (turned(), #803)
+const TURN_EASE = 0.08;
 const SUB_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States a substitution can be made from
 const isEnemy = (a, b) => a !== b && (teamCount() ? a.team !== b.team : true);
 
@@ -194,8 +197,8 @@ const stats = { att: {}, hits: {}, whiff: 0, blocked: 0, shielded: 0, subs: 0, k
 
 export {
   ctx, SW, SH, dpr, S, worldW, worldH, floorTop, DEPTH, G, groundY, FIG_TOP, maxAlt, redraw,
-  setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING, SETTLE, SUB_STATES,
-  isEnemy, fighters, setFighters, sparks, fx, shots, shake, freeze, freezeGap, setShake, setFreeze,
+  setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING, SETTLE, TURN_EASE,
+  SUB_STATES, isEnemy, fighters, setFighters, sparks, fx, shots, shake, freeze, freezeGap, setShake, setFreeze,
   setFreezeGap, hitStop, victoryOf, BREATH, lastKO, setSlowmoT, setSlowmoOn, setLastKO, view,
   setView, startSlowmo, slowmoRate, slowmoZoom, slowmoView, stats
 };

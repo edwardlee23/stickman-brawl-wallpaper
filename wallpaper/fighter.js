@@ -11,8 +11,8 @@ import {
   MOVE_BY, ELEMENT
 } from './moves.js';
 import {
-  worldW, DEPTH, G, groundY, maxAlt, LANDED, HIT_STATES, SETTLE, SUB_STATES, isEnemy, fighters,
-  shots, shake, setShake, hitStop, victoryOf, BREATH, setLastKO, stats
+  worldW, DEPTH, G, groundY, maxAlt, LANDED, HIT_STATES, SETTLE, TURN_EASE, SUB_STATES, isEnemy,
+  fighters, shots, shake, setShake, hitStop, victoryOf, BREATH, setLastKO, stats
 } from './world.js';
 import {
   FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, inAir, span,
@@ -36,7 +36,7 @@ import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { bgHash } from './background.js';
-import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
+import { INIT_PHASE, SPECIAL_RUN, startTurn, turned } from './specials.js';
 
 // ---------- Stickman ----------
 const TMP = clonePose(GUARD);
@@ -135,6 +135,7 @@ class Fighter {
     this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.settle = null;                   // The hip a landing settles from (settled(), #630)
     this.rise = null;                     // The low pose a flinch rises from (takeHit)
+    this.turn = null; this.spun = false;  // The turn being eased (turned(), #803), and spin as the last step left it
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
     this.smear = [];   // Where a strike's lead limb was over its last SMEAR_AGE seconds (updSmear)
@@ -278,7 +279,7 @@ class Fighter {
   // and draws, settle: the rest of the fight (the walls, the ledges, a getup) works from the lying ones
   settled(J, pose = this.pose) {
     const from = this.settle && this.state === 'down' && this.st < SETTLE ? this.settle : null;
-    if (!from) return J;
+    if (!from) return turned(this, J, pose);
     const u = this.st / SETTLE, K = fk(lerpPose(from.pose, pose, u, {}));
     const a = this.rot + from.turn * (1 - u), c = Math.cos(a), s = Math.sin(a), fac = this.drawFacing();
     const hx = from.x + (J.hip.x - from.x) * u, hy = from.y + (J.hip.y - from.y) * u, S = {};
@@ -345,6 +346,8 @@ class Fighter {
   update(dt) {
     this.st += dt; this.time += dt;
     if (this.settle && (this.state !== 'down' || this.st >= SETTLE)) this.settle = null;
+    if (this.turn && (this.turn.t += dt) >= TURN_EASE) this.turn = null;
+    this.spun = this.spin;
     if (this.flash > 0) this.flash -= dt;
     this.aura = Math.max(0, this.aura - dt * 2);
     if (this.subFrom && (this.subT -= dt) <= 0) this.subFrom = null;
@@ -1299,6 +1302,8 @@ class Fighter {
     if (ax > LEAN_REACH && ax < worldW - LEAN_REACH) return;
     const d = this.wallLean();
     if (!d) return;
+    // A spin that ended this step turned the body round, its head past the wall (#803)
+    if (this.spun && !this.spin && !this.turn) startTurn(this, 0, 0, -this.drawFacing());
     if (this.state === 'thrown') { this.th.hx += d; return; }
     const ledge = this.aloft() ? null : ledgeOf(this);
     this.x = ledge ? placeOn(ledge, this.x + d) : this.x + d;
