@@ -506,7 +506,7 @@ function drawFx(o, layer) {
       ctx.restore();
     }
   } else if (o.type === 'puff' && layer === 1) {
-    ctx.fillStyle = SMOKE;
+    ctx.fillStyle = ink(SMOKE, 0.55);   // Seen on any backdrop at its thickest (#826)
     for (const b of o.balls) {
       ctx.globalAlpha = 1 - u;
       ctx.beginPath(); ctx.arc(o.x + b.dx * (1 + u), o.y + b.dy * (1 + u) - u * 10, b.r * (0.6 + u * 0.8), 0, Math.PI * 2); ctx.fill();
