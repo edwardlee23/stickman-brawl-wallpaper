@@ -857,7 +857,7 @@ class Fighter {
     let x = t.x - t.facing * 28;
     if (!fits(s, x)) x = t.x + t.facing * 28;
     this.x = placeOn(s, x);
-    this.z = t.z; this.alt = t.alt; this.va = 0;
+    this.z = t.z; this.alt = t.alt; this.va = 0; this.turn = null;   // No turn to go on with there (#813)
     this.facing = this.x !== t.x ? sgn(t.x - this.x) : -t.facing;
   }
 

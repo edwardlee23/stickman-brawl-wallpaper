@@ -528,7 +528,7 @@ function u_substitute(f, dt) {
 function startTurn(f, dt, angle, fac = f.drawFacing(), pose = f.pose) {
   if (!f.W) return;
   const { x, y } = f.W.hip;
-  f.turn = { t: 0, x: x + f.vx * dt, y: y - f.va * dt, off: null, angle, fac, pose: clonePose(pose) };
+  f.turn = { t: 0, x: x + f.vx * dt, y: y - f.va * dt, off: null, angle, fac, pose: clonePose(pose), time: f.time, last: null };
 }
 // The joints of a body that a change of a wall run's phase, or the end of a spin at a side wall,
 // turned round and pushed in from the wall in one step, in place of its own joints J (in pose):
@@ -538,10 +538,20 @@ function startTurn(f, dt, angle, fac = f.drawFacing(), pose = f.pose) {
 function turned(f, J, pose) {
   const from = f.turn;
   if (!from) return J;
+  // A throw, a launch or a hit in the middle of a turn moves the hip and turns the body at once,
+  // and the rest of the old turn, added on top, put it past the wall: a new one starts there, from
+  // how the last step drew the body (#813)
+  const dt = f.time - from.time, last = from.last;
+  if (last && last.state !== f.state) {
+    Object.assign(from, { t: 0, off: null, angle: last.a - f.rot, fac: last.fac, pose: last.pose,
+      x: clamp(f.W.hip.x + f.vx * dt, 0, worldW), y: f.W.hip.y - f.va * dt });
+  }
   if (!from.off) from.off = { x: from.x - J.hip.x, y: from.y - J.hip.y };
-  const v = 1 - from.t / TURN_EASE, K = fk(lerpPose(pose, from.pose, v, {}));
+  const v = 1 - from.t / TURN_EASE, P = lerpPose(pose, from.pose, v, {}), K = fk(P);
   const now = f.drawFacing(), fac = now + (from.fac - now) * v;
   const a = f.rot + from.angle * v, c = Math.cos(a), s = Math.sin(a);
+  // The game's joints, taken first in each step, and not the drawn ones after them
+  if (!last || dt > 0) Object.assign(from, { time: f.time, last: { state: f.state, a, fac, pose: P } });
   const hx = J.hip.x + from.off.x * v, hy = J.hip.y + from.off.y * v, S = {};
   for (const k in K) {
     const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
