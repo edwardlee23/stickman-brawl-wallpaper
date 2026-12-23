@@ -81,6 +81,7 @@ test('a fighter splatted on the right wall, and its crack, move to the wall of a
   const w = load('?count=2', 1280, 720);
   w.frames(30);
   const f = splatRight(w);
+  w.frames(10);   // Until the hit stop and its turn to the wall are over
   const reachOf = () => Math.max(...Object.values(f.W).map(p => p.x));
   const oldW = w.game.worldW, off = oldW - f.x, gap = oldW - reachOf();
   assert.ok(w.game.fx.some(o => o.type === 'crack' && o.kind === 'wall' && o.x === oldW), 'no wall crack at the right wall');

@@ -82,9 +82,9 @@ function resize() {
   }
   // The joints drawn are taken once a step; a frame drawn before the next one (paused, or
   // in a hit stop) would show the bodies where they stood before the resize (issue #388)
-  // A body settling from a landing (#630) lies where it lands at once: its eased joints are in
-  // the world as it was before the resize
-  for (const f of fighters) if (f.W) { f.settle = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
+  // A body settling from a landing (#630) lies where it lands at once, and one in an eased turn
+  // (#803) is through with it: their eased joints are in the world as it was before the resize
+  for (const f of fighters) if (f.W) { f.settle = f.turn = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
   // The props slide along their surfaces once the bodies and the items are where the resize puts
