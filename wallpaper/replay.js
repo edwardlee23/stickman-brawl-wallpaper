@@ -138,7 +138,8 @@ function lerpSnap(a, b, u) {
   return s;
 }
 // What moves of a shot, spark, effect, item or prop: its place and speed, the clocks that turn or
-// fade it, and the lines of a crack and the chips a drifting ledge carries (#825)
+// fade it, and the lines of a crack and the chips a drifting ledge carries (#825). The live fight
+// goes by the same list between two steps (takeBefore), so neither can miss what the other glides (#866)
 const GLIDE_KEYS = ['x', 'y', 'z', 'alt', 'vx', 'vy', 't', 'age', 'life', 'lines', 'bits'];
 // The value u of the way from a to b, and so for each value in a list or an object; a itself where
 // it jumped or is no number
@@ -192,5 +193,5 @@ function drawReplayTag() {
 
 export {
   replay, replayClear, startReplay, recordReplay, replayRun, viewZoom, renderReplay, drawReplayTag, replayTagLeft,
-  between, CLONE_KEYS
+  between, CLONE_KEYS, GLIDE_KEYS
 };
