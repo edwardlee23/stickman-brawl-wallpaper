@@ -4,7 +4,7 @@
 // the shadow clones' heads, a fighter's shadow, a blast shot's size and two backdrop details.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain, mulberry32 } from './load-main.mjs';
+import { loadMain, modules, mulberry32 } from './load-main.mjs';
 
 // A direct eval at the end of the wallpaper's closure, to read its variables and call its functions
 const PEEK = 'window.__peek = code => eval(code);';
@@ -61,6 +61,33 @@ function quiet(opts) {
 const hideAll = w => w.game.fighters.forEach(f => { f.invis = true; });
 const fxOf = (w, type) => w.game.fx.filter(o => o.type === type);
 const addFx = (w, o) => { w.game.fx.push({ t: 0, dur: 1, ...o }); return o; };
+
+// ---------- The table of effects ----------
+test('every type of effect the fight adds has a function that draws it, and none is there for nothing (#863)', () => {
+  const added = new Set();
+  for (const { name, body } of modules) for (const [, rest] of body.matchAll(/\baddFx\(([^\n]*)/g)) {
+    const type = /^\{ type: '(\w+)'/.exec(rest);
+    assert.ok(type, name + ': an effect whose type cannot be read: addFx(' + rest);
+    added.add(type[1]);
+  }
+  assert.deepEqual(Object.keys(quiet().run('FX_DRAW')).sort(), [...added].sort());
+});
+
+test('each effect is drawn in its own layer only, and Reduce motion hides the two over the full screen (#863)', () => {
+  const LAYERS = { crack: 0, dust: 0, log: 0, mark: 0, debris: 1, planks: 1, puff: 1, bolt: 1, flame: 1, ring: 1, focus: 2, flash: 3 };
+  const w = quiet();
+  for (const reduce of [false, true]) {
+    w.game.cfg.reduceMotion = reduce;
+    for (const [type, at] of Object.entries(LAYERS)) for (let layer = 0; layer < 4; layer++) {
+      w.screen.length = 0;
+      w.run("drawFx({ type: '" + type + "', t: 0.1, dur: 1, x: 300, y: 300, size: 20, dir: 1, col: '#99ddff', r0: 2, r1: 9, w: 2, pts: [[1, 1], [2, 2]], lines: [[[1, 1], [2, 2]]], " +
+        'balls: [{ dx: 0, dy: 0, vx: 0, vy: 0, r: 5 }], bits: [{ vx: 0, vy: 0, tl: 1, s: 2, len: 9, spin: 0 }] }, ' + layer + ')');
+      const drawn = w.screen.some(e => ['fill', 'stroke', 'fillRect'].includes(e[0]));
+      assert.equal(drawn, layer === at && !(reduce && at > 1), type + ' in layer ' + layer + (reduce ? ' with Reduce motion' : ''));
+      if (drawn) assert.deepEqual(w.screen.at(-1), ['=globalAlpha', 1], type + ' leaves its alpha behind');
+    }
+  }
+});
 
 // ---------- Dust ----------
 test('dust is drawn behind the fighters, at 0.22 fading to nothing (#507)', () => {

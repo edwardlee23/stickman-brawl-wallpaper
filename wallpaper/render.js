@@ -464,123 +464,154 @@ function drawFighter(f) {
     ctx.restore();
   }
 }
-function drawFx(o, layer) {
-  // Full-screen effects that flash or flicker; Reduce motion hides them
-  if (cfg.reduceMotion && (o.type === 'flash' || o.type === 'focus')) return;
-  const u = o.t / o.dur;
-  if (o.type === 'crack' && layer === 0) {
-    const a = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
-    if (o.kind === 'ground') {
-      ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#000000';
-      ctx.beginPath(); ctx.ellipse(o.x, o.y, o.size * 0.35, o.size * 0.08, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = lineInk(0.55); ctx.lineWidth = 0.9;
-    for (const pts of o.lines) {
-      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.stroke();
-    }
-  } else if (o.type === 'dust' && layer === 0) {
-    const k = easeOut(u);
-    ctx.fillStyle = lineInk(0.22);
-    for (const b of o.balls) {
-      ctx.globalAlpha = 0.22 * (1 - u);
-      ctx.beginPath();
-      ctx.ellipse(o.x + b.dx + b.vx * o.dur * k, o.y + b.vy * o.dur * k, b.r * (0.7 + u), b.r * (0.4 + u * 0.5), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (o.type === 'debris' && layer === 1) {
-    ctx.fillStyle = lineInk(0.8); ctx.globalAlpha = 0.8 * (1 - u * u);
-    for (const b of o.bits) {
-      const t = Math.min(o.t, b.tl);
-      const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(b.spin * t);
-      ctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s);
-      ctx.restore();
-    }
-  } else if (o.type === 'planks' && layer === 1) {
-    // A broken prop's planks tumble, land flat as debris chips do, and fade (#625)
-    ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
-    ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 0.8;
-    for (const b of o.bits) {
-      const t = Math.min(o.t, b.tl);
-      const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
-      ctx.save(); ctx.translate(x, y - 1.5); ctx.rotate(o.t < b.tl ? b.spin * t : 0);
-      ctx.fillRect(-b.len / 2, -1.5, b.len, 3); ctx.strokeRect(-b.len / 2, -1.5, b.len, 3);
-      ctx.restore();
-    }
-  } else if (o.type === 'puff' && layer === 1) {
-    ctx.fillStyle = ink(SMOKE, 0.55);   // Seen on any backdrop at its thickest (#826)
-    for (const b of o.balls) {
-      ctx.globalAlpha = 1 - u;
-      ctx.beginPath(); ctx.arc(o.x + b.dx * (1 + u), o.y + b.dy * (1 + u) - u * 10, b.r * (0.6 + u * 0.8), 0, Math.PI * 2); ctx.fill();
-    }
-  } else if (o.type === 'log' && layer === 0) {
-    // The log left in the fighter's place topples over, then fades
-    const fall = Math.min(1, o.t / 0.35), a = o.dir * Math.PI / 2 * ease(fall);
-    const H = 46, R = 6;
-    ctx.save();
-    ctx.translate(o.x, o.y); ctx.rotate(a);
-    ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
-    ctx.fillStyle = WOOD; ctx.strokeStyle = '#5a3d22'; ctx.lineWidth = 1.2;
-    ctx.fillRect(-R, -H, R * 2, H); ctx.strokeRect(-R, -H, R * 2, H);
-    ctx.beginPath(); ctx.moveTo(-R, -H * 0.6); ctx.lineTo(0, -H * 0.55); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(0, -H, R, 2.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#c99a63'; ctx.fill(); ctx.stroke();
-    ctx.restore();
-  } else if (o.type === 'mark' && layer === 0) {
-    // Where lightning will strike: a pulsing ring on the floor
-    const p = 0.6 + Math.sin(o.t * 30) * 0.4, col = ink(o.col, 0.7);   // Seen on any backdrop at its strongest (#781)
-    ctx.globalAlpha = 0.7 * p; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(o.x, o.y, 24, 5, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 0.15 * p; ctx.fillStyle = col; ctx.fill();
-  } else if (o.type === 'bolt' && layer === 1) {
-    let x1 = -Infinity, y1 = -Infinity;
-    for (const [x, y] of o.pts) { x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    ctx.save(); glowClip(x1, y1, 4, 18); ctx.globalCompositeOperation = glowOpFor(o.col); ctx.lineJoin = 'round';
-    ctx.shadowColor = o.col; ctx.shadowBlur = glowBlur(18);
-    for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
-      ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
-      ctx.beginPath(); ctx.moveTo(o.pts[0][0], o.pts[0][1]);
-      for (let i = 1; i < o.pts.length; i++) ctx.lineTo(o.pts[i][0], o.pts[i][1]);
-      ctx.stroke();
-    }
-    ctx.restore();
-  } else if (o.type === 'flame' && layer === 1) {
-    // A few flickering tongues of fire that shrink away
-    // Their flicker comes from drawRand and the effect's clock, so a paused redraw keeps it
-    ctx.save(); ctx.globalCompositeOperation = glowOpFor(ELEMENT.fire);
-    const k = Math.floor(o.t * 30);
-    for (let i = 0; i < 5; i++) {
-      const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
-      const x = o.x + (i - 2) * 5, h = (14 + drawRand(s, 0, 8)) * (1 - u) * (i % 2 ? 0.7 : 1);
-      ctx.globalAlpha = 0.7 * (1 - u); ctx.fillStyle = i % 2 ? '#ffe28a' : ELEMENT.fire;
-      ctx.beginPath(); ctx.moveTo(x - 4, o.y); ctx.quadraticCurveTo(x + drawRand(s + 0.1, -3, 3), o.y - h * 1.4, x + 4, o.y); ctx.fill();
-    }
-    ctx.restore();
-  } else if (o.type === 'ring' && layer === 1) {
-    const r = o.r0 + (o.r1 - o.r0) * easeOut(u);
-    ctx.globalAlpha = 1 - u; ctx.strokeStyle = ink(o.col || '#ffffff'); ctx.lineWidth = o.w * (1 - u * 0.6);
-    ctx.beginPath();
-    if (o.flat) ctx.ellipse(o.x, o.y, r, r * 0.22, 0, 0, Math.PI * 2);
-    else ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (o.type === 'focus' && layer === 2) {
-    // Speed lines, placed by drawRand and the effect's clock like the flames above
-    const R = Math.hypot(worldW, worldH), k = Math.floor(o.t * 30);
-    ctx.globalAlpha = 0.35 * (1 - u); ctx.fillStyle = lineInk(0.35);
-    for (let i = 0; i < 46; i++) {
-      const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
-      const a = drawRand(s, 0, Math.PI * 2), w = drawRand(s + 0.1, 0.004, 0.014), rin = drawRand(s + 0.2, 70, 130);
-      ctx.beginPath();
-      ctx.moveTo(o.x + Math.cos(a) * rin, o.y + Math.sin(a) * rin);
-      ctx.lineTo(o.x + Math.cos(a - w) * R, o.y + Math.sin(a - w) * R);
-      ctx.lineTo(o.x + Math.cos(a + w) * R, o.y + Math.sin(a + w) * R);
-      ctx.fill();
-    }
-  } else if (o.type === 'flash' && layer === 3) {
-    ctx.globalAlpha = 0.35 * (1 - u); ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-50, -50, worldW + 100, worldH + 100);
+// ---------- Effects ----------
+// Each type of effect has a function that draws effect o, u (0 to 1) of the way through its time
+function fx_crack(o, u) {
+  const a = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
+  if (o.kind === 'ground') {
+    ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#000000';
+    ctx.beginPath(); ctx.ellipse(o.x, o.y, o.size * 0.35, o.size * 0.08, 0, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = lineInk(0.55); ctx.lineWidth = 0.9;
+  for (const pts of o.lines) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  }
+}
+function fx_dust(o, u) {
+  const k = easeOut(u);
+  ctx.fillStyle = lineInk(0.22);
+  for (const b of o.balls) {
+    ctx.globalAlpha = 0.22 * (1 - u);
+    ctx.beginPath();
+    ctx.ellipse(o.x + b.dx + b.vx * o.dur * k, o.y + b.vy * o.dur * k, b.r * (0.7 + u), b.r * (0.4 + u * 0.5), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+function fx_debris(o, u) {
+  ctx.fillStyle = lineInk(0.8); ctx.globalAlpha = 0.8 * (1 - u * u);
+  for (const b of o.bits) {
+    const t = Math.min(o.t, b.tl);
+    const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(b.spin * t);
+    ctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s);
+    ctx.restore();
+  }
+}
+function fx_planks(o, u) {
+  // A broken prop's planks tumble, land flat as debris chips do, and fade (#625)
+  ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
+  ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 0.8;
+  for (const b of o.bits) {
+    const t = Math.min(o.t, b.tl);
+    const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
+    ctx.save(); ctx.translate(x, y - 1.5); ctx.rotate(o.t < b.tl ? b.spin * t : 0);
+    ctx.fillRect(-b.len / 2, -1.5, b.len, 3); ctx.strokeRect(-b.len / 2, -1.5, b.len, 3);
+    ctx.restore();
+  }
+}
+function fx_puff(o, u) {
+  ctx.fillStyle = ink(SMOKE, 0.55);   // Seen on any backdrop at its thickest (#826)
+  for (const b of o.balls) {
+    ctx.globalAlpha = 1 - u;
+    ctx.beginPath(); ctx.arc(o.x + b.dx * (1 + u), o.y + b.dy * (1 + u) - u * 10, b.r * (0.6 + u * 0.8), 0, Math.PI * 2); ctx.fill();
+  }
+}
+function fx_log(o, u) {
+  // The log left in the fighter's place topples over, then fades
+  const fall = Math.min(1, o.t / 0.35), a = o.dir * Math.PI / 2 * ease(fall);
+  const H = 46, R = 6;
+  ctx.save();
+  ctx.translate(o.x, o.y); ctx.rotate(a);
+  ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
+  ctx.fillStyle = WOOD; ctx.strokeStyle = '#5a3d22'; ctx.lineWidth = 1.2;
+  ctx.fillRect(-R, -H, R * 2, H); ctx.strokeRect(-R, -H, R * 2, H);
+  ctx.beginPath(); ctx.moveTo(-R, -H * 0.6); ctx.lineTo(0, -H * 0.55); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, -H, R, 2.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#c99a63'; ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function fx_mark(o) {
+  // Where lightning will strike: a pulsing ring on the floor
+  const p = 0.6 + Math.sin(o.t * 30) * 0.4, col = ink(o.col, 0.7);   // Seen on any backdrop at its strongest (#781)
+  ctx.globalAlpha = 0.7 * p; ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(o.x, o.y, 24, 5, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 0.15 * p; ctx.fillStyle = col; ctx.fill();
+}
+function fx_bolt(o, u) {
+  let x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of o.pts) { x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  ctx.save(); glowClip(x1, y1, 4, 18); ctx.globalCompositeOperation = glowOpFor(o.col); ctx.lineJoin = 'round';
+  ctx.shadowColor = o.col; ctx.shadowBlur = glowBlur(18);
+  for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
+    ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(o.pts[0][0], o.pts[0][1]);
+    for (let i = 1; i < o.pts.length; i++) ctx.lineTo(o.pts[i][0], o.pts[i][1]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function fx_flame(o, u) {
+  // A few flickering tongues of fire that shrink away
+  // Their flicker comes from drawRand and the effect's clock, so a paused redraw keeps it
+  ctx.save(); ctx.globalCompositeOperation = glowOpFor(ELEMENT.fire);
+  const k = Math.floor(o.t * 30);
+  for (let i = 0; i < 5; i++) {
+    const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
+    const x = o.x + (i - 2) * 5, h = (14 + drawRand(s, 0, 8)) * (1 - u) * (i % 2 ? 0.7 : 1);
+    ctx.globalAlpha = 0.7 * (1 - u); ctx.fillStyle = i % 2 ? '#ffe28a' : ELEMENT.fire;
+    ctx.beginPath(); ctx.moveTo(x - 4, o.y); ctx.quadraticCurveTo(x + drawRand(s + 0.1, -3, 3), o.y - h * 1.4, x + 4, o.y); ctx.fill();
+  }
+  ctx.restore();
+}
+function fx_ring(o, u) {
+  const r = o.r0 + (o.r1 - o.r0) * easeOut(u);
+  ctx.globalAlpha = 1 - u; ctx.strokeStyle = ink(o.col || '#ffffff'); ctx.lineWidth = o.w * (1 - u * 0.6);
+  ctx.beginPath();
+  if (o.flat) ctx.ellipse(o.x, o.y, r, r * 0.22, 0, 0, Math.PI * 2);
+  else ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+function fx_focus(o, u) {
+  // Speed lines, placed by drawRand and the effect's clock like the flames above
+  const R = Math.hypot(worldW, worldH), k = Math.floor(o.t * 30);
+  ctx.globalAlpha = 0.35 * (1 - u); ctx.fillStyle = lineInk(0.35);
+  for (let i = 0; i < 46; i++) {
+    const s = o.x * 3.1 + o.y * 1.7 + k * 61 + i * 13;
+    const a = drawRand(s, 0, Math.PI * 2), w = drawRand(s + 0.1, 0.004, 0.014), rin = drawRand(s + 0.2, 70, 130);
+    ctx.beginPath();
+    ctx.moveTo(o.x + Math.cos(a) * rin, o.y + Math.sin(a) * rin);
+    ctx.lineTo(o.x + Math.cos(a - w) * R, o.y + Math.sin(a - w) * R);
+    ctx.lineTo(o.x + Math.cos(a + w) * R, o.y + Math.sin(a + w) * R);
+    ctx.fill();
+  }
+}
+function fx_flash(o, u) {
+  ctx.globalAlpha = 0.35 * (1 - u); ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-50, -50, worldW + 100, worldH + 100);
+}
+
+// Each type's function, and the layer drawScene() draws it in: 0 on the ground, under the fighters; 1 over
+// them; 2 the speed lines; 3 the flash, over everything. Those that flash or flicker over the
+// full screen (flicker) are hidden by Reduce motion
+const FX_DRAW = {
+  crack: { layer: 0, draw: fx_crack },
+  dust: { layer: 0, draw: fx_dust },
+  debris: { layer: 1, draw: fx_debris },
+  planks: { layer: 1, draw: fx_planks },
+  puff: { layer: 1, draw: fx_puff },
+  log: { layer: 0, draw: fx_log },
+  mark: { layer: 0, draw: fx_mark },
+  bolt: { layer: 1, draw: fx_bolt },
+  flame: { layer: 1, draw: fx_flame },
+  ring: { layer: 1, draw: fx_ring },
+  focus: { layer: 2, draw: fx_focus, flicker: true },
+  flash: { layer: 3, draw: fx_flash, flicker: true }
+};
+function drawFx(o, layer) {
+  const type = FX_DRAW[o.type];
+  if (cfg.reduceMotion && type.flicker) return;
+  if (type.layer === layer) type.draw(o, o.t / o.dur);
   ctx.globalAlpha = 1;
 }
 let headCol = cfg.bg;      // This frame's head fill, set by render()
