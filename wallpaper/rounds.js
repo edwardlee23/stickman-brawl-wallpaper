@@ -14,7 +14,7 @@ import { clearItems } from './items.js';
 import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
 import { colorOf, ink, labelOf, lineClear, lineText } from './render.js';
-import { replayClear, startReplay, replayTagLeft } from './replay.js';
+import { replay, replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
 let roundOver = false, roundTimer = 0, roundWinner = null;   // null: a draw
@@ -32,6 +32,10 @@ function scoreRound(n) {
   if (key !== score.key) { score.key = key; score.wins = new Array(Math.min(teamCount() || n, n)).fill(0); }
 }
 function scoreWin(w) { if (w) score.wins[teamCount() ? w.team : w.id]++; }
+// The score and the bracket as they stood before the round that is over was decided. They are drawn
+// until its knockout replay has ended, so they do not give the end away (issue #867)
+let undecided = null;
+const shownBoard = () => (replay.phase ? undecided : { wins: score.wins, tourney });
 // Sets ctx.font to the text font at size px, or smaller where the text would be wider than max
 function fitFont(weight, px, text, max) {
   const font = n => weight + ' ' + n + 'px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
@@ -46,16 +50,16 @@ function fitFont(weight, px, text, max) {
 // not move when a replay starts: one too long to be centered clear of the tag moves left, and one
 // too long for that is shrunk. The bracket sits below it, and the win banner lower down.
 function drawScore() {
-  const parts = [];
-  if (teamCount() && score.wins.length > 2) {
-    score.wins.forEach((w, t) => {
+  const parts = [], { wins } = shownBoard();
+  if (teamCount() && wins.length > 2) {
+    wins.forEach((w, t) => {
       if (t) parts.push(['  ', null]);
       parts.push([TEAM_NAME[t] + ' ' + w, TEAM_COLOR[t]]);
     });
   } else if (teamCount()) {
-    parts.push([TEAM_NAME[0] + ' ' + score.wins[0], TEAM_COLOR[0]], [' : ', lineText()], [score.wins[1] + ' ' + TEAM_NAME[1], TEAM_COLOR[1]]);
+    parts.push([TEAM_NAME[0] + ' ' + wins[0], TEAM_COLOR[0]], [' : ', lineText()], [wins[1] + ' ' + TEAM_NAME[1], TEAM_COLOR[1]]);
   } else {
-    const top = score.wins.map((w, id) => ({ w, id })).filter(o => o.w > 0).sort((a, b) => b.w - a.w || a.id - b.id).slice(0, 3);
+    const top = wins.map((w, id) => ({ w, id })).filter(o => o.w > 0).sort((a, b) => b.w - a.w || a.id - b.id).slice(0, 3);
     for (const o of top) {
       if (parts.length) parts.push(['  ', null]);
       const f = fighters[o.id];
@@ -180,6 +184,7 @@ function checkRound(dt, real = dt) {
     roundOver = true; roundTimer = 4.5; stats.rounds++; sfx('win', worldW / 2);
     const w = bout.find(f => f.hp > 0) ?? null;
     roundWinner = w;
+    undecided = { wins: score.wins.slice(), tourney: tourney && { ...tourney, rounds: tourney.rounds.map(ms => ms.map(m => ({ ...m }))) } };
     scoreWin(w);
     if (tourney && w) tourneyWin(w.id);
     // Nothing may hurt the winners now: shots still in flight, some from fighters already
@@ -232,7 +237,7 @@ function applyRoundRules(prev, decided) {
     // then) and after a champion; any other new round plays the next match, or the one a draw,
     // a time-out or a settings change cut short again
     if (!tourney || tourney.n !== fighters.length || tourney.champion !== null) tourney = tourneyNew(fighters.length);
-    const m = tourneyNext();
+    const m = tourneyNext(tourney);
     const a = fighters[m.a], b = fighters[m.b];
     a.x = worldW * 0.4; b.x = worldW * 0.6; a.facing = 1; b.facing = -1;
     // The rest wait at the sides as under Ladder, those still in the bracket nearest the bout in
@@ -277,12 +282,12 @@ function tourneyAdvance(t, r, k, id) {
   else t.champion = id;
 }
 // The match to play now: the first with both fighters and no winner, round by round
-function tourneyNext() {
-  for (const ms of tourney.rounds) for (const m of ms) if (m.w === null && m.a !== null && m.b !== null) return m;
+function tourneyNext(t) {
+  for (const ms of t.rounds) for (const m of ms) if (m.w === null && m.a !== null && m.b !== null) return m;
   return null;
 }
 function tourneyWin(id) {
-  const m = tourneyNext();
+  const m = tourneyNext(tourney);
   if (!m || (m.a !== id && m.b !== id)) return;
   const r = tourney.rounds.findIndex(ms => ms.includes(m));
   tourneyAdvance(tourney, r, tourney.rounds[r].indexOf(m), id);
@@ -314,7 +319,7 @@ function bracketBox() {
 function drawBracket(ox, oy) {
   const g = bracketBox();
   if (!g) return;
-  const t = tourney, R = t.rounds.length, out = tourneyOut(), now = roundOver ? null : tourneyNext();
+  const t = shownBoard().tourney, R = t.rounds.length, now = roundOver && !replay.phase ? null : tourneyNext(t);
   ctx.setTransform(dpr * g.k, 0, 0, dpr * g.k, (g.x + ox + BR_PAD * g.k) * dpr, (g.y + oy + BR_PAD * g.k) * dpr);
   // The line under slot j of column r (column R: the champion), and who is in it
   const lineY = (r, j) => (j * 2 ** r + (2 ** r - 1) / 2) * BR_ROW + BR_ROW - 0.5;

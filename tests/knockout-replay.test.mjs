@@ -137,6 +137,30 @@ test('the fight does not run during the replay, and the win banner waits for its
   assert.ok(Math.abs(n / 60 - 4.5) < 0.1, 'the banner showed ' + (n / 60).toFixed(2) + ' s after the replay');
 });
 
+for (const rules of ['normal', 'tournament']) for (const replay of [true, false]) {
+  test('the score' + (rules === 'tournament' ? ' and the bracket' : '') + (replay ? ' stand as before the knockout until the replay has ended' : ' change at the knockout with the replay off') + ' (#867)', () => {
+    const w = load({ replay, count: rules === 'tournament' ? 4 : 2 });
+    w.we.applyUserProperties({ showscore: { value: true }, roundrules: { value: rules } });
+    for (let i = 0; i < 60; i++) w.frame();
+    const [a, b] = w.game.fighters.filter(f => f.state !== 'wait'), name = '#' + (a.id + 1);
+    w.game.score.wins[a.id] = 2;
+    // How often the winner's name stands in the bracket, and the winner's score
+    const board = ({ texts }) => [texts.filter(t => t === name).length, texts.find(t => t.startsWith(name + ' ×'))];
+    const before = board(w.frame()), slots = rules === 'tournament' ? 1 : 0;
+    assert.deepEqual(before, [slots, name + ' ×2']);
+    b.hp = 0; b.ko(0, -40);
+    let held = 0, fr;
+    for (let i = 0; i < 60 * 12; i++) {
+      fr = w.frame();
+      if (fr.texts.some(t => t.endsWith('WINS!'))) break;
+      held++;
+      assert.deepEqual(board(fr), before, 'frame ' + i + ' after the knockout');
+    }
+    assert.ok(replay ? held > 200 : held <= 1, 'the banner came after ' + held + ' frames');
+    assert.deepEqual(board(fr), [slots * 2, name + ' ×3'], 'as the banner shows');
+  });
+}
+
 test('the replay changes neither the fight before it nor the round after it (#624)', () => {
   const runs = [true, false].map(replay => {
     const w = load({ replay });
