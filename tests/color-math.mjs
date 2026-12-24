@@ -52,13 +52,22 @@ function de2000([L1, a1, b1], [L2, a2, b2]) {
   const x = (L2 - L1) / SL, y = (C2 - C1) / SC, z = dH / SH;
   return Math.sqrt(x * x + y * y + z * z + RT * y * z);
 }
-// The smallest difference between two of the colors, and the pair
-function closest(cols) {
+// How a color looks to someone without green (deutan) or red (protan) cones: the matrices of Machado,
+// Oliveira and Fernandes (2009) at full severity, applied to linear RGB
+const VISION = {
+  normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+};
+const unlin = v => { v = Math.min(1, Math.max(0, v)); return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); };
+const seen = (rgb, vision) => { const c = finite(rgb).map(lin); return VISION[vision].map(row => unlin(row.reduce((s, m, i) => s + m * c[i], 0))); };
+// The smallest difference between two of the colors to someone with that vision, and the pair
+function closest(cols, vision = 'normal') {
   let best = { d: Infinity };
   for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) {
-    const d = de2000(lab(parse(cols[i])), lab(parse(cols[j])));
+    const d = de2000(lab(seen(parse(cols[i]), vision)), lab(seen(parse(cols[j]), vision)));
     if (d < best.d) best = { d, i, j };
   }
   return best;
 }
-export { parse, lum, contrast, over, lab, de2000, closest };
+export { parse, lum, contrast, over, lab, de2000, seen, closest };

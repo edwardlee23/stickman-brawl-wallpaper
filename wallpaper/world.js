@@ -109,7 +109,9 @@ function resize() {
   }
 }
 
-const TEAM_COLOR = ['#ff6b6b', '#4dabf7', '#ffd43b', '#51cf66'];
+// Told apart with normal vision and without red or green cones, as drawn on a dark and on a light
+// background: the green leans to blue and the yellow is a little deep for that (issue #865)
+const TEAM_COLOR = ['#ff6b6b', '#4dabf7', '#ffcc00', '#00e699'];
 const TEAM_NAME = ['RED', 'BLUE', 'YELLOW', 'GREEN'];
 // The states a strike that got through leaves its target in, rather than blocked or shielded
 const LANDED = new Set(['hit', 'launched', 'frozen', 'ko']);

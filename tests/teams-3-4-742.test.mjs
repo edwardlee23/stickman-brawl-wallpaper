@@ -183,12 +183,21 @@ test('round rules for free-for-all play as Normal with 3 and 4 teams', () => {
   }
 });
 
-test('the four team colors differ by 9.6 or more on the dark default, 9 on the light background, and stand 3:1 on both', () => {
+test('the simulated color blindness finds the old RED and GREEN alike, and leaves normal vision as it is (#865)', () => {
+  const d = (cols, vision) => +closest(cols, vision).d.toFixed(1), RG = ['#ff6b6b', '#51cf66'], YG = ['#ffd43b', '#51cf66'];
+  assert.deepEqual([d(RG), d(RG, 'deutan'), d(RG, 'protan')], [71.6, 3.5, 21.1]);
+  assert.deepEqual([d(YG), d(YG, 'deutan'), d(YG, 'protan')], [32.5, 14.8, 9]);
+});
+
+test('the four team colors differ by 9.6 or more on the dark default, 9 on the light background, to the color-blind too (#865), and stand 3:1 on both', () => {
   for (const [name, bg, apart] of [['dark', [17, 19, 24], 9.6], ['light', [241, 235, 219], 9]]) {
     const { game, draw } = load('teams4', 4, { props: { backgroundcolor: v(bg.map(x => x / 255).join(' ')) } });
     draw();
-    const cols = Array.from(game.fighters, f => game.colorOf(f)), c = closest(cols);
-    assert.ok(c.d >= apart, name + ': ' + cols[c.i] + ' and ' + cols[c.j] + ' differ by ' + c.d.toFixed(2));
+    const cols = Array.from(game.fighters, f => game.colorOf(f));
+    for (const vision of ['normal', 'deutan', 'protan']) {
+      const c = closest(cols, vision);
+      assert.ok(c.d >= apart, name + ', ' + vision + ': ' + cols[c.i] + ' and ' + cols[c.j] + ' differ by ' + c.d.toFixed(2));
+    }
     for (const col of cols) {
       const r = contrast(over(col, 0.85, bg), bg);
       assert.ok(r >= 3, name + ': ' + col + ' stands ' + r.toFixed(2) + ':1');
