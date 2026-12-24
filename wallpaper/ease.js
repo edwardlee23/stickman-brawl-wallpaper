@@ -1,0 +1,157 @@
+// The one ease of the game's joints (issue #846). A change of state often holds a body another way (by
+// its feet, by its hip, lying) or turns it, so its joints would jump in one step. Each step keeps how it
+// left the body: its hip, its turn, its facing, its pose. Where the body then changes state, phase or
+// facing, or comes over another surface, and its joints jump farther than its speed carries them, they ease
+// from there instead, over the seconds EASE gives. No change has to ask for it or say how the body was
+// turned; one that is meant to be seen at once (a teleport, a resize) calls snapJoints().
+// Only the joints the step keeps, and draws, are eased (f.W, f.V): strikes and hits read those, while the
+// walls, the ledges, a getup and a wall run's leap work from the body's own (joints())
+import { clamp } from './util.js';
+import { L, KEYS, clonePose, lerpPose, fk } from './skeleton.js';
+import { worldW, groundY, LYING } from './world.js';
+import { isFloor, ledges, ledgeOf, surfaceUnder, span } from './platforms.js';
+
+// Seconds an ease takes into a state: down, a landing from a tumble onto the side it lies on (#630), and
+// fall, which a ledge's end can turn to the other side in the air;
+// hit, a flinch, from a crouch or a lean (#622); any other change is a turn or a new hold (#803), and
+// one to the other facing goes as fast as the drawn body turns round (TURN_VIEW in motion.js, #815)
+const EASE = { down: 0.15, fall: 0.15, hit: 0.1 }, EASE_ELSE = 0.08, EASE_ROUND = 0.1;
+// A hip, head or shoulder moved farther than this in a step, past the body's speed, is a jump: a pose
+// eased at its own pace moves one 14 at most. A body that comes to lie, or over another surface, is slid
+// or lifted, which its hip shows sooner (#630, #818); a hit in the middle of a step moves nothing (#819)
+const JUMP = 16, SLIDE = 8, STILL = 1;
+// A hip moved a body length is a body put elsewhere, unless it lies: it is slid that far along a ledge as it lands
+const FAR = 99;
+// A body turned farther than this from upright (radians) that faces the other way is seen as the same
+// body turned the other way, as is any that comes to lie; one nearer upright turns round through edge on
+const TILT = 0.5;
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));   // The short way round (#848)
+
+// What a jump is looked for at a change of: the state's start, a special's phase, the way the body
+// faces, the side it falls to, the end of a spin and the surface under it. Not a spin's start: it is the strike's own wind-up
+function changed(f, was, over) {
+  return was.starts !== f.starts || was.ph !== (f.md ? f.md.ph : undefined) || was.facing !== f.facing || was.side !== f.fallSign || (was.spin && !f.spin) ||
+    (over !== was.over && (isFloor(was.over) || ledges().includes(was.over)));   // Or its ledge was laid out anew
+}
+// Whether f's own joints J jumped from where the last step left them; c, that it changed. A lying body is
+// slid at once with no change too, along its ledge or in from a wall: its hip shows it, while its head
+// comes down fast at its own pace
+function jumped(f, J, was, c, over) {
+  const dt = f.time - was.time, far = (k) => Math.hypot(J[k].x - was.J[k].x - f.vx * dt, J[k].y - was.J[k].y + f.va * dt);
+  if (!c) return LYING.has(f.state) && far('hip') > JUMP;
+  const slid = LYING.has(f.state) || over !== was.over;
+  return far('hip') > (!dt ? STILL : slid ? SLIDE : JUMP) || Math.max(far('head'), far('sh')) > (dt ? JUMP : STILL);
+}
+
+// The joints of f, whose own are J in pose, with the share v of ease e still to go: its hip keeps its
+// distance from J's, so the body goes on at its own speed meanwhile. face is the way the drawn body is
+// seen to face, which follows the ease where that turns it (stepFace()). Sets in at how it is held
+function shape(f, J, pose, e, v, face, at = {}) {
+  const P = lerpPose(pose, e.pose, v, {}), K = fk(P), now = f.drawFacing();
+  const a = f.rot + e.a * v, c = Math.cos(a), s = Math.sin(a), fac = face ?? now + (e.fac - now) * v;
+  // Inside the walls: a body flying at one stops there while the rest of the distance is still to go
+  const hx = clamp(J.hip.x + e.x * v, 0, worldW), hy = J.hip.y + e.y * v, S = {};
+  for (const k in K) {
+    const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
+    S[k] = { x: hx + fac * (lx * c - ly * s), y: hy + lx * s + ly * c };
+  }
+  Object.assign(at, { a, fac, pose: P });
+  return S;
+}
+// How far eased joints S must move to be where the body's own, J, may be: up onto its surface as place()
+// lifts them, never higher than J, and for a lying body in from the side walls as inWalls() keeps it
+// and its hip and head over its ledge
+function outside(f, S, J) {
+  const fy = groundY(f.z) - f.surfaceAlt();
+  let lift = 0, lo = -Infinity, hi = Infinity;
+  for (const k in S) {
+    const m = k === 'head' ? L.head : 4;
+    lift = Math.max(lift, S[k].y - Math.max(fy - (k === 'head' ? L.head : 1.5), J[k].y));
+    lo = Math.max(lo, m - S[k].x); hi = Math.min(hi, worldW - m - S[k].x);
+  }
+  if (!LYING.has(f.state)) return { lift, dx: 0 };
+  const ledge = ledgeOf(f);
+  if (ledge) {
+    const [x0, x1] = span(ledge);
+    for (const k of ['hip', 'head']) {
+      // A joint lying at the ledge's very end can be a hair past it: held over the ledge too
+      if (J[k].x < x0 - 1 || J[k].x > x1 + 1) continue;
+      const l = Math.max(lo, Math.min(x0, J[k].x) - S[k].x), h = Math.min(hi, Math.max(x1, J[k].x) - S[k].x);
+      if (l <= h) { lo = l; hi = h; }
+    }
+  }
+  return { lift, dx: lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2 };
+}
+// What is left to move by need now of a body that was had outside as its ease started: that much, less as
+// the ease goes on, is let be, so coming inside is eased too
+const rest = (need, had) => (need > 0 ? Math.max(0, need - Math.max(0, had)) : Math.min(0, need - Math.min(0, had)));
+
+function startEase(f, J, was) {
+  const dt = f.time - was.time, now = f.drawFacing(), pose = clonePose(was.pose);
+  let { a, fac } = was;
+  // Every key of a pose is an angle, so the same body seen facing the other way has each one, and its
+  // turn, the other way (#803)
+  const over = fac * now < 0 && (LYING.has(f.state) || Math.abs(wrap(a)) > TILT);
+  if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; }
+  const e = f.ease = { t: 0, secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - f.va * dt - J.hip.y,
+    a: wrap(a - f.rot), fac, pose, over, lift: 0, dx: 0 };
+  const o = outside(f, shape(f, J, f.pose, e, 1), J);
+  // A ledge it comes up through is easy to be under for a while; the floor is not
+  e.lift = isFloor(surfaceUnder(f.x, f.z, groundY(f.z) - f.alt)) ? 0 : o.lift; e.dx = o.dx;
+}
+// The joints J of f in pose, eased. The drawn body passes face: it turns round at its own pace (#815)
+function eased(f, J, pose, face, at) {
+  const e = f.ease;
+  if (!e) return J;
+  const v = 1 - e.t / e.secs, S = shape(f, J, pose, e, v, face, at), o = outside(f, S, J);
+  const lift = rest(o.lift, e.lift * v), dx = rest(o.dx, e.dx * v);
+  for (const k in S) { S[k].x += dx; S[k].y -= lift; }
+  // The head and shoulders never pass a wall, nor does any joint of a lying body (#630)
+  let lean = f.wallLean(S);
+  if (LYING.has(f.state)) for (const k in S) lean = S[k].x < 0 ? Math.max(lean, -S[k].x) : S[k].x > worldW ? Math.min(lean, worldW - S[k].x) : lean;
+  if (lean) for (const k in S) S[k].x += lean;
+  return S;
+}
+// The joints the step keeps for f, and how it leaves the body. Called once a step, once the body is where
+// the step leaves it, and again when a hit moves the body after that
+function takeJoints(f) {
+  const J = f.joints(), was = f.drawn, over = surfaceUnder(f.x, f.z, groundY(f.z) - f.alt);
+  let starts = f.starts;
+  if (f.invis) { snapJoints(f); return J; }
+  if (was) {
+    const c = changed(f, was, over), j = jumped(f, J, was, c, over);
+    if (j && !LYING.has(f.state) && Math.hypot(J.hip.x - was.J.hip.x, J.hip.y - was.J.hip.y) > FAR) f.ease = null;
+    else if (j || (c && f.ease)) startEase(f, J, was);
+    // A state started late in the step sets its pose in its first step of its own: looked at again then
+    else if (f.st === 0) starts = was.starts;
+  }
+  const at = { a: f.rot, fac: f.drawFacing(), pose: f.pose }, S = eased(f, J, f.pose, undefined, at);
+  f.drawn = { x: S.hip.x, y: S.hip.y, a: at.a, fac: at.fac, pose: clonePose(at.pose), J: { hip: J.hip, head: J.head, sh: J.sh },
+    time: f.time, starts, ph: f.md ? f.md.ph : undefined, facing: f.facing, side: f.fallSign, spin: f.spin, over };
+  return S;
+}
+// Moves f's ease on by dt
+function stepEase(f, dt) {
+  if (f.ease && (f.ease.t += dt) >= f.ease.secs) f.ease = null;
+}
+// The next joints of f are its own at once
+function snapJoints(f) {
+  f.ease = f.drawn = null;
+}
+// For a throw or a click blast, which ends a turned body's move and stands it upright: called before it,
+// returns what to call after it. A launched body keeps its turn, and tumbles about where its hip was
+// (#819); an upright one is left alone
+function keepTumble(f) {
+  const { W, rot } = f;
+  return () => {
+    if (!rot || !W) return;
+    if (f.state === 'launched') {
+      f.rot = rot; f.x = W.hip.x;
+      f.alt = Math.max(f.alt, groundY(f.z) - 14 - W.hip.y);   // Never lower: a body lying on a ledge stays over it
+    }
+    f.retake();
+  };
+}
+
+export { EASE_ELSE, eased, takeJoints, stepEase, snapJoints, keepTumble };

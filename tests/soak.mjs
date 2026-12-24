@@ -33,7 +33,8 @@ export const TOL = {
   jump: 99,         // One body length (torso, neck, head and leg): the hip moves no farther in a step past its speed
   flinch: 20,       // A flinch on the feet moves the hip no farther past its speed (pose changes reach about 19)
   turn: 20,         // A lying body's head moves no farther along x from its hip in a step
-  land: 30,         // Degrees a body turns in a step as it settles from a landing: half a turn takes the 9 steps of SETTLE, and its pose eases meanwhile
+  land: 30,         // Degrees a body turns in a step as it settles from a landing: half a turn takes the 9 steps of its ease (ease.js), and its pose eases meanwhile
+  snap: 45,         // The hip, head and shoulders move no farther in a step past the body's speed: half a turn eased over 5 steps swings a head 36
   stuck: 12,        // Seconds a fighter may hold one state and spot (outside waiting and the banner)
 };
 
@@ -88,6 +89,8 @@ export function carried(f) {
   if (f.aura > 0 && !GLOW.has(s)) out.push('aura');
   return out;
 }
+// The share of fighter f's ease that is still to go
+const easeLeft = (f) => 1 - f.ease.t / f.ease.secs;
 const moveOf = (p) => (p.move ? p.move.id : '-');
 // States a body breaks a prop in, and the steps each fighter on its feet has stood inside one (#625)
 const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
@@ -442,7 +445,8 @@ export const INVARIANTS = [
         for (const k of keys) {
           const j = f.W[k];
           const past = Math.max(p.x0 - j.x, j.x - p.x1);
-          if (past > TOL.ledgeEnd) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + past.toFixed(1) + ' past the ledge ' + p.x0.toFixed(0) + '..' + p.x1.toFixed(0));
+          // One that lands or is slid past the end comes in over it by what is left of its ease (ease.js, #846)
+          if (past - Math.abs(f.ease ? f.ease.dx * easeLeft(f) : 0) > TOL.ledgeEnd) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + past.toFixed(1) + ' past the ledge ' + p.x0.toFixed(0) + '..' + p.x1.toFixed(0));
         }
       }
       return out;
@@ -536,8 +540,8 @@ export const INVARIANTS = [
           const r = k === 'head' ? L.head : 0;
           if (lifted && !ledge && j.y + r - floor > TOL.sink) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - floor).toFixed(1) + ' below the floor');
           // A tumbling body come over a ledge's top is lifted onto it over a few steps: until then
-          // it may hang under it by what is left of the lift (easeLift(), #818)
-          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y + Math.min(0, f.liftOff) > TOL.ledgeSink) {
+          // it may hang under it by what is left of the lift (ease.js, #818)
+          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y - (f.ease ? f.ease.lift * easeLeft(f) : 0) > TOL.ledgeSink) {
             out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - ledge.y).toFixed(1) + ' below the top of its ledge');
           }
         }
@@ -712,6 +716,26 @@ export const INVARIANTS = [
   },
 ];
 
+INVARIANTS.push({
+  id: 'snap',
+  about: "No change of state moves a body's hip, head or shoulders at once, farther in a step than its speed and an ease explain (#846): not a teleport, smoke escape or substitution, nor a spin, which a strike winds up with",
+  check({ fighters, prev, still, fresh, displaced }) {
+    const out = [];
+    if (still) return out;
+    for (const f of fighters) {
+      const p = prev.get(f);
+      if (hipStep(f, p, fresh) === null || f.rag || p.rag || f.invis || displaced.has(f) || (f.spin && !p.spin)) continue;
+      // A thrown body is carried along its throw's path
+      const by = f.state === 'thrown' && p.th ? Math.hypot(f.th.hx - p.th.x, f.th.hy - p.th.y) : Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
+      for (const k of ['hip', 'head', 'sh']) {
+        const d = Math.hypot(f.W[k].x - p.J[k].x, f.W[k].y - p.J[k].y) - by;
+        if (d > TOL.snap) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' ' + moveOf(p) + ' ' + k + ' moved ' + d.toFixed(1) + ' past its speed in one step');
+      }
+    }
+    return out;
+  },
+});
+
 // The stuck check spans many steps, so it keeps its own record of each fighter. A fighter on a
 // drifting ledge is placed on the ledge, from where the ledge was laid out: carried along, it has
 // not moved (#625)
@@ -791,7 +815,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
-        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, fallSign: f.fallSign, evade: f.evade,
+        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,

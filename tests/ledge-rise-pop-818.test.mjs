@@ -61,9 +61,8 @@ test('#818: a body tumbling low over a ledge, on past its end or in over it, doe
     a.x = end - Math.sign(vx) * 12; a.alt = top + 3;
     a.launch(vx, 60, true);
     Object.assign(a, { rot, rotV: 0 });
-    a.over = from === 'off' ? p : null;
     a.W = a.joints();
-    // Its landing there is another matter: settled() brings a head hanging past the end in over it
+    // Its landing there is another matter: the settle brings a head hanging past the end in over it
     const r = fly(game, a, p, false);
     if (r.worst > MAX) bad.push(tag + ': the hip moved ' + r.worst.toFixed(1) + ' past its speed');
   }
@@ -78,13 +77,12 @@ test('#818: a resize under a body tumbling over a ledge leaves no lift from wher
   a.alt = top + 5;
   a.launch(0, 200, true);
   Object.assign(a, { rot: 3, rotV: 0 });
-  a.over = p;
   game.update(DT);
-  assert.equal(a.over, p);
+  assert.equal(a.drawn.over, p);
   window.innerHeight = 900;
   for (const f of on) f();
   assert.ok(!game.platforms.includes(p), 'the ledges were not laid out anew');
   a.alt = 40;
   game.update(DT);
-  assert.equal(a.liftOff, 0);
+  assert.equal(a.ease, null);
 });

@@ -10,7 +10,7 @@ const BONES = [['hip', 'sh', L.torso], ['sh', 'head', L.neck + L.head], ['sh', '
   ['sh', 'eF', L.uarm], ['eF', 'hF', L.farm], ['hip', 'kB', L.thigh], ['kB', 'fB', L.shin],
   ['hip', 'kF', L.thigh], ['kF', 'fF', L.shin], ['hip', 'head', L.torso + L.neck + L.head]];
 const RAG_H = 1 / 120;
-const UNFOLD = 10;   // Steps a body knocked out as it turns round takes to unfold: about as long as the turn (TURN_EASE)
+const UNFOLD = 10;   // Steps a body knocked out as it turns round takes to unfold: about as long as the turn (EASE_ELSE, ease.js)
 const UPPER = { head: 1, sh: 1, eB: 0.9, hB: 0.9, eF: 0.9, hF: 0.9, hip: 0.6, kB: 0.35, kF: 0.35, fB: 0.2, fF: 0.2 };
 function makeRag(J, vx, vy) {
   const pts = {};

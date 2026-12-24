@@ -4,6 +4,7 @@ import { clamp, approach, ease } from './util.js';
 import { KEYS, TAUNTS, FLAIR, clonePose, fk } from './skeleton.js';
 import { BREATH } from './world.js';
 import { bgHash } from './background.js';
+import { eased } from './ease.js';
 
 // The drawn body is the game pose plus a damped offset per pose key (livelier motion, layer 1):
 // the offset is kicked by the pose's acceleration times g and springs back at w rad/s with
@@ -99,12 +100,14 @@ class DrawnBody {
   }
   // Turns the drawn body toward the way the game's body faces, over TURN_VIEW seconds and through
   // edge on: placed by its facing alone, it was mirrored in one step (#815). face runs from -1 to
-  // 1; null, for a body new or just teleported, is the way it faces. Out of sight, or in a turn of
-  // its own (turned(), #803), it follows at once. A strike's turn is through as its active time
-  // starts, and in that time it follows at once, so the strike is drawn where it hits
+  // 1; null, for a body new or just teleported, is the way it faces. Out of sight it follows at once,
+  // and where an ease turns the game's body round (ease.js) it goes with that. A strike's turn is
+  // through as its active time starts, and in that time it follows at once, so the strike is drawn
+  // where it hits
   stepFace(dt) {
-    const want = this.drawFacing();
-    if (this.invis || this.turn || this.face === null) { this.face = want; return; }
+    const want = this.drawFacing(), e = this.ease;
+    if (e && this.drawn && (e.over || e.fac !== want)) { this.face = this.drawn.fac; return; }
+    if (this.invis || this.face === null) { this.face = want; return; }
     const m = this.state === 'attack' ? this.move : null;
     const left = m && !m.type && this.st < m.wind + m.act ? m.wind - this.st : Infinity;
     this.face = left <= 0 ? want : approach(this.face, want, dt * Math.max(2 / TURN_VIEW, Math.abs(want - this.face) / left));
@@ -136,7 +139,8 @@ class DrawnBody {
       const qx = J[k].x + o.x - P.x, qy = J[k].y + o.y - P.y, s = r / (Math.hypot(qx, qy) || 1);
       J[k] = { x: P.x + qx * s, y: P.y + qy * s };
     }
-    return this.settled(this.place(J, this.viewFacing()), this.lookPose());
+    // An eased hip keeps its distance from the game's, held as the game holds it
+    return eased(this, this.place(J, this.ease ? this.drawFacing() : this.viewFacing()), this.lookPose(), this.viewFacing());
   }
 }
 

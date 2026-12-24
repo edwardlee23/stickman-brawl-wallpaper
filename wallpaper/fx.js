@@ -68,9 +68,6 @@ const CLASH_DIST = 16, CLASH_STAGGER = 0.3, PARRY_CHANCE = 0.35, PARRY_STAGGER =
 // RING_VA instead of 200 to 440, so it slides out toward the wall or off its ledge; the belt
 // throw swings its body out in front at BELT_THROW's speeds
 const RING_VA = 120, BELT_THROW = { vx: 420, va: 300 };
-// A hit on a body in a pose whose hip is more than RISE_LOW under the flinch's (a dive's
-// landing, a crouch) blends it into the flinch over FLINCH_RISE s (takeHit)
-const RISE_LOW = 12, FLINCH_RISE = 0.1;
 const MEET_CHANCE = 0.25;   // Share of martial-arts strikes an enemy warned of meets with a strike of its own (warn)
 // How far a reeling fighter moving away at speed away slides in T s: it slows at slideDrag() (520
 // a second each second, more in snow) (update()) until it stops
@@ -123,6 +120,6 @@ function quake(x, y, r, fy = y) {
 
 export {
   spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
-  RING_VA, BELT_THROW, RISE_LOW, FLINCH_RISE, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
+  RING_VA, BELT_THROW, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
   STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, DEBRIS_G, quake
 };

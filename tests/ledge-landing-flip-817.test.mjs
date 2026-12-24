@@ -61,7 +61,7 @@ test('#817: a body that lands in the middle of an eased turn settles from how it
     Object.assign(a, { x: 600, z: 14, alt: 3, facing, hp: 1000, target: e });
     a.launch(0, -60, true);
     Object.assign(a, { rot: 1, rotV: 0 });
-    a.turn = { t: 0, x: a.x, y: game.groundY(14) - 20, off: null, angle, fac, pose: { ...a.pose }, time: a.time, last: null };
+    a.ease = { t: 0, secs: 0.08, x: 0, y: 0, a: angle, fac, pose: { ...a.pose }, over: false, lift: 0, dx: 0 };
     let was = null, n = 0;
     for (; n < 12 && a.state !== 'down'; n++) { was = torso(a.W); game.update(DT); if (a.state !== 'down') was = torso(a.W); }
     assert.ok(a.state === 'down' && n > 1 && n < 5, tag + ': landed after ' + n + ' steps');

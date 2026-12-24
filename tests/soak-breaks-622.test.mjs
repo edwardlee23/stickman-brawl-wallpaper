@@ -57,14 +57,14 @@ test('a plain hit that does not launch a fighter splatted against a wall on the 
 test("a hit on a fighter in a dive's landing pose rises into the flinch over a few frames", () => {
   const { game, a, b } = pair(0.5);
   const DIVE = { t: -0.35, lF: Math.PI / 2 - 0.3 + 0.15, kF: 0, lB: -0.4, kB: -1.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.5 };
-  b.x = 300; Object.assign(b.pose, DIVE); b.W = b.joints();
+  b.x = 300; Object.assign(b.pose, DIVE); b.ease = b.drawn = null; b.retake();
   const hip0 = b.W.hip.y;
   b.takeHit(a, game.MOVES.find(m => m.id === 'jab'), 'body', b.bodyPoint(), { hold: true });
   assert.equal(b.state, 'hit');
-  b.update(1 / 60); b.W = b.joints();
+  b.update(1 / 60); b.retake();
   const rise = hip0 - b.W.hip.y;
   assert.ok(rise < 8, 'the hip came up ' + rise.toFixed(1) + ' in one frame');
   for (let i = 0; i < 10; i++) b.update(1 / 60);
-  b.W = b.joints();
+  b.retake();
   assert.ok(hip0 - b.W.hip.y > 15, 'the body never rose into the flinch');
 });

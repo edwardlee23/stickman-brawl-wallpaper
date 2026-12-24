@@ -80,7 +80,7 @@ for (const scale of [1, 2]) {
 
 // A tumbling body that hits a side wall turns upright against it over a few steps: it stood there
 // in the step it hit, whatever its turn (issue #845)
-// The most a joint moves in a step past the body's speed: half a turn over the 5 steps of TURN_EASE
+// The most a joint moves in a step past the body's speed: half a turn over the 5 steps of EASE_ELSE
 // takes the head, 65 from the hip, 40 round it, and the hip comes out from the wall meanwhile
 const MAX = 48;
 

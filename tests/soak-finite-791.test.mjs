@@ -48,6 +48,14 @@ test('the finite rule reads every number of them, those in their lists too, and 
   assert.equal(says({ fx: [{ type: 'debris', t: 0, dur: 1, x: 1, y: 2, bits: [{ vx: 1, tl: NaN }] }] }), 1);
 });
 
+test('the soak reports bodies that jump at a change of state once nothing eases them (#846)', () => {
+  const c = matrix()[0], START = 'else if (j || (c && f.ease)) startEase(f, J, was);';
+  const patch = (src) => { assert.ok(src.includes(START), 'takeJoints no longer has ' + START); return src.replace(START, ''); };
+  const run = (o) => soak(c, { seed: 2, seconds: 10, only: ['snap'], ...o });
+  assert.ok(run({ patch }).length > 0, 'no jump with the ease taken out');
+  assert.deepEqual(run(), []);
+});
+
 // ---------- Every rule, on hand-made views (#856) ----------
 // A world with its floor from y 500 down and one ledge, its top at y 300 from x 300 to 600. At depth
 // 20 the floor is at y 520, so a body on the ledge has alt 220
@@ -59,7 +67,7 @@ const S = { floorTop: 500, worldH: 600, DEPTH: 80, DEBRIS_G: 900, PROP_D: 20, ro
 // head to the right or, with dir -1, to the left
 const stand = (x, y = 520) => ({ hip: { x, y: y - 40 }, sh: { x, y: y - 75 }, head: { x, y: y - 90 } });
 const lie = (x, y = 520, dir = 1) => ({ hip: { x, y: y - 2 }, sh: { x: x + 34 * dir, y: y - 2 }, head: { x: x + 46 * dir, y: y - 8 } });
-const body = (o) => ({ id: 0, state: 'idle', alive: true, move: null, x: 450, z: 20, alt: 0, vx: 0, va: 0, vz: 0, alpha: 1, rot: 0, dash: 0, aura: 0, liftOff: 0,
+const body = (o) => ({ id: 0, state: 'idle', alive: true, move: null, x: 450, z: 20, alt: 0, vx: 0, va: 0, vz: 0, alpha: 1, rot: 0, dash: 0, aura: 0, ease: null,
   W: stand(450), aloft: () => false, surfaceAlt: () => 0, ...o });
 // A step's view: fighter f, what it was the step before, and what else differs from a quiet step
 const view = (f, was, more) => ({ game: GAME, S, fighters: f ? [f] : [], prev: new Map(was ? [[f, was]] : []), fresh: [], still: false, displaced: new Map(), moved: null, ...more });
@@ -114,6 +122,10 @@ const VIEWS = {
   },
   'jump': { breaks: [moved('idle', 110)], clean: [moved('idle', 90)] },
   'flinch-jump': { breaks: [moved('hit', 25)], clean: [moved('hit', 15)] },
+  'snap': {
+    breaks: [moved('idle', 60), moved('launched', 60)],
+    clean: [moved('idle', 40), view(body({ spin: true, W: stand(510) }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450) })],
+  },
   'stuck': { breaks: [view(body())], clean: [view(body({ vx: 100 }))], run: waiting },
 };
 

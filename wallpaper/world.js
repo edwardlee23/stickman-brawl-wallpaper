@@ -82,9 +82,8 @@ function resize() {
   }
   // The joints drawn are taken once a step; a frame drawn before the next one (paused, or
   // in a hit stop) would show the bodies where they stood before the resize (issue #388)
-  // A body settling from a landing (#630) lies where it lands at once, and one in an eased turn
-  // (#803) is through with it: their eased joints are in the world as it was before the resize
-  for (const f of fighters) if (f.W) { f.settle = f.turn = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
+  // An ease under way (ease.js) is over: its joints are in the world as it was before the resize
+  for (const f of fighters) if (f.W) { f.ease = f.drawn = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
   // The props slide along their surfaces once the bodies and the items are where the resize puts
@@ -118,11 +117,6 @@ const HIT_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block', 'launched',
 const SOLID = new Set(['idle', 'attack', 'hit', 'block', 'frozen']);
 // States in which a fighter lies or turns between lying and standing, kept inside the walls (issue #244)
 const LYING = new Set(['fall', 'down', 'getup']);
-// Seconds a body that lands lying from a tumble takes to settle onto the floor (settled(), #630)
-const SETTLE = 0.15;
-// Seconds a body takes to turn where a wall run changes phase, or where a spin ends at a side wall
-// (turned(), #803)
-const TURN_EASE = 0.08;
 const SUB_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States a substitution can be made from
 const isEnemy = (a, b) => a !== b && (teamCount() ? a.team !== b.team : true);
 
@@ -197,7 +191,7 @@ const stats = { att: {}, hits: {}, whiff: 0, blocked: 0, shielded: 0, subs: 0, k
 
 export {
   ctx, SW, SH, dpr, S, worldW, worldH, floorTop, DEPTH, G, groundY, FIG_TOP, maxAlt, redraw,
-  setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING, SETTLE, TURN_EASE,
+  setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING,
   SUB_STATES, isEnemy, fighters, setFighters, sparks, fx, shots, shake, freeze, freezeGap, setShake, setFreeze,
   setFreezeGap, hitStop, victoryOf, BREATH, lastKO, setSlowmoT, setSlowmoOn, setLastKO, view,
   setView, startSlowmo, slowmoRate, slowmoZoom, slowmoView, stats

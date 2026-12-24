@@ -394,15 +394,15 @@ test('a drifting ledge moves where a thrown body will land on it, and where a ly
   park(game, [a, b]);
   Object.assign(a, { x: p.x0 + 30, z: 50, state: 'thrown', th: { on: p, hx: 10, hy: 20, hx1: p.x0 + 30, hy1: p.y - 14 } });
   a.alt = game.groundY(a.z) - p.y;
-  Object.assign(b, { x: p.x0 + 60, z: 50, va: 0, vx: 0, vz: 0, state: 'down', st: 0, settle: { x: p.x0 + 60, y: p.y - 10 } });
+  Object.assign(b, { x: p.x0 + 60, z: 50, va: 0, vx: 0, vz: 0, state: 'down', st: 0, drawn: { x: p.x0 + 60, y: p.y - 10 } });
   b.alt = game.groundY(b.z) - p.y;
   assert.equal(T.ledgeOf(b), p);
-  const th = { ...a.th }, se = { ...b.settle }, alt = a.alt;
+  const th = { ...a.th }, se = { ...b.drawn }, alt = a.alt;
   T.carryLedge(p, 3, -2);
   assert.equal(a.th.hx1, th.hx1 + 3); assert.equal(a.th.hy1, th.hy1 - 2);
   assert.equal(a.th.hx, th.hx, 'the flying hip was moved');
   assert.equal(a.alt, alt + 2);
-  assert.equal(b.settle.x, se.x + 3); assert.equal(b.settle.y, se.y - 2);
+  assert.equal(b.drawn.x, se.x + 3); assert.equal(b.drawn.y, se.y - 2);
 });
 
 test('a ragdoll lying across a ledge end down to the floor simulates again, not carried', () => {

@@ -45,7 +45,7 @@ test('#815: in a fight no drawn hand, foot or head jumps to the other side as it
       if (p && !f.rag && p.fac !== fac) {
         turns++;
         // Not in a strike before it is over, which it hurries for, nor out of sight or in a turn of its own
-        const m = f.state === 'attack' ? f.move : null, free = !f.invis && !p.invis && !f.turn && f.alpha === 1 && !(m && !m.type && f.st < m.wind + m.act);
+        const m = f.state === 'attack' ? f.move : null, free = !f.invis && !p.invis && !f.ease?.over && f.alpha === 1 && !(m && !m.type && f.st < m.wind + m.act);
         if (free) eased++;
         if (free) assert.ok(Math.abs(f.viewFacing() - p.view) <= 0.34, 'fighter ' + f.id + ' in ' + f.state + ' turned by ' + Math.abs(f.viewFacing() - p.view).toFixed(2) + ' of 2 in step ' + i);
       }
@@ -96,7 +96,7 @@ test('#815: a fighter new in a round is drawn facing the way the round sets it, 
 });
 
 test('#815: out of sight, after a teleport, frozen and in a turn of its own the body is drawn as it faces', () => {
-  for (const o of [{ invis: true }, { state: 'frozen' }, { turn: { t: 0 } }]) {
+  for (const o of [{ invis: true }, { state: 'frozen' }, { ease: { t: 0, over: true }, drawn: { fac: -1 } }]) {
     const { a } = stand();
     Object.assign(a, o, { facing: -1 });
     a.stepLook(DT);

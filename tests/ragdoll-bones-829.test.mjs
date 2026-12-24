@@ -15,9 +15,8 @@ function knockedOut(t, x, vx, vy, pose = {}) {
   const f = game.fighters[0];
   Object.assign(f, { x, z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: -1, state: 'idle', st: 0 });
   Object.assign(f.pose, pose);
-  f.turn = null; f.W = f.joints();
-  f.turn = { t, x: f.W.hip.x, y: f.W.hip.y, off: null, angle: 0, fac: 1, pose: { ...f.pose }, time: f.time, last: null };
-  f.W = f.settled(f.joints());
+  f.ease = { t, secs: 0.08, x: 0, y: 0, a: 0, fac: 1, pose: { ...f.pose }, over: false, lift: 0, dx: 0 }; f.drawn = null;
+  f.retake();
   f.ko(vx, vy);
   return { game, f };
 }
