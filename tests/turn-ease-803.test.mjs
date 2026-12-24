@@ -162,7 +162,7 @@ test('#846: a jump is eased only where the body changes state, phase, facing or 
 });
 
 test('#846: each change names how long its ease takes, and one in the middle of another starts from how the body was drawn', () => {
-  for (const [state, secs] of [['down', 0.15], ['hit', 0.1], ['air', 0.08]]) {
+  for (const [state, secs] of [['down', 0.15], ['fall', 0.15], ['hit', 0.1], ['air', 0.08]]) {
     const { f, takeJoints } = stand(600);
     f.setState(state); f.x += 40;
     takeJoints(f);
@@ -174,6 +174,78 @@ test('#846: each change names how long its ease takes, and one in the middle of 
   const half = takeJoints(f);
   f.setState('air'); f.alt += 5;
   near(takeJoints(f), half, 'cut short halfway');
+});
+
+// One step of f, standing or lying, that change moves: the ease it starts
+const step = (change, { lies, rot = 0, dt = DT } = {}) => {
+  const { f, takeJoints } = stand(600, rot ? 200 : 0);
+  if (lies) Object.assign(f, { state: 'down', rot: Math.PI / 2 });
+  else f.rot = rot;
+  Object.assign(f, { st: 1, drawn: null }); takeJoints(f);
+  f.time += dt; change(f); takeJoints(f);
+  return f.ease;
+};
+const slid = (state, x) => (f) => { f.setState(state); f.st = 1; f.x += x; };
+
+test('#846: how far a body jumps before it is eased', () => {
+  for (const [what, small, big, how, state = 'hit'] of [
+    ['a jump', 15.5, 16.5], ['a lying body slid as it changes', 7.5, 8.5, { lies: true }, 'down'], ['a hit in the middle of a step', 0.9, 1.1, { dt: 0 }],
+  ]) {
+    assert.equal(step(slid(state, small), how), null, what + ' of ' + small);
+    assert.ok(step(slid(state, big), how), what + ' of ' + big);
+  }
+  assert.ok(step(slid('hit', 98.5)), 'a jump of 98.5');
+  assert.equal(step(slid('hit', 99.5)), null, 'a body put 99.5 away');
+  // A lying body with no change
+  assert.equal(step((f) => { f.x += 15.5; }, { lies: true }), null, 'a lying body slid 15.5');
+  assert.ok(step((f) => { f.x += 16.5; }, { lies: true }), 'a lying body slid 16.5');
+});
+
+test('#846: a tilted body, or one that comes to lie, that faces the other way is the same body turned back', () => {
+  const back = (state) => (f) => { f.setState(state); f.st = 1; f.facing = -1; f.x += 30; };
+  const e = step(back('air'), { rot: 0.45 }), o = step(back('air'), { rot: 0.55 });
+  assert.deepEqual([e.over, e.fac, e.secs], [false, 1, 0.1]);
+  assert.deepEqual([o.over, o.fac, o.secs], [true, -1, 0.08]);
+  // In the air it is upright: from there it leans back as far as it leant forward
+  assert.ok(Math.abs(o.a + 0.55) < 1e-9, 'it is turned by ' + o.a + ', not by -0.55');
+  assert.ok(step(back('down')).over, 'an upright body that lands facing the other way');
+});
+
+test('#846: an eased hip stops at a wall, and a lying body 4 in from it', () => {
+  const { game, f, eased } = stand(20);
+  for (const side of [-1, 1]) {
+    const W = game.worldW, wall = side < 0 ? 0 : W;
+    Object.assign(f, { x: wall - side * 20, facing: -side, state: 'air', rot: 0 });
+    easing(f, { x: side * 60 });
+    assert.ok(Math.abs(eased(f, f.joints(), f.pose).hip.x - wall) < 1e-9, 'the hip is not at the wall');
+    // Lying with its feet to the wall
+    Object.assign(f, { x: wall - side * 100, state: 'down', rot: Math.PI / 2 });
+    easing(f, { x: side * 120 });
+    const S = eased(f, f.joints(), f.pose), xs = Object.keys(S).filter((k) => k !== 'head').map((k) => Math.abs(S[k].x - wall));
+    assert.ok(Math.abs(Math.min(...xs) - 4) < 1e-9, 'its nearest joint is ' + Math.min(...xs) + ' from the wall');
+  }
+});
+
+test('#846: a lying body is held over its ledge by the joints that lie over it, and comes in from past its end by its ease', () => {
+  const { game: g, window } = loadMain({ random: 0.5, expose: EXPOSE, properties: { platforms: { value: true } } });
+  const w = window.__t, f = g.fighters[0];
+  g.update(DT);
+  const p = [...g.platforms].sort((a, b) => Math.abs(a.x0 + a.x1 - g.worldW) - Math.abs(b.x0 + b.x1 - g.worldW))[0];
+  for (const side of [-1, 1]) for (const [past, held] of [[0.5, true], [1.5, false], [20, false]]) {
+    const end = side < 0 ? p.x0 : p.x1;
+    Object.assign(f, { x: (p.x0 + p.x1) / 2, z: 50, alt: g.groundY(50) - p.y, vx: 0, va: 0, facing: side, state: 'down', st: 1, rot: Math.PI / 2, spin: false, ease: null, drawn: null });
+    if ((f.joints().head.x - f.x) * side < 0) f.rot = -f.rot;
+    f.x += end + side * past - f.joints().head.x;
+    easing(f, { x: side * 5 });
+    const J = f.joints(), S = w.eased(f, J, f.pose), at = (S.head.x - end) * side;
+    assert.ok(Math.abs(at - past - (held ? 0 : 5)) < 1e-6, 'a head ' + past + ' past the end is drawn ' + at.toFixed(2) + ' past it');
+    // What it was outside as the ease started is let be, less as it goes on
+    if (!held) continue;
+    f.ease.dx = -side * 5;
+    assert.ok(Math.abs((w.eased(f, J, f.pose).head.x - end) * side - past - 5) < 1e-6, 'it was moved in at once');
+    f.ease.t = 0.04;
+    assert.ok(Math.abs((w.eased(f, J, f.pose).head.x - end) * side - past - 2.5) < 1e-6, 'it did not come in halfway');
+  }
 });
 
 test('#803: the first step of the climb and of the leap keeps the shape of the step before, at either wall', () => {
