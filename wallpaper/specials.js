@@ -621,7 +621,7 @@ function u_wallrun(f, dt) {
       const r = f.sweepHit(P0, H, 8, REACH.wallrun);
       if (r) {
         const [e, zone] = r;
-        e.takeHit(f, m, zone, H, { dmg: 12, launch: { vx: f.facing * 720, va: 320 }, big: true });
+        e.takeHit(f, m, zone, H, { dmg: m.dmg, launch: { vx: f.facing * 720, va: 320 }, big: true });
         f.hitDone = true; f.hover = false; f.vz = 0; f.va = 320; f.vx = -f.facing * 120;
         f.endMove();
       }

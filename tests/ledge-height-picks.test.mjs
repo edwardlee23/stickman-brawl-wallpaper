@@ -11,7 +11,8 @@ import { loadMain } from './load-main.mjs';
 const DT = 1 / 60;
 
 function load(seed) {
-  return loadMain({ seed, properties: { platforms: { value: true } } }).game;
+  const { game, window } = loadMain({ seed, properties: { platforms: { value: true } }, expose: 'window.__reach = REACH;' });
+  return Object.assign(game, { REACH: window.__reach });
 }
 const byId = (game, id) => [...game.MOVES, ...game.SUPER, ...game.MAGIC, ...game.NINJA].find(m => m.id === id);
 const middle = game => game.platforms.reduce((q, r) => (r.y < q.y ? r : q));   // The middle ledge is the highest
@@ -64,11 +65,11 @@ function sameLedgeMix(dz) {
   Object.assign(a, { x, z: 0, alt: game.groundY(0) - p.y, va: 0, vx: 0, vz: 0, facing: 1, state: 'idle', hp: 1000, cool: 99, retarget: 99, target: e });
   Object.assign(e, { x: x + 20, z: dz, alt: game.groundY(dz) - p.y, va: 0, vx: 0, vz: 0, facing: -1, state: 'idle', hp: 1000, cool: 99, retarget: 99, target: a });
   assert.ok(!a.aloft() && !e.aloft(), 'both stand on the ledge');
-  const mix = { moves: 0, sameAlt: 0, antiAir: 0 };
+  const mix = { moves: 0, level: 0, antiAir: 0 };   // level: a special that hits only in a band around its own height
   for (let i = 0; i < 20000; i++) {
     const m = game.pickMove(a, e);
     if (!m.type) mix.moves++;
-    else if (m.sameAlt) mix.sameAlt++;
+    else if (game.REACH[m.type]?.alt) mix.level++;
     else if (m.antiAir) mix.antiAir++;
   }
   return mix;
