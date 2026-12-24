@@ -156,25 +156,30 @@ const HP_BAR_UP = 20.5;
 // The y a health bar's top is HP_BAR_UP above: the head, or 30 above the hip if higher. Never
 // less than HP_BAR_UP, so a drawn head lifted at the jump ceiling keeps the bar on screen
 const hpBarY = f => { const J = tagJoints(f); return Math.max(Math.min(J.head.y, J.hip.y - 30), HP_BAR_UP); };
+// A name tag's text size: 9, as the figures scale, but never under TAG_MIN CSS pixels, which a low
+// Figure size on a small screen would make it (issue #869)
+const TAG_MIN = 11;
+const tagSize = () => Math.max(9, TAG_MIN / S);
 function drawNameTags(list) {
+  const size = tagSize(), gap = size / 3;   // Between the text and the health bar under it
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.font = '700 9px sans-serif';
+  ctx.font = '700 ' + size + 'px sans-serif';
   for (const f of list) {
     const name = nameOf(f);
     if (!name || !f.alive || !f.W || f.invis) continue;
     const hx = tagJoints(f).head.x, hy = hpBarY(f);
     ctx.globalAlpha = 0.85 * f.alpha; ctx.fillStyle = colorOf(f);
     // Near the top of a high jump the tag above the health bar would leave the screen:
-    // there it moves beside the bar instead, its 9 px text kept below the top edge
+    // there it moves beside the bar instead, its text kept below the top edge
     // Either way it is kept inside the side walls (issue #248): centred on the head but moved in,
     // or by the right wall put left of the bar instead of right of it
     const m = ctx.measureText(name).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
-    if (hy - HP_BAR_UP - 12 >= 0) ctx.fillText(name, clamp(hx, w / 2, worldW - w / 2), hy - HP_BAR_UP - 3);
+    if (hy - HP_BAR_UP - gap - size >= 0) ctx.fillText(name, clamp(hx, w / 2, worldW - w / 2), hy - HP_BAR_UP - gap);
     else {
       ctx.textAlign = 'left';
       // Placed from the bar, which a wall may have moved in from the head
       const bx = hpBarX(f), x = bx + 29 + w <= worldW ? bx + 29 : Math.max(0, bx - 3 - w);
-      ctx.fillText(name, x, Math.max(hy - HP_BAR_UP + 5, 9)); ctx.textAlign = 'center';
+      ctx.fillText(name, x, Math.max(hy - HP_BAR_UP + 5, size)); ctx.textAlign = 'center';
     }
   }
   ctx.globalAlpha = 1;

@@ -108,3 +108,29 @@ test('from a tag height of 32.5 the tag sits 23.5 above it, centred and still on
     assert.ok(Math.abs((left + right) / 2 - hx) < 1e-6, `at hy ${hy} the tag is not centred on the head`);
   }
 });
+
+// A low Figure size on a small screen: the text stays 11 CSS px high, and as it was from 9 world
+// units up (issue #869). Its width is told from the font it is drawn with, 0.56 of its size a character
+test('a name tag is never under 11 CSS px, and stays on screen at that size (#869)', () => {
+  for (const [height, scale, px] of [[720, 100, 12], [1080, 100, 18], [1080, 50, 11], [720, 50, 11], [720, 200, 24]]) {
+    const name = 'Alexander', at = height + ' px at ' + scale + '%', texts = [], st = { textAlign: 'start' };
+    const sizeOf = () => Number(/([\d.]+)px/.exec(st.font)[1]), wide = t => String(t).length * 0.56 * sizeOf();
+    const ctx = new Proxy({}, {
+      get: (_, k) => (k === 'measureText' ? t => ({ width: wide(t) })
+        : k === 'fillText' ? (t, x, y) => texts.push({ t, x, y, size: sizeOf(), w: wide(t), align: st.textAlign }) : () => ({ addColorStop() {} })),
+      set: (_, k, v) => { st[k] = v; return true; },
+    });
+    const { game } = loadMain({ search: '?count=2&mode=ffa', width: height * 16 / 9, height, ctx, properties: { figurescale: { value: scale }, fighternames: { value: name + ',Bo' } } });
+    const S = height / 540 * scale / 100, [f] = game.fighters;
+    for (const x of [14, game.worldW / 2, game.worldW - 14]) for (const alt of [0, 30, 60, 90, 110]) {
+      const up = alt && game.groundY(f.z) - 200 + alt;   // From the floor, and up to the top of a jump
+      Object.assign(f, { x, state: alt ? 'air' : 'idle', alt: up, va: 0 });
+      for (const g of game.fighters) { g.W = g.joints(); g.V = null; }
+      texts.length = 0; game.render();
+      const tag = texts.find(o => o.t === name), left = tag.align === 'center' ? tag.x - tag.w / 2 : tag.x, where = at + ', x ' + x + ', up ' + up;
+      assert.ok(Math.abs(tag.size * S - px) < 1e-6, where + ': ' + tag.size * S + ' px');
+      assert.ok(left >= -1e-6 && left + tag.w <= game.worldW + 1e-6, where + ': from ' + left + ' to ' + (left + tag.w) + ' of ' + game.worldW);
+      assert.ok(tag.y - tag.size >= -1e-6, where + ': its top is at ' + (tag.y - tag.size));
+    }
+  }
+});
