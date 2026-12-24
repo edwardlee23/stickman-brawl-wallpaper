@@ -40,7 +40,7 @@ import {
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
 import { bg, repaint } from './background.js';
-import { replay, replayClear, recordReplay, replayRun, between, CLONE_KEYS } from './replay.js';
+import { replay, replayClear, recordReplay, replayRun, between, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
@@ -182,12 +182,9 @@ function takeBefore() {
     const from = f.V === f.Vd ? f.V1 : f.V;
     f.V0 = from ? copyJoints(from) : null;
   }
-  for (const s of shots) keep(s, 'x', 'y');
-  for (const s of sparks) keep(s, 'x', 'y');
-  for (const it of items) keep(it, 'x', 'alt');
-  // An effect is drawn from its clock; the rest is what a drifting ledge carries. One made during
-  // the step is not here, so it is drawn as it is (#851)
-  for (const o of fx) keep(o, 't', 'x', 'y', 'lines', 'bits');
+  // What moves, turns or fades a shot, a spark, an item or an effect (#866). One made during the
+  // step is not here, so it is drawn as it is (#851)
+  for (const list of [shots, sparks, items, fx]) for (const o of list) keep(o, ...GLIDE_KEYS.filter(k => k in o));
   driftKeep(keep);   // A drifting ledge, and a prop on it, are drawn on the way too (#625)
   weatherBefore = weatherT;
 }

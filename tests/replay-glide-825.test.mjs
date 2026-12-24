@@ -118,9 +118,9 @@ test('a drifting ledge is drawn on the way with what is on it (#825)', () => {
 function loadRest(seed = 1) {
   const { game, window } = loadMain({
     seed, search: '?count=2&mode=ffa', properties: { knockoutreplay: v(true), platforms: v(false) },
-    expose: `window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, addFx, debris, fx };
+    expose: `window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, addFx, debris, fx, shots };
       const plain = o => JSON.parse(JSON.stringify(o));
-      window.__look = () => plain({ fx, fighters: fighters.map(f => ({ x: f.x, th: f.th && { hx: f.th.hx, hy: f.th.hy },
+      window.__look = () => plain({ fx, shots: shots.map(({ owner, m, ...s }) => s), fighters: fighters.map(f => ({ x: f.x, th: f.th && { hx: f.th.hx, hy: f.th.hy },
         md: f.md && { O: f.md.O, E: f.md.E, w: f.md.w, clones: f.md.clones } })) });
       drawScene = () => { window.__drawn = window.__look(); };`,
   });
@@ -182,6 +182,13 @@ test('chips and rings are drawn on the way between steps, live and in the replay
   w.I.debris(300, 60, 4, 0, 400);
   w.I.addFx({ type: 'ring', x: 90, y: 90, r0: 3, r1: 30, dur: 1, w: 2 });
   glides(w, () => true, s => s.fx.map(o => o.t), 'an effect');
+});
+
+test('the spin of a star and of a boomerang is drawn on the way between steps, live and in the replay (#866)', () => {
+  const w = loadRest(), out = { y: 60, z: 5, owner: w.a, m: {}, col: '#fff', vy: 0 };
+  w.I.shots.push({ ...out, kind: 'star', x: 90, vx: 300, life: 3 }, { ...out, kind: 'boomerang', x: 200, vx: 300, v0x: 300, v0y: 0, life: 2.6, age: 0 });
+  // A star turns by its life, a boomerang by its age (drawShot)
+  glides(w, () => true, s => [s.shots[0].life, s.shots[1].age, s.shots[0].x, s.shots[1].x], 'the spin');
 });
 
 test('live, an effect made in the step or one that jumped is drawn as it is, and a carried crack and chip go on the way (#851)', () => {
