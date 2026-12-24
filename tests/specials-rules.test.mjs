@@ -61,7 +61,7 @@ test('the SPECIALS table: ranges, air and anti-air flags, damage and shot speed'
     'dive 60,480 true true 12 -',
     'slam 30,240 true false 12 -',
     'teleport 110,9999 false false - -',
-    'wallrun 0,9999 false false - -',
+    'wallrun 0,9999 false false 12 -',
     'fireball 90,9999 true false 10 430',
     'lightning 120,9999 false false 14 -',
     'ice 80,9999 true false 5 720',
