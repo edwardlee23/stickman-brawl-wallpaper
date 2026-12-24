@@ -95,7 +95,7 @@ function startEase(f, J, was) {
   const over = fac * now < 0 && (LYING.has(f.state) || Math.abs(wrap(a)) > TILT);
   if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; }
   const e = f.ease = { t: 0, secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - f.va * dt - J.hip.y,
-    a: wrap(a - f.rot), fac, pose, over, lift: 0, dx: 0 };
+    a: wrap(a - f.rot), fac, pose, over };
   const o = outside(f, shape(f, J, f.pose, e, 1), J);
   // A ledge it comes up through is easy to be under for a while; the floor is not
   e.lift = isFloor(surfaceUnder(f.x, f.z, groundY(f.z) - f.alt)) ? 0 : o.lift; e.dx = o.dx;

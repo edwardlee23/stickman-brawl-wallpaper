@@ -96,7 +96,7 @@ test('#815: a fighter new in a round is drawn facing the way the round sets it, 
 });
 
 test('#815: out of sight, after a teleport, frozen and in a turn of its own the body is drawn as it faces', () => {
-  for (const o of [{ invis: true }, { state: 'frozen' }, { ease: { t: 0, over: true }, drawn: { fac: -1 } }]) {
+  for (const o of [{ invis: true }, { state: 'frozen' }, { ease: { t: 0, over: true, fac: -1 }, drawn: { fac: -1 } }]) {
     const { a } = stand();
     Object.assign(a, o, { facing: -1 });
     a.stepLook(DT);

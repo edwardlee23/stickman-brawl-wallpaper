@@ -79,7 +79,7 @@ for (const side of [-1, 1]) {
 }
 
 // ---------- The easing itself ----------
-const EXPOSE = 'window.__t = { eased, takeJoints, EASE_ELSE };';
+const EXPOSE = 'window.__t = { eased, takeJoints, keepTumble, EASE_ELSE };';
 // A fighter standing at x, alt above the floor, with nothing moving it, and the easing's functions
 function stand(x, alt = 0) {
   const { game, window } = loadMain({ random: 0.5, expose: EXPOSE });
@@ -246,6 +246,74 @@ test('#846: a lying body is held over its ledge by the joints that lie over it, 
     f.ease.t = 0.04;
     assert.ok(Math.abs((w.eased(f, J, f.pose).head.x - end) * side - past - 2.5) < 1e-6, 'it did not come in halfway');
   }
+});
+
+test('#846: a body still turning the same way is not turned back, nor eased for longer', () => {
+  const { f, takeJoints } = stand(600, 200);
+  f.rot = 0.6; f.drawn = null; takeJoints(f);
+  f.drawn.fac = 0.5;   // Seen partway round to the way it faces
+  f.setState('air'); f.st = 1; f.x += 40; takeJoints(f);
+  assert.deepEqual([f.ease.over, f.ease.fac, f.ease.secs], [false, 0.5, 0.08]);
+});
+
+test('#846: a body put elsewhere, or gone out of sight, in the middle of an ease is through with it', () => {
+  for (const change of [(f) => { f.setState('hit'); f.st = 1; f.x += 150; }, (f) => { f.invis = true; }]) {
+    const { f, takeJoints } = stand(600);
+    f.setState('hit'); f.st = 1; f.x += 40; takeJoints(f);
+    assert.ok(f.ease);
+    change(f);
+    near(takeJoints(f), f.joints(), 'afterwards');
+    assert.equal(f.ease, null);
+  }
+});
+
+test('#846: nothing of an ease goes under the floor, and what it was past a ledge\'s one end lets nothing out at the other', () => {
+  const { f, takeJoints } = stand(600);
+  f.drawn.y += 30;   // Drawn 30 under where it stands
+  f.setState('hit'); f.st = 1; f.x += 40; takeJoints(f);
+  assert.equal(f.ease.lift, 0);
+  // Lying in the right wall with a slide left over from the other side: held 4 in from the wall
+  const { game, f: g, eased } = stand(20);
+  Object.assign(g, { x: game.worldW - 100, facing: -1, state: 'down', rot: Math.PI / 2 });
+  easing(g, { x: 120, dx: 5 });
+  const S = eased(g, g.joints(), g.pose);
+  assert.ok(Math.abs(Math.max(...Object.keys(S).filter((k) => k !== 'head').map((k) => S[k].x)) - game.worldW + 4) < 1e-9);
+});
+
+test('#846: a state started late in a step is looked at again in its own first step', () => {
+  const { f, takeJoints } = stand(600);
+  f.st = 1; f.setState('hit'); takeJoints(f);
+  assert.equal(f.ease, null, 'nothing had moved yet');
+  f.time += DT; f.st = DT; f.x += 30; takeJoints(f);
+  assert.ok(f.ease, 'its first pose was not eased to');
+  const g = stand(600);
+  g.f.st = 1; g.takeJoints(g.f);
+  g.f.time += DT; g.f.x += 30; g.takeJoints(g.f);
+  assert.equal(g.f.ease, null, 'a state under way moved on by itself');
+});
+
+test('#846: the drawn body turns round with an ease that turns the game\'s', () => {
+  const { f } = stand(600);
+  f.drawn.fac = 0.3; easing(f, { fac: -1 });
+  f.stepFace(DT);
+  assert.equal(f.face, 0.3);
+});
+
+test('#846: a tumbling body launched between two steps is drawn where it was at once', () => {
+  const { f, takeJoints, keepTumble } = stand(600, 200);
+  f.launch(0, 0, true); f.rot = 2; f.ease = f.drawn = null;
+  const was = f.W = takeJoints(f), keep = keepTumble(f);
+  f.launch(300, 200); f.W = f.joints();   // Upright, as a launch leaves it
+  keep();
+  assert.ok(Math.hypot(f.W.hip.x - was.hip.x, f.W.hip.y - was.hip.y) < 1 && Math.hypot(f.W.head.x - was.head.x, f.W.head.y - was.head.y) < 1);
+});
+
+test('#846: a fighter that appears behind its target is not eased there', () => {
+  const { game, f, takeJoints } = stand(600);
+  easing(f, { x: 20 });
+  f.appearBehind(Object.assign(game.fighters[1], { x: 640, z: 50, alt: 0, facing: 1 }));
+  f.setState('idle'); f.st = 1;
+  near(takeJoints(f), f.joints(), 'behind it');
 });
 
 test('#803: the first step of the climb and of the leap keeps the shape of the step before, at either wall', () => {
