@@ -102,7 +102,8 @@ look, as below.
 center of the screen, clear of the desktop icons: `RED 5 : 3 BLUE` in "Red vs
 Blue", `RED 5  BLUE 3  YELLOW 1  GREEN 0` with four teams, or the top three
 fighters as `#3 ×4  #1 ×2` in free-for-all. Draws are not counted, and the tally
-starts over when the number of fighters or the mode changes.
+starts over when the number of fighters or the mode changes, and when the
+wallpaper is loaded again, for example after a restart of the computer.
 
 ![The score at the top center after a red win](docs/images/show-score.png)
 
