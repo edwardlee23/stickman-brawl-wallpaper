@@ -11,7 +11,7 @@ import {
   MOVE_BY, ELEMENT
 } from './moves.js';
 import {
-  worldW, DEPTH, G, groundY, maxAlt, LANDED, HIT_STATES, SETTLE, TURN_EASE, SUB_STATES, isEnemy,
+  worldW, DEPTH, G, groundY, maxAlt, LANDED, HIT_STATES, SUB_STATES, isEnemy,
   fighters, shots, shake, setShake, hitStop, victoryOf, setLastKO, stats
 } from './world.js';
 import {
@@ -20,13 +20,13 @@ import {
 } from './platforms.js';
 import {
   spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
-  RING_VA, BELT_THROW, RISE_LOW, FLINCH_RISE, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
+  RING_VA, BELT_THROW, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
   STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, quake
 } from './fx.js';
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, stepRag } from './ragdoll.js';
 import {
-  segDist, hitTest, WARN_PAD, REACH, fkOf, reachOf, inBand, reachable, inReach
+  segDist, hitTest, WARN_PAD, REACH, reachOf, inBand, reachable, inReach
 } from './reach.js';
 import { pickTarget, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
@@ -36,10 +36,11 @@ import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { DrawnBody } from './motion.js';
-import { INIT_PHASE, SPECIAL_RUN, startTurn, turned, keepTilt, drawnTilt } from './specials.js';
+import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
+import { takeJoints, stepEase, snapJoints, keepTumble } from './ease.js';
 
 // ---------- Stickman ----------
-const TMP = clonePose(GUARD), TAU = Math.PI * 2;
+const TMP = clonePose(GUARD);
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
@@ -111,6 +112,7 @@ class Fighter extends DrawnBody {
     Object.assign(this, { id, x, z, team, hue });
     this.maxHp = 100;                     // Full health; a king has double
     this.hp = 100; this.facing = 1; this.vx = 0; this.vz = 0; this.alt = 0; this.va = 0;
+    this.starts = 0;                      // States it has started: a hit in a flinch starts another
     this.setState('idle'); this.dur = 0; this.time = rand(0, 10);
     this.pose = clonePose(GUARD); this.from = null; this.move = null; this.md = null; this.nextMove = null;
     this.main = null;                     // Its main style with Signature styles on (dealStyles)
@@ -119,10 +121,7 @@ class Fighter extends DrawnBody {
     this.flash = 0; this.hitDone = false; this.prevHP = null; this.juggle = 0; this.dashed = false; this.dj = false;
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
     this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
-    this.settle = null;                   // The hip a landing settles from (settled(), #630)
-    this.over = null; this.low = null; this.liftOff = 0;   // The lift being eased (easeLift(), #818)
-    this.rise = null;                     // The low pose a flinch rises from (takeHit)
-    this.turn = null; this.spun = false;  // The turn being eased (turned(), #803), and spin as the last step left it
+    this.ease = null; this.drawn = null;  // The ease of its joints under way, and how the last step left it (ease.js)
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
     this.smear = [];   // Where a strike's lead limb was over its last SMEAR_AGE seconds (updSmear)
@@ -135,7 +134,7 @@ class Fighter extends DrawnBody {
   // new state as STATE_ENTER says
   setState(next) {
     if (this.move && next !== 'attack') this.clearMove();
-    this.rise = null;
+    this.starts++;
     Object.assign(this, STATE_ENTER[next]);
     if (DODGE_ENDS.has(next)) this.evade = 0;
     this.state = next; this.st = 0;
@@ -158,50 +157,6 @@ class Fighter extends DrawnBody {
     return this.state === 'idle' && this.alive && !roundOver && !this.aloft() && Math.abs(this.vx) < 30 &&
       !!t && t.alive && (t.state === 'down' || t.state === 'getup');
   }
-  // The joints of a body that has just landed lying from a tumble, in place of its lying joints
-  // J (in pose), eased from how it tumbled to how it lies over SETTLE seconds: the landing turns
-  // it onto its side, sets the lying pose and slides it along the floor at once, which moved the
-  // hip up to a body length in one step (#630). Its pose, its turn and its hip ease from the
-  // tumble's to the lying ones, and it is lifted onto its surface as a tumbling body is, kept
-  // inside the side walls, and its hip and head over its ledge. Only the joints the step keeps,
-  // and draws, settle: the rest of the fight (the walls, the ledges, a getup) works from the lying ones
-  settled(J, pose = this.pose) {
-    const from = this.settle && this.state === 'down' && this.st < SETTLE ? this.settle : null;
-    if (!from) return turned(this, J, pose);
-    const u = this.st / SETTLE, K = fk(lerpPose(from.pose, pose, u, {}));
-    // The short way round to the side it lies on, which alongLedge() may have changed (#817)
-    const turn = from.rot - this.rot, a = this.rot + (turn - TAU * Math.round(turn / TAU)) * (1 - u);
-    const c = Math.cos(a), s = Math.sin(a), fac = this.drawFacing();
-    const hx = from.x + (J.hip.x - from.x) * u, hy = from.y + (J.hip.y - from.y) * u, S = {};
-    for (const k in K) {
-      const lx = K[k].x - K.hip.x, ly = K[k].y - K.hip.y;
-      S[k] = { x: hx + fac * (lx * c - ly * s), y: hy + lx * s + ly * c };
-    }
-    // Lifted as place() lifts a tumbling body, never higher than the body lies, and moved inside
-    // the walls as inWalls() keeps a lying body: a tumbling body can lean past one (#632)
-    const fy = groundY(this.z) - this.surfaceAlt();
-    let lift = 0, lo = -Infinity, hi = Infinity;
-    for (const k in S) {
-      lift = Math.max(lift, S[k].y - Math.max(fy - (k === 'head' ? L.head : 1.5), J[k].y));
-      const m = k === 'head' ? L.head : 4;
-      lo = Math.max(lo, m - S[k].x); hi = Math.min(hi, worldW - m - S[k].x);
-    }
-    const ledge = ledgeOf(this);
-    if (!isFloor(ledge)) {
-      const [x0, x1] = span(ledge);
-      for (const k of ['hip', 'head']) {
-        // A joint lying at the ledge's very end can be a hair past it: held over the ledge too
-        if (J[k].x < x0 - 1 || J[k].x > x1 + 1) continue;
-        const l = Math.max(lo, Math.min(x0, J[k].x) - S[k].x), h = Math.min(hi, Math.max(x1, J[k].x) - S[k].x);
-        if (l <= h) { lo = l; hi = h; }
-      }
-    }
-    const dx = lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2;
-    lift = Math.max(0, lift + Math.min(0, this.liftOff));
-    for (const k in S) { S[k].x += dx; S[k].y -= lift; }
-    return S;
-  }
-
   joints(pose = this.pose) {
     const J = fk(pose);
     if (pose === this.pose) this.hipH = -J.hip.y;
@@ -228,18 +183,14 @@ class Fighter extends DrawnBody {
       const fy = groundY(this.z) - this.surfaceAlt();
       let low = -Infinity;
       for (const k in W) low = Math.max(low, W[k].y - (fy - (k === 'head' ? L.head : 1.5)));
-      this.low = low;
-      const lift = Math.max(0, low) + this.liftOff;   // Eased where the surface changes (#818)
-      if (lift > 0) for (const k in W) W[k].y -= lift;
+      if (low > 0) for (const k in W) W[k].y -= low;
     }
     return W;
   }
 
   update(dt) {
     this.st += dt; this.time += dt;
-    if (this.settle && (this.state !== 'down' || this.st >= SETTLE)) this.settle = null;
-    if (this.turn && (this.turn.t += dt) >= TURN_EASE) this.turn = null;
-    this.spun = this.spin;
+    stepEase(this, dt);
     if (this.flash > 0) this.flash -= dt;
     this.aura = Math.max(0, this.aura - dt * 2);
     if (this.subFrom && (this.subT -= dt) <= 0) this.subFrom = null;
@@ -253,7 +204,6 @@ class Fighter extends DrawnBody {
       case 'hit': {
         const u = clamp((this.st / this.dur - 0.3) / 0.7, 0, 1);
         lerpPose(FLINCH, GUARD, ease(u), this.pose);
-        if (this.rise && this.st < FLINCH_RISE) lerpPose(this.rise, this.pose, this.st / FLINCH_RISE, this.pose);
         if (this.st >= this.dur) this.setState(this.aloft() ? 'air' : 'idle');
         break;
       }
@@ -282,9 +232,7 @@ class Fighter extends DrawnBody {
         if (this.st >= this.dur) {
           // It breaks out upright: a spin kept through the ice (#389) ends with it. Thawed in the
           // air it goes straight to 'air': 'idle' would spend a step only switching to it (#691)
-          // It turns there over a few steps (#849)
-          const keep = keepTilt(this);
-          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3); keep();
+          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3);
           spawnSparks(this.x, groundY(this.z) - this.alt - 40, ELEMENT.ice, 10);
           sfx('freeze', this.x, 0.5);
         }
@@ -751,7 +699,7 @@ class Fighter extends DrawnBody {
     let x = t.x - t.facing * 28;
     if (!fits(s, x)) x = t.x + t.facing * 28;
     this.x = placeOn(s, x);
-    this.z = t.z; this.alt = t.alt; this.va = 0; this.turn = this.face = null;   // No turn to go on with there (#813, #815)
+    this.z = t.z; this.alt = t.alt; this.va = 0; this.face = null; snapJoints(this);   // No turn to go on with there (#813, #815)
     this.facing = this.x !== t.x ? sgn(t.x - this.x) : -t.facing;
   }
 
@@ -909,7 +857,7 @@ class Fighter extends DrawnBody {
   }
 
   applyGrab(e) {
-    const m = this.move, af = this.facing, keep = keepTilt(e);
+    const m = this.move, af = this.facing, keep = keepTumble(e);
     if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
     e.loseHp(m.dmg * rand(0.9, 1.1)); e.flash = 0.12; e.clearMove();
     e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
@@ -1093,10 +1041,7 @@ class Fighter extends DrawnBody {
       this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin; keep();
       return;
     }
-    // A body hit in a low pose (a dive's landing, a crouch) rises into the flinch over FLINCH_RISE s,
-    // not in one frame, where its hip came up by 20 or more (#622)
-    const low = !this.aloft() && -fk(this.pose).hip.y < -fkOf(FLINCH).hip.y - RISE_LOW ? clonePose(this.pose) : null;
-    this.setState('hit'); this.rise = low;
+    this.setState('hit');
     if (o.hold) {
       this.dur = 0.22; this.vx = dir * 20;
       if (this.aloft()) this.va = Math.max(this.va, 90);
@@ -1126,7 +1071,7 @@ class Fighter extends DrawnBody {
   // that ledge (#718). A body not yet placed (no W) or a ragdoll has nothing to take again
   retake() {
     if (!this.W || this.rag) return;
-    this.W = this.settled(this.joints());
+    this.W = takeJoints(this);
     this.V = this.viewJoints();
   }
 
@@ -1198,8 +1143,6 @@ class Fighter extends DrawnBody {
     if (ax > LEAN_REACH && ax < worldW - LEAN_REACH) return;
     const d = this.wallLean();
     if (!d) return;
-    // A spin that ended this step turned the body round, its head past the wall (#803)
-    if (this.spun && !this.spin && !this.turn) startTurn(this, 0, 0, -this.drawFacing());
     if (this.state === 'thrown') { this.th.hx += d; return; }
     const ledge = this.aloft() ? null : ledgeOf(this);
     this.x = ledge ? placeOn(ledge, this.x + d) : this.x + d;
@@ -1329,13 +1272,11 @@ class Fighter extends DrawnBody {
         debris(side < 0 ? 0 : worldW, wy, 10, -side, groundY(this.z));
         addFx({ type: 'ring', x: side < 0 ? 0 : worldW, y: wy, r0: 4, r1: 60, dur: 0.3, w: 3 });
         setShake(Math.max(shake, 10)); hitStop(0.07);
-        const keep = keepTilt(this);
         this.setState('splat'); this.vx = 0; this.va = 0; this.splatSide = side;
         // Back first and upright, facing away from the wall, so the whole body stays on screen
         // and a knockout here leaves a ragdoll already inside the walls (issue #223)
         this.facing = -side; this.rot = 0; stats.splats++;
         this.offWall(SPLAT); this.offWall();
-        keep();   // From how it tumbled, not upright in one step (#845)
         if (this.hp <= 0) this.koPending = true;
         return;
       }
@@ -1361,9 +1302,6 @@ class Fighter extends DrawnBody {
       } else {
         const r = ((this.rot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const fs = r < Math.PI ? 1 : -1;
-        // Where its hip tumbled, how it was drawn turned and its pose, which it settles from onto the
-        // floor (settled(), #630)
-        this.settle = this.W ? { x: this.W.hip.x, y: this.W.hip.y, ...drawnTilt(this) } : null;
         this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
         // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
         this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);

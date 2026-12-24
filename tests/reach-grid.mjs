@@ -62,7 +62,7 @@ export function runGrid(group) {
         e.setState('hit'); e.dur = 99; e.st = 1; e.pose = inn.clonePose(inn.GUARD);
         e.update = () => { e.W = e.joints(); };
         if (m.staff) a.held = { kind: 'staff', n: 3 };
-        for (const f of game.fighters) f.W = f.joints();
+        for (const f of game.fighters) { f.ease = f.drawn = null; f.W = f.joints(); }   // Put here, not moved here (ease.js)
         const pred = inn.inReach(a, m, e);
         a.startMove(m);
         let hit = false;
@@ -117,7 +117,7 @@ export function runAirGrid() {
       a.setState('air'); a.dashed = true; a.dj = true; a.cool = 0;
       e.setState('hit'); e.dur = 99; e.st = 1; e.pose = inn.clonePose(inn.GUARD);
       e.update = () => { e.W = e.joints(); };
-      for (const f of game.fighters) f.W = f.joints();
+      for (const f of game.fighters) { f.ease = f.drawn = null; f.W = f.joints(); }   // Put here, not moved here (ease.js)
       const pred = inn.inReach(a, m, e);
       window.__force = m;
       a.updAir(DT);
@@ -169,7 +169,7 @@ export function runTumbleGrid() {
       Object.assign(e, { x: ex, z, alt, va: 0, vx: 0, vz: 0, facing: -dir, hp: 1000, juggle: 0,
         cool: 99, retarget: 99, target: a, hover: false, invis: false, alpha: 1, held: null, evade: 0, dash: 0, subFrom: null });
       e.launch(0, va); e.alt = alt; e.rotV = 0;
-      for (const f of game.fighters) f.W = f.joints();
+      for (const f of game.fighters) { f.ease = f.drawn = null; f.W = f.joints(); }   // Put here, not moved here (ease.js)
       const pred = inn.inReach(a, m, e);
       a.startMove(m);
       let hit = false, early = false, thrown = false;

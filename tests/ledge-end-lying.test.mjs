@@ -19,7 +19,8 @@ function setup(z = 80, width = 1280, height = 720) {
 }
 
 // Runs the game until a has lain down and got up again, and returns each step where a was
-// falling, lying or getting up with one of the given joints past the ledge's ends, or below it
+// falling, lying or getting up with one of the given joints past the ledge's ends, or below it. One
+// that lands past an end comes in over it as its landing is eased (#846)
 function watch(game, a, p, ledge, keys = ['hip', 'head']) {
   const bad = [];
   let lay = false;
@@ -30,7 +31,8 @@ function watch(game, a, p, ledge, keys = ['hip', 'head']) {
     if (!['fall', 'down', 'getup'].includes(a.state)) continue;
     if (a.alt < ledge - 0.5) bad.push(`${a.state} below the ledge at alt ${a.alt.toFixed(1)}`);
     for (const [k, j] of keys.map(k => [k, a.W[k]])) {
-      if (j.x < p.x0 || j.x > p.x1) bad.push(`${a.state} ${k} at x ${j.x.toFixed(1)} past ${p.x0.toFixed(1)}..${p.x1.toFixed(1)}`);
+      const in0 = a.ease ? Math.abs(a.ease.dx) * (1 - a.ease.t / a.ease.secs) : 0;
+      if (j.x < p.x0 - in0 || j.x > p.x1 + in0) bad.push(`${a.state} ${k} at x ${j.x.toFixed(1)} past ${p.x0.toFixed(1)}..${p.x1.toFixed(1)}`);
     }
   }
   return { lay, bad };

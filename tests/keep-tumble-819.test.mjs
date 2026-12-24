@@ -116,11 +116,11 @@ test('#819: a tumbling fighter clicked flies off at the blast\'s speed from its 
 test('#819: an upright fighter clicked is launched as before, with no turn to ease, and so is one not drawn yet', () => {
   const s = setup(), { a } = s, x = a.x;
   s.click(30);
-  assert.deepEqual([a.state, a.turn, a.rot, a.x, a.alt], ['launched', null, 0, x, 2]);
+  assert.deepEqual([a.state, a.ease, a.rot, a.x, a.alt], ['launched', null, 0, x, 2]);
   const u = setup();
   Object.assign(u.a, { rot: 1.5, W: null });
   u.click(30);
-  assert.deepEqual([u.a.state, u.a.turn, u.a.rot], ['launched', null, 0]);
+  assert.deepEqual([u.a.state, u.a.ease, u.a.rot], ['launched', null, 0]);
 });
 
 for (const id of ['seoinage', 'suplex', 'osotogari', 'doubleleg', 'uwatenage']) {
@@ -128,14 +128,15 @@ for (const id of ['seoinage', 'suplex', 'osotogari', 'doubleleg', 'uwatenage']) 
     for (const rot of [1.5, 3, -1.5, -3, 9]) for (const facing of [1, -1]) {
       const s = setup(), { a, b, game } = s, tag = id + ' at rot ' + rot + ', facing ' + facing;
       a.launch(1, 300);
-      Object.assign(a, { x: 500, alt: 60, rot, rotV: 0, vx: 0, va: 0, facing });
+      Object.assign(a, { x: 500, alt: 60, rot, rotV: 0, vx: 0, va: 0, facing, ease: null, drawn: null });   // Put so, not turned so
       Object.assign(b, { x: 530, facing: -1 });
       s.step();
       follow(s, () => { b.move = game.MOVES.find((m) => m.id === id); b.applyGrab(a); b.move = null; assert.notEqual(a.state, 'idle'); }, tag);
       for (let i = 0; i < 200 && a.state !== 'down'; i++) s.step();
       assert.equal(a.state, 'down', tag);
       assert.ok(Math.abs(Math.abs(a.rot) - Math.PI / 2) < 1e-9, tag + ': it lies at rot ' + a.rot);
-      assert.equal(a.turn, null, tag + ': the turn never ended');
+      for (let i = 0; i < 10; i++) s.step();
+      assert.equal(a.ease, null, tag + ': the turn never ended');
     }
   });
 }

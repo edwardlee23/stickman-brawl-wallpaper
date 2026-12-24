@@ -22,9 +22,9 @@ function runner(size, side, ph, n) {
   Object.assign(a, { x: at(150), z: 50, alt: 0, facing: side, hp: 1000, cool: 99, retarget: 99, target: b });
   Object.assign(b, { x: at(400), z: 50, alt: 0, facing: -side, hp: 1000, cool: 99, retarget: 99, target: a });
   a.startMove(game.SUPER.find((m) => m.id === 'wallrun'));
-  for (let i = 0; i < 400 && !(a.md && a.md.ph === ph && a.turn); i++) { b.cool = 99; game.update(DT); }
+  for (let i = 0; i < 400 && !(a.md && a.md.ph === ph && a.ease); i++) { b.cool = 99; game.update(DT); }
   for (let i = 0; i < n; i++) game.update(DT);
-  assert.ok(a.turn, 'no turn into the ' + ph + ' after ' + n + ' steps');
+  assert.ok(a.ease, 'no turn into the ' + ph + ' after ' + n + ' steps');
   return { game, a, b, W };
 }
 const each = (fn) => {
@@ -53,7 +53,7 @@ for (const how of Object.keys(CUTS)) {
         const head = Math.hypot(a.W.head.x - p.head.x - q.x + p.hip.x, a.W.head.y - p.head.y - q.y + p.hip.y);
         assert.ok(head <= 30, tag + ': the head swung ' + head.toFixed(1) + ' about the hip in step ' + i);
       }
-      assert.equal(a.turn, null, tag + ': the turn never ended');
+      assert.equal(a.ease, null, tag + ': the turn never ended');
     });
   });
 }
@@ -75,11 +75,11 @@ test('#813: a tumbling body that a wall stops before its turn is through is draw
     a.launch(0, 300);
     game.update(DT);
     // Lying in the air with its head away from the wall, its hip 1 from it, and drawn 20 nearer
-    Object.assign(a.turn, { off: { x: side * 20, y: 0 }, angle: 0, fac: a.facing });
+    Object.assign(a.ease, { x: side * 20, y: 0, a: 0, fac: a.facing });
     Object.assign(a, { x: side < 0 ? 1 : W - 1, vx: 0, rot: -side * a.facing * Math.PI / 2, rotV: 0 });
     a.headInWalls = () => {};
     game.update(DT);
-    assert.ok(a.turn, 'the turn was over');
+    assert.ok(a.ease, 'the turn was over');
     assert.ok(a.W.hip.x >= 0 && a.W.hip.x <= W, 'the hip was drawn at ' + a.W.hip.x.toFixed(1) + ' of ' + W);
   }
 });
@@ -142,7 +142,7 @@ test('#848: a tumble past a whole turn, interrupted in an eased turn, goes the s
     b.x = 700;
     a.launch(1, 0, true);
     Object.assign(a, { x: 400, alt: 200, rot, rotV: 0 });
-    a.turn = { t: 0, x: a.x, y: game.groundY(50) - 214, off: null, angle: 1, fac: a.facing, pose: { ...a.pose }, time: a.time, last: null };
+    a.ease = { t: 0, secs: 0.08, x: 0, y: 0, a: 1, fac: a.facing, pose: { ...a.pose }, over: false, lift: 0, dx: 0 };
     step();
     // Held upright by the state it goes to, as a splat or a thaw does
     a.setState('air'); a.rot = 0;

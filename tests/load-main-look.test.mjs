@@ -28,7 +28,7 @@ function trace(search, seed, look, properties, frames) {
 // The fight must have a knockout within its 40 s: each case takes the first of its seeds whose fight
 // has one. A ladder fight has one in about one seed in eight, and any change to the AI's picks moves
 // it to another seed (#622, #668)
-const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 for (const [search, first, properties, frames] of [
   ['?count=6&mode=ffa', 1, { platforms: { value: true }, items: { value: true } }, false],
   ['?count=8&mode=teams', 5, { platforms: { value: true }, items: { value: true }, roundrules: { value: 'king' } }, false],

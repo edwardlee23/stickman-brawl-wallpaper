@@ -14,7 +14,7 @@ import {
 } from './world.js';
 import {
   layoutPlatforms, ledgeOf, span, firstHitDown, ragPlatform, ragCorners, ledges, driftSetting,
-  driftKeep, driftLedges, easeLift
+  driftKeep, driftLedges
 } from './platforms.js';
 import { shatterIce, crack, impact } from './fx.js';
 import { snd, sfx, soundSetVolume, soundSetPaused } from './sound.js';
@@ -28,7 +28,7 @@ import {
   roundOver, roundTime, setRoundTime, score, newRound, winnerText, checkRound, tourney, bracketBox,
   roundRulesStep, dealStyles
 } from './rounds.js';
-import { keepTilt } from './specials.js';
+import { takeJoints, keepTumble } from './ease.js';
 import { updateShots } from './shots.js';
 import {
   items, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, withStaff, steerBoomerang,
@@ -104,9 +104,8 @@ function update(dt, real = dt) {
     // and before the joints are taken, so a ragdoll made from them starts where the body lay
     if (LYING.has(f.state)) f.inWalls();
     else if (!f.rag && f.state !== 'splat' && f.state !== 'wait') f.headInWalls();
-    easeLift(f, dt);
-    f.stepLook(dt);
-    f.W = f.rag ? f.rag.pts : f.settled(f.joints());
+    f.W = f.rag ? f.rag.pts : takeJoints(f);
+    f.stepLook(dt);   // After the joints: the drawn body's facing follows an ease that starts
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();
     updSmear(f);
     if (f.koPending) { f.koPending = false; f.ko(0, -40); f.W = f.V = f.rag.pts; }
@@ -406,7 +405,7 @@ function clickBlast(e) {
     if (d >= BLAST_R) continue;
     const k = 1 - d / BLAST_R, uy = d ? dy / d : 0;
     if (f.state === 'frozen') shatterIce(c);   // The blast shatters the ice as a hit does (issue #354)
-    const keep = keepTilt(f);
+    const keep = keepTumble(f);
     f.clearMove();
     f.launch(sgn(dx) * (260 + 540 * k), (220 + 480 * k) * clamp(0.5 - uy, 0.3, 1.5));
     keep();   // From how a tumbling, lying or climbing body was drawn (#819)

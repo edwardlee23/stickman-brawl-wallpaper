@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "file": "ease.js",
+    "line": "return { lift, dx: lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2 };",
+    "change": "2 -> 3",
+    "reason": "Reached only where a lying body is wider than the room it may lie in, which no window size the wallpaper is shown at makes; outside() then centers it as best it can."
+  },
+  {
+    "file": "ease.js",
+    "line": "if (LYING.has(f.state)) for (const k in S) lean = S[k].x < 0 ? Math.max(lean, -S[k].x) : S[k].x > worldW ? Math.min(lean, worldW - S[k].x) : lean;",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: a joint between 0 and 1 is inside the wall, and moving the body by less than nothing changes no maximum."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.starts = 0;                      // States it has started: a hit in a flinch starts another",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: the count is only compared with what it was a step before."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.ease = null; this.drawn = null;  // The ease of its joints under way, and how the last step left it (ease.js)",
+    "change": "remove this.drawn = null",
+    "reason": "Makes no difference: undefined is read as null is, as no last step."
+  },
+  {
+    "file": "specials.js",
+    "line": "if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: md.dir is -1 or 1."
+  }
+]

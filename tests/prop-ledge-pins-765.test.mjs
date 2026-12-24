@@ -188,12 +188,13 @@ test('a resize while a body settles from a landing leaves it lying where it land
   const { game, resize } = load();
   const f = game.fighters[0];
   put(game, f, 480, 60);
+  f.retake();
   f.launch(60, -200); f.rot = 2;
   for (let i = 0; i < 30 && f.state !== 'down'; i++) game.update(DT);
-  assert.ok(f.state === 'down' && f.settle, 'it did not land');
+  assert.ok(f.state === 'down' && f.ease, 'it did not land');
   const off = (A, B) => Math.max(...Object.keys(A).map(k => Math.hypot(A[k].x - B[k].x, A[k].y - B[k].y)));
   assert.ok(off(f.W, f.joints()) > 10, 'it had settled already');
   resize(1000, 640);
-  assert.equal(f.settle, null);
+  assert.equal(f.ease, null);
   assert.ok(off(f.W, f.joints()) < 1e-9, 'it is drawn ' + off(f.W, f.joints()).toFixed(0) + ' from where it lies');
 });

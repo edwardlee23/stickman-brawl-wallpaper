@@ -44,7 +44,9 @@ test('at 1280x1024, a body taken down in mid-air beside a side ledge lies along 
       was = true;
       for (const j of ['hip', 'head']) {
         const past = Math.max(p.x0 - a.W[j].x, a.W[j].x - p.x1);
-        assert.ok(past <= 1, `${tag}: step ${i + 1}, ${a.state}, ${j} ${past.toFixed(1)} past the ledge`);
+        // Pushed over the end in one step, it is drawn coming in over a few (#846)
+        const left = a.ease ? Math.abs(a.ease.dx) * (1 - a.ease.t / a.ease.secs) : 0;
+        assert.ok(past <= 1 + left, `${tag}: step ${i + 1}, ${a.state}, ${j} ${past.toFixed(1)} past the ledge`);
       }
     }
     if (was) on++;

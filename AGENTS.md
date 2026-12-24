@@ -31,7 +31,7 @@ after every step: no body lying on air or past a ledge's end, no move walking
 off a ledge, no joint sunk into a surface, no crack on air, no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), no lying body turned head for feet in one step
-(#790), nor one landing from a tumble (#817), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), the round's weather the Weather setting's, every position, speed and joint
+(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), the round's weather the Weather setting's, every position, speed and joint
 of a fighter and every number of an item, prop, shot and effect finite (#757, #791).
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow
@@ -218,6 +218,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/world.js` | Canvas, world size, resize, and the shared fight state (fighters, shake, hit stops, slow motion, stats) with its setters. |
 | `wallpaper/platforms.js` | Floor, walls, floating and moving platforms. |
 | `wallpaper/fighter.js`, `ai.js`, `reach.js` | The Fighter class; target and move choice, with the weight of a main style (#741); hit detection and each move's reach. |
+| `wallpaper/ease.js` | The one ease of the game's joints: from how the last step left a body into any state, turn, landing or ledge that would move it at once (#846). |
 | `wallpaper/motion.js` | The drawn body: the spring, lag, breath and taunts over the game pose, and the drawn turn from one facing to the other (#815). |
 | `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the boomerang's is in `items.js`. |
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
