@@ -185,9 +185,10 @@ class Fighter extends DrawnBody {
     // limb can reach below the floor line; it is lifted onto it, as the ragdoll a knockout makes
     // of it would be, so the limbs do not sink into the floor and a knockout does not jump (#496).
     // So is a body frozen in the ice so held, and a wall runner turned sideways as its climb starts (#534)
-    if (this.state === 'launched' || this.state === 'splat' || this.state === 'getup' || (this.state === 'frozen' && this.iceHip) ||
+    // A throw under a ledge has a low arc, and turns the body with its head to the floor (#908)
+    if (this.state === 'launched' || this.state === 'splat' || this.state === 'getup' || this.state === 'thrown' || (this.state === 'frozen' && this.iceHip) ||
         (this.state === 'attack' && this.md && this.md.ph === 'climb' && this.move && this.move.type === 'wallrun')) {
-      const fy = groundY(this.z) - this.surfaceAlt();
+      const fy = groundY(this.z) - (this.state === 'thrown' ? this.alt : this.surfaceAlt());
       let low = -Infinity;
       for (const k in W) low = Math.max(low, W[k].y - (fy - (k === 'head' ? L.head : 1.5)));
       if (low > 0) for (const k in W) W[k].y -= low;
