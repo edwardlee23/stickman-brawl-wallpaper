@@ -1,10 +1,10 @@
 // Shots: projectiles in flight (fireballs, ice shards, blasts, shuriken, the thrown boomerang) and their drawing (issue #620)
-import { sgn, fxRand, rand } from './util.js';
+import { sgn, clamp, fxRand, rand } from './util.js';
 import { ELEMENT } from './moves.js';
 import { ctx, worldW, groundY, isEnemy, fighters, shots } from './world.js';
 import { firstHitDown } from './platforms.js';
 import { spawnSparks, addFx, crack } from './fx.js';
-import { hitTest, SHOT_MOVE, REACH } from './reach.js';
+import { hitOnPath, SHOT_MOVE, REACH } from './reach.js';
 import { steerBoomerang, boomerangPath } from './items.js';
 import { props, hitProp, propOnPath } from './props.js';
 import { weather, RAIN_FIRE, RAIN_GLOW } from './weather.js';
@@ -21,42 +21,54 @@ function updateShots(dt) {
     if (s.kind === 'boomerang') steerBoomerang(s, dt);
     const P0 = { x: s.x, y: s.y };   // Sweep from the last position so a fast blast can't skip a body
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
-    let boom = s.life <= 0 || s.x < -20 || s.x > worldW + 20 || s.y < -20;
-    // A shot coming down onto a platform top bursts there, as on the floor (issue #217)
-    const lh = boom ? null : firstHitDown(P0, s, 0, true);
-    if (lh) { s.x = lh.x; s.y = lh.y; }
-    if (!boom && (lh || s.y >= groundY(s.z))) {
-      const gy = lh ? lh.y : groundY(s.z);
-      boom = true; crack(s.x, gy, 'ground', 25);
-      if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
+    const boom = s.life <= 0 || s.x < -20 || s.x > worldW + 20 || s.y < -20;
+    // Whatever it reaches first stops it, s being cut short there each time: a surface it comes down onto,
+    // a ledge's top (issue #217) or the floor, then a prop before that (#625), then a body before both. The
+    // first fighter in the list, or a prop behind it, took the hit before (#927)
+    let gy = null, ph = null, hit = null;
+    if (!boom) {
+      const lh = firstHitDown(P0, s, 0, true), fy = groundY(s.z);
+      if (lh) { s.x = lh.x; s.y = gy = lh.y; }
+      else if (s.y >= fy) {
+        const u = s.y > P0.y ? clamp((fy - P0.y) / (s.y - P0.y), 0, 1) : 0;
+        s.x = P0.x + (s.x - P0.x) * u; s.y = gy = fy;
+      }
+      if (props.length && (ph = propOnPath(P0, s, s.z))) { s.x = ph.x; s.y = ph.y; }
+      hit = firstBody(s, P0, ph || gy !== null);
     }
-    // A prop in the way stops the shot; a fireball or an energy blast breaks it (#625)
-    const ph = boom || !props.length ? null : propOnPath(P0, s, s.z);
-    if (ph) { s.x = ph.x; s.y = ph.y; boom = true; hitProp(ph.p, !s.kind || s.kind === 'fire' ? 2 : 1, sgn(s.vx)); }
     // The trail's chance is per second, not per step, so it is as dense at any step (#593)
     if (s.kind === 'fire' && fxRand(0, 1) < (weather === 'rain' ? 0.3 : 0.6) * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
-    if (!boom) {
-      for (const e of fighters) {
-        const R = REACH[SHOT_MOVE[s.kind] || 'blast'];
-        if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > R.depth || !e.W) continue;
-        const zone = hitTest(P0, s, e.W, R.pad);
-        if (zone) {
-          // Rain dims a fireball (#625)
-          const dir = sgn(s.vx), dmg = (s.dmg ?? 4) * (s.kind === 'fire' && weather === 'rain' ? RAIN_FIRE : 1);
-          let o;
-          if (s.kind === 'fire') o = { dmg, launch: { vx: dir * 420, va: 300 }, big: true };
-          else if (s.kind === 'ice') o = { dmg, freeze: 1.1 };
-          else o = e.aloft() || rand(0, 1) < 0.25 ? { dmg, launch: { vx: dir * 280, va: 200 } } : { dmg, hold: true };
-          if (s.fan) o.fan = s.fan;
-          e.takeHit({ facing: dir, owner: s.owner }, s.m, zone, { x: s.x, y: s.y }, o);
-          if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: s.y + 10, dur: 0.5 });
-          boom = true;
-          break;
-        }
-      }
+    if (hit) hitBody(s, hit);
+    else if (ph) hitProp(ph.p, !s.kind || s.kind === 'fire' ? 2 : 1, sgn(s.vx));   // A fireball or an energy blast breaks it
+    else if (gy !== null) {
+      crack(s.x, gy, 'ground', 25);
+      if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
     }
-    if (boom) { burst(s); shots.splice(i, 1); }
+    if (boom || hit || ph || gy !== null) { burst(s); shots.splice(i, 1); }
   }
+}
+// The enemy the shot s reaches first on its way from P0, as { e, zone, u }, or null; stopped, whether
+// something else stops it where it is now, which a body touched only there is behind
+function firstBody(s, P0, stopped) {
+  const R = REACH[SHOT_MOVE[s.kind] || 'blast'];
+  let best = null;
+  for (const e of fighters) {
+    if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > R.depth || !e.W) continue;
+    const h = hitOnPath(P0, s, e.W, R.pad);
+    if (h && !(stopped && h.u === 1) && (!best || h.u < best.u)) best = { e, ...h };
+  }
+  return best;
+}
+function hitBody(s, { e, zone }) {
+  // Rain dims a fireball (#625)
+  const dir = sgn(s.vx), dmg = (s.dmg ?? 4) * (s.kind === 'fire' && weather === 'rain' ? RAIN_FIRE : 1);
+  let o;
+  if (s.kind === 'fire') o = { dmg, launch: { vx: dir * 420, va: 300 }, big: true };
+  else if (s.kind === 'ice') o = { dmg, freeze: 1.1 };
+  else o = e.aloft() || rand(0, 1) < 0.25 ? { dmg, launch: { vx: dir * 280, va: 200 } } : { dmg, hold: true };
+  if (s.fan) o.fan = s.fan;
+  e.takeHit({ facing: dir, owner: s.owner }, s.m, zone, { x: s.x, y: s.y }, o);
+  if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: s.y + 10, dur: 0.5 });
 }
 // Whether more shots of fan are still coming at f: one still being fired, or one in flight towards it.
 // f itself is left out: a shield the fan broke keeps the fan in its own md.fan.
