@@ -120,7 +120,7 @@ function loadRest(seed = 1, more = {}) {
     seed, search: '?count=2&mode=ffa', properties: { knockoutreplay: v(true), platforms: v(false), ...more },
     expose: `window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, addFx, debris, fx, shots, sparks, spawnItem };
       const plain = o => JSON.parse(JSON.stringify(o));
-      window.__look = () => plain({ fx, sparks, items: items.map(({ of, ...it }) => it), shots: shots.map(({ owner, m, ...s }) => s), fighters: fighters.map(f => ({ x: f.x, th: f.th && { hx: f.th.hx, hy: f.th.hy },
+      window.__look = () => plain({ fx, sparks, items: items.map(({ of, ...it }) => it), shots: shots.map(({ owner, m, ...s }) => s), fighters: fighters.map(f => ({ x: f.x, st: f.st, time: f.time, th: f.th && { hx: f.th.hx, hy: f.th.hy },
         md: f.md && { O: f.md.O, E: f.md.E, w: f.md.w, clones: f.md.clones } })) });
       drawScene = () => { window.__drawn = window.__look(); };`,
   });
@@ -159,6 +159,14 @@ test('a clone turning round is drawn on the way between steps, live and in the r
   const w = loadRest();
   start(w, w.game.NINJA, 'clones');
   glides(w, () => w.a.md?.clones && w.a.md.clones[0].fac < 1, s => [s.fighters[0].md.clones[0].fac], 'a turning clone');
+});
+
+test('the ball of a charging fireball or beam grows and pulses on the way between steps, live and in the replay (#900)', () => {
+  for (const [list, id] of [['MAGIC', 'fireball'], ['SUPER', 'beam']]) {
+    const w = loadRest();
+    start(w, w.game[list], id);
+    glides(w, () => w.a.md?.ph === 'charge' && w.a.st > 0.1, s => [s.fighters[0].st, s.fighters[0].time], id);
+  }
 });
 
 test("a thrown body's shadow is drawn on the way between steps, live and in the replay (#851)", () => {

@@ -119,6 +119,8 @@ function replayZoom() {
 const viewZoom = () => (replay.phase === 'play' ? replayZoom() : slowmoZoom());
 // What moves of a shadow clone, in the replay and in the live fight (#851)
 const CLONE_KEYS = ['x', 'alt', 'a', 'fac'];
+// Whether f gathers a fireball or a beam between its hands
+const charging = f => f.md?.ph === 'charge';
 // A body u of the way from its record a to its record b, as renderBetween() draws between steps
 function lerpSnap(a, b, u) {
   if (!b || b.id !== a.id || !a.V || !b.V || Math.hypot(b.V.hip.x - a.V.hip.x, b.V.hip.y - a.V.hip.y) > LERP_JUMP) return a;
@@ -128,6 +130,7 @@ function lerpSnap(a, b, u) {
   if (a.rag) s.rag = { pts: V };
   for (const k of ['x', 'z', 'alt', 'face']) s[k] = between(a[k], b[k], u);
   s.th = between(a.th, b.th, u);   // The path of a throw, which its shadow follows (#851)
+  if (charging(a) && charging(b)) for (const k of ['st', 'time']) s[k] = between(a[k], b[k], u);   // (#900)
   if (a.md && b.md) {
     // A beam's ends and width, and the shadow clones (#851)
     const A = a.md, B = b.md, way = (p, q, ks) => { const o = { ...p }; for (const k of ks) o[k] = between(p[k], q[k], u); return o; };
@@ -192,5 +195,5 @@ function drawReplayTag() {
 
 export {
   replay, replayClear, startReplay, recordReplay, replayRun, viewZoom, renderReplay, drawReplayTag, replayTagLeft,
-  between, CLONE_KEYS, GLIDE_KEYS
+  between, charging, CLONE_KEYS, GLIDE_KEYS
 };
