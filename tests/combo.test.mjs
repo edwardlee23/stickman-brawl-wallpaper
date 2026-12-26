@@ -46,6 +46,20 @@ test('a strike that lands can run on into the next strikes of its chain, up to C
   assert.ok(chained >= 10, 'combos in ' + chained + ' of 40 seeds');
 });
 
+test('a Capoeira headbutt and an armada lead on into other Capoeira strikes (#913)', () => {
+  for (const first of ['cabecada', 'armada']) {
+    const next = new Set();
+    for (let seed = 1; seed <= 40; seed++) {
+      const { game, a, e } = load(seed);
+      const m = game.MOVES.find(x => x.id === first);
+      e.x = 300 + (m.range[0] + m.range[1]) / 2; e.W = e.joints();
+      const [, id] = strikes(game, a, m);
+      if (id) next.add(game.MOVES.find(x => x.id === id).style);
+    }
+    assert.deepEqual([...next], ['capoeira'], first);
+  }
+});
+
 test('every strike of a combo lands', () => {
   for (const first of Object.keys(loadMain().game.COMBO_NEXT)) {
     for (let seed = 1; seed <= 20; seed++) {

@@ -59,3 +59,13 @@ test('two staffs on the floor when the striking styles go off do not stop the ot
   assert.equal(game.items.length, 2, 'the staffs did not stay on the floor');
   assert.ok(drops >= 5, drops + ' drops in 100 s');
 });
+
+// Nobody walks to an item here, so what lies on the floor stays
+for (const [kind, on] of [['staff', true], ['heart', false]]) test('two items on the floor stop the drops: ' + kind + 's with the striking styles ' + (on ? 'on' : 'off') + ' (#913)', () => {
+  const game = load(1);
+  game.cfg.items = true;
+  for (const s of ['boxing', 'muaythai', 'taekwondo']) game.cfg.styles[s] = on;
+  for (const f of game.fighters) Object.assign(f, { state: 'hit', st: 0, dur: 1e9, z: 10 });
+  for (const x of [200, 700]) game.spawnItem(kind, x, 90);
+  for (let t = 0; t < 60; t += 1 / 60) { game.update(1 / 60); assert.equal(game.items.length, 2, 'after ' + t.toFixed(1) + ' s'); }
+});
