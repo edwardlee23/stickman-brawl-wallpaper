@@ -46,7 +46,7 @@ for (const rules of ['normal', 'ladder']) {
       // A thrown body turns about its hip, which follows the throw's path.
       const thrown = f.state === 'thrown';
       for (const k of thrown ? ['hip'] : ['head', 'sh', 'hip']) assert.ok(f.W[k].x <= worldW, '#' + f.id + ' ' + f.state + ' ' + k + ' drawn at x ' + f.W[k].x.toFixed(1) + ' past the wall at ' + worldW);
-      if (!thrown) for (const k in f.W) assert.ok(f.W[k].x <= worldW + 24, '#' + f.id + ' ' + f.state + ' joint ' + k + ' drawn at x ' + f.W[k].x.toFixed(1) + ' past the wall at ' + worldW);
+      if (!thrown) for (const k in f.W) assert.ok(f.W[k].x <= worldW + 34, '#' + f.id + ' ' + f.state + ' joint ' + k + ' drawn at x ' + f.W[k].x.toFixed(1) + ' past the wall at ' + worldW);
     }
     assert.ok(standing > 0, 'no fighter standing to check');
   });

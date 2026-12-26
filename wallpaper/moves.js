@@ -79,6 +79,32 @@ const MOVES = [
   { id: 'uwatenage', style: 'sumo', grab: 'belt', reach: 24, wind: 0.16, act: 0.25, rec: 0.35, dmg: 13, lunge: 10, w: 2,
     W: { t: 0.35, aF: 1.4, eF: 0.6, aB: 1.3, eB: 0.7, lF: 0.6, kF: -1.0, lB: -0.6, kB: -0.8 }, A: { t: 0.2, aF: 0.4, eF: 1.0, aB: 2.0, eB: 0.8, lF: 0.9, kF: -1.3, lB: -0.9, kB: -0.6 },
     F: { t: 0.1, aF: 0.2, eF: 1.1, aB: 2.2, eB: 0.7, lF: 1.0, kF: -1.4, lB: -1.0, kB: -0.6 } },
+  // Capoeira (#877): kicks that turn the body over. The headbutt (cabecada) and the sweep of the
+  // legs from a crouch (rasteira) come in low; the armada spins upright; the others put a hand on the
+  // floor: the heel swung round behind a body bent double (meia lua de compasso), the kick out of a
+  // cartwheel (au batido) and both feet out of a handstand (bananeira). A body going over turns
+  // forward, so its torso's angle grows toward half a turn as its legs' angles fall. It goes over and
+  // comes back through V, its hands planted before its feet leave the floor
+  { id: 'cabecada', style: 'capoeira', hit: 'head', wind: 0.14, act: 0.1, rec: 0.24, dmg: 7, push: 60, lunge: 22, kd: 0.12, w: 2.5,
+    W: { t: 0.35, aF: -0.3, eF: 1.0, aB: -0.6, eB: 0.8, lF: 0.8, kF: -1.3, lB: -0.4, kB: -0.9 }, A: { t: 1.15, aF: -0.7, eF: 0.4, aB: -1.0, eB: 0.4, lF: 0.8, kF: -0.7, lB: -0.95, kB: -0.1 },
+    F: { t: 1.3, aF: -0.9, eF: 0.3, aB: -1.2, eB: 0.3, lF: 0.85, kF: -0.65, lB: -1.05, kB: -0.05 } },
+  { id: 'rasteira', style: 'capoeira', hit: 'fF', wind: 0.16, act: 0.12, rec: 0.28, dmg: 7, push: 25, lunge: 10, kd: 0.45, w: 3,
+    W: { t: 0.8, aF: 0.9, eF: 0.9, aB: 0.1, eB: 0.2, lF: 0.2, kF: -1.5, lB: 0.8, kB: -2.2 }, A: { t: 1.1, aF: 1.0, eF: 0.8, aB: 0, eB: 0, lF: 1.2, kF: 0, lB: 0.9, kB: -2.3 },
+    F: { t: 1.0, aF: 0.8, eF: 1.0, aB: 0.1, eB: 0, lF: 1.35, kF: 0, lB: 0.9, kB: -2.35 } },
+  { id: 'armada', style: 'capoeira', hit: 'fB', spin: true, wind: 0.18, act: 0.12, rec: 0.28, dmg: 11, push: 60, lunge: 10, kd: 0.25, w: 2,
+    W: { t: 0.2, aF: 1.4, eF: 0.4, aB: -1.3, eB: 0.3, lB: -0.5, kB: -1.0 }, A: { t: 0.75, aF: 1.5, eF: 0.2, aB: -1.5, eB: 0.2, lB: -2.05, kB: 0.05, lF: 0.1, kF: -0.15 },
+    F: { t: 0.85, aF: 1.3, eF: 0.4, aB: -1.7, eB: 0.3, lB: -2.3, kB: -0.1, lF: 0.1, kF: -0.2 } },
+  { id: 'meialua', style: 'capoeira', hit: 'fB', spin: true, wind: 0.2, act: 0.12, rec: 0.32, dmg: 13, push: 80, lunge: 8, kd: 0.4, w: 2,
+    W: { t: 1.2, aF: 0.3, eF: 0.2, aB: 0.6, eB: 0.6, lB: -0.5, kB: -0.9, lF: 0.35, kF: -0.5 }, A: { t: 1.95, aF: 0, eF: 0, aB: 0.5, eB: 0.3, lB: -1.85, kB: 0, lF: 0.1, kF: -0.2 },
+    F: { t: 2.0, aF: 0.05, eF: 0, aB: 0.6, eB: 0.4, lB: -2.15, kB: 0, lF: 0.1, kF: -0.2 } },
+  { id: 'aubatido', style: 'capoeira', hit: 'fF', near: 34, wind: 0.2, act: 0.12, rec: 0.36, dmg: 12, push: 60, lunge: 12, kd: 0.3, w: 1.8,
+    V: { t: 1.9, aF: 0.15, eF: 0, aB: -0.1, eB: 0, lF: 0.35, kF: -0.35, lB: -0.4, kB: -0.25 },
+    W: { t: 2.3, aF: 0.1, eF: 0, aB: 0.3, eB: 0.1, lF: -2.9, kF: 0.9, lB: -2.0, kB: -0.4 }, A: { t: 2.5, aF: 0, eF: 0, aB: -1.3, eB: 0.4, lF: -4.75, kF: 0, lB: -2.2, kB: -0.5 },
+    F: { t: 2.55, aF: 0, eF: 0, aB: -1.5, eB: 0.5, lF: -4.95, kF: 0, lB: -2.1, kB: -0.7 } },
+  { id: 'bananeira', style: 'capoeira', hit: 'fF', near: 38, wind: 0.24, act: 0.12, rec: 0.4, dmg: 14, push: 100, lunge: 14, kd: 0.5, w: 1.2,
+    V: { t: 1.9, aF: 0.15, eF: 0, aB: -0.1, eB: 0, lF: 0.35, kF: -0.35, lB: -0.4, kB: -0.25 },
+    W: { t: 2.85, aF: 0.15, eF: 0, aB: -0.1, eB: 0, lF: -2.7, kF: -1.2, lB: -2.6, kB: -1.2 }, A: { t: 2.75, aF: 0.05, eF: 0, aB: -0.15, eB: 0, lF: -4.95, kF: 0, lB: -4.8, kB: 0 },
+    F: { t: 2.75, aF: 0.05, eF: 0, aB: -0.15, eB: 0, lF: -5.1, kF: 0, lB: -5.0, kB: 0 } },
 ];
 // Comic specials (each has its own update function)
 const SUPER = [
@@ -117,6 +143,7 @@ const MOVE_BY = {};
 for (const m of MOVES) {
   MOVE_BY[m.id] = m;
   m.W = P(m.W); m.A = P(m.A); m.F = P(m.F);
+  if (m.V) m.V = P(m.V);
   if (m.grab) {
     m.range = [2, m.reach + m.lunge * 0.6];
   } else {
@@ -124,7 +151,8 @@ for (const m of MOVES) {
     const s = m.spin ? -1 : 1;
     const ra = fk(m.A)[m.hit].x * s, rw = fk(m.W)[m.hit].x * s;
     const go = m.lunge * 0.7;
-    m.range = [Math.max(4, Math.min(ra, rw) + go - 4), Math.max(ra, rw) + go + 8];
+    // A kick that comes down from over the target passes above one closer than near
+    m.range = [m.near || Math.max(4, Math.min(ra, rw) + go - 4), Math.max(ra, rw) + go + 8];
   }
 }
 for (const m of SUPER) { m.style = 'super'; MOVE_BY[m.id] = m; }

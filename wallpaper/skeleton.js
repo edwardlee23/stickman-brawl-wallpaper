@@ -63,7 +63,8 @@ function limb(J, n1, n2, o, a, b, l1, l2) {
   J[n1] = m;
   J[n2] = { x: m.x + Math.sin(a + b) * l2, y: m.y + Math.cos(a + b) * l2 };
 }
-// Forward kinematics: returns joints in local coordinates, with the lowest foot or knee on the ground (y = 0).
+// Forward kinematics: returns joints in local coordinates, with the lowest of the feet, knees and hands on
+// the ground (y = 0). Only an inverted body or one bent to the floor has a hand lowest (Capoeira, #877).
 function fk(p) {
   const J = {};
   const tx = Math.sin(p.t), ty = -Math.cos(p.t);
@@ -74,7 +75,7 @@ function fk(p) {
   limb(J, 'eF', 'hF', J.sh, p.aF, p.eF, L.uarm, L.farm);
   limb(J, 'kB', 'fB', J.hip, p.lB, p.kB, L.thigh, L.shin);
   limb(J, 'kF', 'fF', J.hip, p.lF, p.kF, L.thigh, L.shin);
-  const g = Math.max(J.fB.y, J.fF.y, J.kB.y, J.kF.y);
+  const g = Math.max(J.fB.y, J.fF.y, J.kB.y, J.kF.y, J.hB.y, J.hF.y);
   for (const k in J) J[k].y -= g;
   return J;
 }

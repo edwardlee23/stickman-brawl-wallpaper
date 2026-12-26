@@ -18,7 +18,7 @@ const PANEL = [
   'showhealth', 'showscore', 'slowmofinish', 'knockoutreplay', 'reducemotion',
   'soundeffects', 'soundvolume', 'audioreactive', 'audiostrength', 'clickblast',
   'styleboxing', 'stylemuaythai', 'styletaekwondo', 'stylejudo', 'stylewrestling',
-  'stylesumo', 'stylesuper', 'stylemagic', 'styleninjutsu',
+  'stylesumo', 'stylecapoeira', 'stylesuper', 'stylemagic', 'styleninjutsu',
 ];
 
 test('the panel lists the settings in their groups, numbered 1 to the last with none twice (#729)', () => {

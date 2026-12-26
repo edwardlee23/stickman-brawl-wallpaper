@@ -30,7 +30,7 @@ const cfg = {
   moving: false,        // Moving platforms: some floating ledges drift, off by default
   props: false,         // breakable crates and barrels, off by default
   weather: 'off',       // Weather: 'off' | 'rain' | 'snow' | 'random' (rain or snow, picked each round)
-  styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, sumo: true, super: true, magic: true, ninjutsu: true },
+  styles: { boxing: true, muaythai: true, taekwondo: true, judo: true, wrestling: true, sumo: true, capoeira: true, super: true, magic: true, ninjutsu: true },
 };
 
 // The teams each mode of Mode has (issue #742); free-for-all has none

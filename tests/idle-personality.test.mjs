@@ -29,10 +29,9 @@ test('breathing and taunts draw nothing from Math.random: a seed gives the same 
     .replace('  addFlair(p) {', '$&return;')
     .replace('  taunting() {', '$&return false;')
     .replace('VICTORIES[victoryOf(this)](tp, this.time);', 'VICTORIES[0](tp, this.time);');
-  // The first seed from 19 whose 60 s hold a round: a fix to the fight can shift what a seed gives
-  let seed = 19, plain = run(none, seed);
-  while (plain.rounds < 1 && seed < 29) plain = run(none, ++seed);
-  const full = run(undefined, seed);
+  // The first seed from 19 whose 60 s hold a round and a taunt: a change to the fight can shift what a seed gives
+  let seed = 19, plain = run(none, seed), full = run(undefined, seed);
+  while ((plain.rounds < 1 || full.taunts < 1) && seed < 29) { plain = run(none, ++seed); full = run(undefined, seed); }
   assert.ok(plain.rounds >= 1, 'no round ended');
   assert.ok(full.taunts >= 1, 'no taunt made');
   assert.deepEqual({ ...full, taunts: 0 }, plain);

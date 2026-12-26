@@ -14,7 +14,7 @@
 // matrix (nightly, .github/workflows/soak.yml).
 import { loadMain } from './load-main.mjs';
 
-export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'super', 'magic', 'ninjutsu'];
+export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'];
 export const RULES = ['normal', 'king', 'ladder', 'survival', 'tournament'];
 export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280] };
 
@@ -724,7 +724,8 @@ INVARIANTS.push({
     if (still) return out;
     for (const f of fighters) {
       const p = prev.get(f);
-      if (hipStep(f, p, fresh) === null || f.rag || p.rag || f.invis || displaced.has(f) || (f.spin && !p.spin)) continue;
+      if (hipStep(f, p, fresh) === null || f.rag || p.rag || f.invis || displaced.has(f) ||
+        ((f.spin || (f.drawn && f.drawn.spin)) && !p.spin)) continue;   // A spin a hit ended in the step it started too: its joints were taken before (#877)
       // A thrown body is carried along its throw's path
       const by = f.state === 'thrown' && p.th ? Math.hypot(f.th.hx - p.th.x, f.th.hy - p.th.y) : Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
       for (const k of ['hip', 'head', 'sh']) {

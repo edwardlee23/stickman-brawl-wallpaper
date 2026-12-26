@@ -148,6 +148,12 @@ const NUMBERS = {
   tachiai: [11, 0.3, 120, 0.2, 0.16, 0.3, _, 42],
   shiko: [9, 0.3, 30, 0.24, 0.1, 0.3, _, 6],
   uwatenage: [13, _, _, 0.16, 0.25, 0.35, 24, 10],
+  cabecada: [7, 0.12, 60, 0.14, 0.1, 0.24, _, 22],
+  rasteira: [7, 0.45, 25, 0.16, 0.12, 0.28, _, 10],
+  armada: [11, 0.25, 60, 0.18, 0.12, 0.28, _, 10],
+  meialua: [13, 0.4, 80, 0.2, 0.12, 0.32, _, 8],
+  aubatido: [12, 0.3, 60, 0.2, 0.12, 0.36, _, 12],
+  bananeira: [14, 0.5, 100, 0.24, 0.12, 0.4, _, 14],
 };
 
 test('every martial-arts move keeps its damage, knockdown, push, timing and reach (' + FIELDS.join(', ') + ')', () => {

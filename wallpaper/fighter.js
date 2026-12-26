@@ -40,6 +40,11 @@ import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
 import { takeJoints, stepEase, snapJoints, keepTumble } from './ease.js';
 
 // ---------- Stickman ----------
+// From pose a to pose b, through via halfway where a move has one
+function lerpVia(a, via, b, u, out) {
+  if (!via) return lerpPose(a, b, u, out);
+  return u < 0.5 ? lerpPose(a, via, u * 2, out) : lerpPose(via, b, u * 2 - 1, out);
+}
 const TMP = clonePose(GUARD);
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
@@ -59,6 +64,8 @@ const COMBO_NEXT = {
   tsuppari: ['harite', 'tsuppari', 'oshidashi'],
   harite: ['tsuppari', 'oshidashi'],
   tachiai: ['tsuppari', 'harite', 'oshidashi'],
+  cabecada: ['rasteira', 'armada'],
+  armada: ['meialua', 'rasteira', 'aubatido'],
 };
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
@@ -641,10 +648,10 @@ class Fighter extends DrawnBody {
     const st = this.st, T1 = m.wind, T2 = T1 + m.act, T3 = T2 + m.rec;
     // Once the impact has carried through, a combo cuts the recovery short with its next strike
     if (this.chain && st >= T2 + m.rec * FOLLOW && this.chainOn()) return;
-    if (st < T1) lerpPose(this.from, m.W, ease(st / T1), this.pose);
+    if (st < T1) lerpVia(this.from, m.V, m.W, ease(st / T1), this.pose);
     else if (st < T2) lerpPose(m.W, m.A, easeOut(Math.min(1, (st - T1) / (m.act * 0.5))), this.pose);
     else if (st < T2 + m.rec * FOLLOW) lerpPose(m.A, m.F, easeOut((st - T2) / (m.rec * FOLLOW)), this.pose);
-    else if (st < T3) lerpPose(m.F, GUARD, ease((st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW))), this.pose);
+    else if (st < T3) lerpVia(m.F, m.V, GUARD, ease((st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW))), this.pose);
     else { this.endMove(); return; }
     this.spin = !!m.spin && st >= T1 && st < T2 + m.rec * 0.5;
     // The stomp's foot comes down halfway through its active time: the floor shakes and dust flies (#622)
