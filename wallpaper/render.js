@@ -629,10 +629,12 @@ function render() {
 function drawScene() {
   setRedraw(false);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = cfg.bg; ctx.fillRect(0, 0, SW, SH);
+  // Under a drawn background its own base color, which shows at the edge a shake uncovers (#899)
+  ctx.fillStyle = bg.BASE[cfg.bgTheme] ?? cfg.bg; ctx.fillRect(0, 0, SW, SH);
   // Shake only decays in a running step, so a paused redraw (a setting changed) draws without
   // it instead of moving the picture by a new random offset each time (issue #424)
-  const sk = cfg.reduceMotion || paused ? 0 : shake;
+  // In px at 1080p, and as far in the world at any other height (#901)
+  const sk = cfg.reduceMotion || paused ? 0 : shake * SH / 1080;
   const ox = sk ? shakeRand(-sk, sk) : 0, oy = sk ? shakeRand(-sk, sk) : 0;
   if (cfg.bgTheme !== 'plain') drawBackground(ox, oy);
   else if (bg.canvas) {

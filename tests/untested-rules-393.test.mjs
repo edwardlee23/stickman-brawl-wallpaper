@@ -309,8 +309,8 @@ test('a fighter keeps the same head gear every round (#393)', () => {
 test('a click during screen shake blasts where it lands on the shaken view (#393)', () => {
   const { game, inn, listeners } = load({ clickblast: { value: true }, reducemotion: { value: false } });
   // The shake's offsets come from its own generator, a mulberry32 (issue #546): this render
-  // takes its first two numbers, x then y, each from -shake to shake
-  const u = mulberry32(0x85ebca6b), ox = -10 + u() * 20, oy = -10 + u() * 20;
+  // takes its first two numbers, x then y, each from -shake to shake, in px at 1080p (#901)
+  const u = mulberry32(0x85ebca6b), k = 720 / 1080, ox = (-10 + u() * 20) * k, oy = (-10 + u() * 20) * k;
   inn.shake = 10;
   game.render();
   game.fx.length = 0;

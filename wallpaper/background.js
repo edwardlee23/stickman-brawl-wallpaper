@@ -11,6 +11,8 @@ import { viewZoom } from './replay.js';
 // the time-of-day phase changes. Plain is the flat background color, as before, and makes
 // no canvas.
 const bg = {
+  // The color each theme is painted over
+  BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12' },
   now: () => new Date(),   // Replaced in tests to set the clock
   builds: 0,               // Times the cache was painted, for tests
   canvas: null, key: '',
@@ -104,10 +106,9 @@ function dojoPanes() {
 // What each theme is painted on: its own floor, or Comic's one color. The floor starts at a fraction
 // of a pixel, so the sky or the wall and the floor each cover part of that row, and what lies under
 // both shows there: the Background color did, as a thin line across the screen (issue #824)
-const BG_BASE = { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12' };
 function bgPaint(c, theme, date) {
   const floorY = floorTop * S, u = bgUnit();
-  c.fillStyle = BG_BASE[theme]; c.fillRect(0, 0, SW, SH);
+  c.fillStyle = bg.BASE[theme]; c.fillRect(0, 0, SW, SH);
   if (theme === 'dojo') {
     c.fillStyle = '#1a1510'; c.fillRect(0, 0, SW, floorY);
     for (const { x, y: top, w, h } of dojoPanes()) {
@@ -117,7 +118,7 @@ function bgPaint(c, theme, date) {
       for (let m = 1; m < 4; m++) c.fillRect(x, top + h * m / 4 - u, w, 2 * u);
     }
     c.fillStyle = '#120e0a'; c.fillRect(0, floorY - 6 * u, SW, 6 * u);
-    c.fillStyle = BG_BASE.dojo; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = bg.BASE.dojo; c.fillRect(0, floorY, SW, SH - floorY);
     c.fillStyle = '#100c08';
     const bh = Math.max(14 * u, (SH - floorY) / 8);
     for (let r = 0, y = floorY; y < SH; y = floorY + ++r * bh) {
@@ -128,7 +129,7 @@ function bgPaint(c, theme, date) {
     bgSky(c, 0, floorY, bg.SKY.night);
     c.fillStyle = '#353a4c'; c.beginPath(); c.arc(SW * 0.8, SH * 0.16, SH * 0.055, 0, Math.PI * 2); c.fill();
     bgSkyline(c, floorY, 0.22);
-    c.fillStyle = BG_BASE.rooftop; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = bg.BASE.rooftop; c.fillRect(0, floorY, SW, SH - floorY);
     c.fillStyle = '#16171e'; c.fillRect(0, floorY, SW, 3 * u);
   } else if (theme === 'comic') {
     const cx = SW / 2, cy = SH / 2, r = Math.hypot(SW, SH);
@@ -152,7 +153,7 @@ function bgPaint(c, theme, date) {
       for (let i = 0; i < 90; i++) c.fillRect(bgHash(i) * SW, bgHash(i + 300) * floorY * 0.7, 1.5 * u, 1.5 * u);
     }
     bgSkyline(c, floorY, phase === 'day' ? 0 : phase === 'night' ? 0.22 : 0.1);
-    c.fillStyle = BG_BASE.daynight; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = bg.BASE.daynight; c.fillRect(0, floorY, SW, SH - floorY);
   }
 }
 // A browser that loses its graphics process (a driver reset) empties every canvas, then fires
@@ -176,7 +177,8 @@ function drawBackground(ox, oy) {
   // painted floor line stays on the world floor (issue #219). Zoomed in about a point on the
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
   // as it does the world, so the painted floor does not slide under the fighters (issue #254);
-  // for the few frames a shake lasts, it can uncover a strip as wide as the shake at an edge.
+  // for the few frames a shake lasts, it can uncover a strip as wide as the shake at an edge,
+  // which has the theme's base color (#899).
   const zm = viewZoom(), z = zm ? zm.z : 1;
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
