@@ -28,10 +28,11 @@ const TILT = 0.5;
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));   // The short way round (#848)
 
-// What a jump is looked for at a change of: the state's start, a special's phase, the way the body
+// What a jump is looked for at a change of: the state's start, the move (a staff strike turned into
+// the bare one as Items goes off, #925), a special's phase, the way the body
 // faces, the side it falls to, the end of a spin and the surface under it. Not a spin's start: it is the strike's own wind-up, which makes room for it beside a wall (spinRoom())
 function changed(f, was, over) {
-  return was.starts !== f.starts || was.ph !== (f.md ? f.md.ph : undefined) || was.facing !== f.facing || was.side !== f.fallSign || (was.spin && !f.spin) ||
+  return was.starts !== f.starts || was.move !== f.move || was.ph !== (f.md ? f.md.ph : undefined) || was.facing !== f.facing || was.side !== f.fallSign || (was.spin && !f.spin) ||
     (over !== was.over && (isFloor(was.over) || ledges().includes(was.over)));   // Or its ledge was laid out anew
 }
 // Whether f's own joints J jumped from where the last step left them; c, that it changed. A lying body is
@@ -128,7 +129,7 @@ function takeJoints(f) {
   }
   const at = { a: f.rot, fac: f.drawFacing(), pose: f.pose }, S = eased(f, J, f.pose, undefined, at);
   f.drawn = { x: S.hip.x, y: S.hip.y, a: at.a, fac: at.fac, pose: clonePose(at.pose), J: { hip: J.hip, head: J.head, sh: J.sh },
-    time: f.time, starts, ph: f.md ? f.md.ph : undefined, facing: f.facing, side: f.fallSign, spin: f.spin, over };
+    time: f.time, starts, move: f.move, ph: f.md ? f.md.ph : undefined, facing: f.facing, side: f.fallSign, spin: f.spin, over };
   return S;
 }
 // Moves f's ease on by dt
