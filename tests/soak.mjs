@@ -532,8 +532,8 @@ export const INVARIANTS = [
           }
           continue;
         }
-        // Held by the hip or turned on its side, the body is lifted onto the surface under it (#496, #534)
-        const lifted = HELD.has(f.state) && f.state !== 'thrown' || f.state === 'getup' || (f.state === 'frozen' && f.iceHip);
+        // Held by the hip or turned on its side, the body is lifted onto the surface under it (#496, #534, #908)
+        const lifted = HELD.has(f.state) || f.state === 'getup' || (f.state === 'frozen' && f.iceHip);
         // A thrown body follows its arc, held by the hip, which clears the ledges itself (#528)
         const ledge = f.alt > 0 && !f.aloft() && f.state !== 'thrown' ? S.platformAt(f.x, floor - f.alt) : null;
         for (const [k, j] of Object.entries(f.W)) {
