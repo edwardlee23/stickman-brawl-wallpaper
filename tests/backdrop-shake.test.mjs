@@ -9,20 +9,20 @@ import { loadMain } from './load-main.mjs';
 function recorder(log) {
   const self = new Proxy(function () {}, {
     get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'measureText' ? t => ({ width: String(t).length * 8 }) : (...args) => { log.push([k, ...args]); return self; }),
-    set: () => true,
+    set: (_, k, v) => { if (k === 'fillStyle') log.push(['=fillStyle', v]); return true; },
   });
   return self;
 }
 
-// Loads the wallpaper at 1280 x 720 with a recording screen, offscreen canvases and a seeded
+// Loads the wallpaper, at 1280 x 720 unless told otherwise, with a recording screen, offscreen canvases and a seeded
 // Math.random (an LCG, as the other tests seed it), so the shake offsets are the same each run
-function load() {
+function load(size = {}) {
   const screen = [];
   const listeners = {};
   const canvas = { getContext: () => recorder(screen), style: {}, width: 0, height: 0 };
   let next = null;
   const { window } = loadMain({
-    search: '?count=2', canvas,
+    search: '?count=2', canvas, ...size,
     document: { createElement: () => { const c = { log: [], width: 0, height: 0, style: {} }; c.getContext = () => recorder(c.log); return c; } },
     window: { addEventListener: (k, f) => { (listeners[k] ??= []).push(f); } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; } },
@@ -88,4 +88,30 @@ test('the themed backdrop shakes with the world during the slow-motion zoom (#25
   const { most, zoom } = follow(w, 20);
   assert.ok(most > 1, `the screen only shook by ${most.toFixed(2)} px`);
   assert.ok(zoom > 1.05, `the view only zoomed to ${zoom.toFixed(3)}x`);
+});
+
+test('the edge a shake uncovers has the drawn background\'s own base color, not the Background color (#899)', () => {
+  const w = load();
+  w.we.applyUserProperties({ backgroundcolor: { value: '1 1 1' }, reducemotion: { value: false } });
+  const under = () => { w.frame(); const i = w.screen.findIndex(([k]) => k === 'fillRect'); return [w.screen[i - 1], w.screen[i]]; };
+  assert.deepEqual(under(), [['=fillStyle', 'rgb(255,255,255)'], ['fillRect', 0, 0, 1280, 720]]);
+  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) {
+    w.we.applyUserProperties({ backgroundtheme: { value: theme } });
+    const [[, col], rect] = under();
+    assert.deepEqual(rect, ['fillRect', 0, 0, 1280, 720]);
+    assert.equal(col, w.game.bg.BASE[theme], theme);
+    assert.match(col, /^#[01][0-9a-f][01][0-9a-f][01][0-9a-f]$/, theme + ' is not dark');
+  }
+});
+
+test('a shake moves the world as far in every window (#901)', () => {
+  const moved = [[1280, 720], [1920, 1080], [3840, 2160]].map(([width, height]) => {
+    const w = load({ width, height });
+    w.we.applyUserProperties({ backgroundtheme: { value: 'dojo' }, reducemotion: { value: false }, clickblast: { value: true } });
+    w.frame(); w.click(width / 2, height * 0.4); w.frame();
+    const { world } = transforms(w.screen, w.game);
+    return world.slice(4).map(d => d / (height / 540));
+  });
+  assert.ok(Math.hypot(...moved[1]) > 1, 'no shake');
+  for (const m of moved) m.forEach((d, i) => assert.ok(Math.abs(d - moved[1][i]) < 1e-9, moved.join(' / ')));
 });

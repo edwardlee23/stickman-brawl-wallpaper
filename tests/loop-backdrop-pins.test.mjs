@@ -120,7 +120,7 @@ test('screen shake decays to 0.0015 of itself per second', () => {
   assert.ok(tf, 'no world transform was set');
   // The shake offsets come from the shake's own generator, a mulberry32 (issue #546): this is
   // its first draw, x then y, each from -shake to shake
-  const sk = 9 * Math.pow(0.0015, 0.1), u = mulberry32(0x85ebca6b);
+  const sk = 9 * Math.pow(0.0015, 0.1) * 720 / 1080, u = mulberry32(0x85ebca6b);
   const want = [-sk + u() * 2 * sk, -sk + u() * 2 * sk];
   assert.ok(Math.abs(tf[5] - want[0]) < 1e-6 && Math.abs(tf[6] - want[1]) < 1e-6, `shake offset ${tf[5]}, ${tf[6]}, want ${want}`);
 });
