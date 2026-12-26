@@ -655,13 +655,14 @@ function drawScene() {
   const list = fighters.slice().sort((a, b) => (a.alive - b.alive) || (a.z - b.z));
   for (const f of list) {
     if (f.invis) continue;
-    const x = f.rag ? f.rag.pts.hip.x : f.state === 'thrown' ? f.th.hx : f.x;
+    const J = f.rag && (f.V ?? f.rag.pts);   // A ragdoll as it is drawn, between two steps (#879)
+    const x = J ? J.hip.x : f.state === 'thrown' ? f.th.hx : f.x;
     // On the surface under it, the floor or a platform top, as an item's shadow is (issue #173)
-    const s = platformAlt(x, f.z, f.rag ? f.rag.pts.hip.y : groundY(f.z) - f.alt);
+    const s = platformAlt(x, f.z, J ? J.hip.y : groundY(f.z) - f.alt);
     // A ragdoll's height is that of its lowest point now, since ko() leaves f.alt as it was (issue #218)
     // A thrown body's is that of its flying hip, less the 14 a launched hip is drawn above f.alt,
     // since f.alt is already its landing altitude (issue #353)
-    const h = f.rag ? groundY(f.z) - 1.5 - Math.max(...Object.values(f.rag.pts).map(o => o.y))
+    const h = J ? groundY(f.z) - 1.5 - Math.max(...Object.values(J).map(o => o.y))
       : f.state === 'thrown' ? Math.max(f.alt, groundY(f.z) - 14 - f.th.hy) : f.alt;
     const k = 1 - Math.min(0.7, Math.max(0, h - s) / 300);
     // Fades with the fighter, as its health bar and crown do (issue #218)

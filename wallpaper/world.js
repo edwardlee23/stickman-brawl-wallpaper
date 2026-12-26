@@ -177,7 +177,8 @@ function slowmoRate(real) {
 function slowmoZoom() {
   if (slowmoT < 0 || cfg.reduceMotion) return null;
   const z = 1 + SLOWMO_ZOOM * ease(clamp(slowmoT / SLOWMO_ZOOM_IN, 0, 1)) * slowmoLevel();
-  const f = slowmoOn, p = !f ? { x: worldW / 2, y: worldH / 2 } : f.rag ? f.rag.pts.hip : { x: f.x, y: groundY(f.z) };
+  // The hip as it is drawn, between two steps: at a quarter of the speed a step comes every fourth frame (#879)
+  const f = slowmoOn, p = !f ? { x: worldW / 2, y: worldH / 2 } : f.rag ? (f.V ?? f.rag.pts).hip : { x: f.x, y: groundY(f.z) };
   return { z, cx: clamp(p.x * S, 0, SW), cy: clamp(p.y * S, 0, SH) };
 }
 // Replaces the world transform with one zoomed in about the knocked-out fighter, which stays
