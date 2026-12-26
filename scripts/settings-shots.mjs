@@ -73,7 +73,7 @@ export const SHOTS = [
     shows: { ko: true } },
   { name: 'items', seed: 4, query: '?count=4&mode=ffa', item: { kind: 'boomerang', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'boomerang' } },
-  { name: 'platforms', seed: 92, query: '?count=6&mode=ffa', skip: 10, secs: 5, props: { platforms: v(true) }, shows: { hops: 3 } },
+  { name: 'platforms', seed: 98, query: '?count=6&mode=ffa', skip: 14, secs: 5, props: { platforms: v(true) }, shows: { hops: 3 } },
   { name: 'moving-platforms', seed: 12, query: '?count=6&mode=ffa', skip: 4, secs: 5, props: { platforms: v(true), movingplatforms: v(true) } },
   { name: 'props', seed: 2, query: '?count=6&mode=ffa', skip: 6, secs: 5, props: { props: v(true), platforms: v(true) },
     shows: { fx: ['planks'] } },
