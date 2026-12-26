@@ -13,7 +13,7 @@ import {
   setSlowmoT, view, slowmoRate, stats
 } from './world.js';
 import {
-  layoutPlatforms, ledgeOf, span, firstHitDown, ragPlatform, ragCorners, ledges, driftSetting,
+  layoutPlatforms, relandThrows, ledgeOf, span, firstHitDown, ragPlatform, ragCorners, ledges, driftSetting,
   driftKeep, driftLedges
 } from './platforms.js';
 import { shatterIce, crack, impact } from './fx.js';
@@ -301,7 +301,7 @@ window.wallpaperPropertyListener = Object.assign(window.wallpaperPropertyListene
     if (p.roundrules) { cfg.rules = p.roundrules.value; reset = true; }
     if (p.signaturestyles) cfg.signature = p.signaturestyles.value;
     if (p.gamespeed) cfg.speed = p.gamespeed.value / 100;
-    if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); placeProps(); }
+    if (p.platforms) { cfg.platforms = p.platforms.value; layoutPlatforms(); relandThrows(); placeProps(); }
     if (p.movingplatforms) { cfg.moving = p.movingplatforms.value; driftSetting(); }
     // Turned on mid-round, the props are laid out at once; sent again unchanged, the broken ones stay broken
     if (p.props) { cfg.props = p.props.value; if (cfg.props !== propsLaid) layoutProps(); }

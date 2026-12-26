@@ -4,7 +4,7 @@
 import { cfg, teamCount } from './config.js';
 import { clamp, ease } from './util.js';
 import { VICTORIES } from './skeleton.js';
-import { FLOOR, layoutPlatforms, placeOn, surfaceUnder, topY } from './platforms.js';
+import { FLOOR, layoutPlatforms, relandThrows, placeOn, surfaceUnder, topY } from './platforms.js';
 import { ragView } from './ragdoll.js';
 import { newRound, ladderQueue, layoutWaiting } from './rounds.js';
 import { items } from './items.js';
@@ -76,6 +76,7 @@ function resize() {
       if (dx) for (const o of Object.values(f.rag.pts)) { o.x += dx; o.px += dx; }
     }
   }
+  relandThrows();
   if (ladder) {
     const wait = ladderQueue.filter(f => f.state === 'wait');
     layoutWaiting(wait.filter(f => f.facing > 0), wait.filter(f => f.facing < 0));
