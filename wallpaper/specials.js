@@ -585,8 +585,8 @@ function u_wallrun(f, dt) {
     f.aura = 0.5;
     // With its target gone there is nothing to steer at: fall like any airborne fighter
     if (!t || !t.alive) { f.endMove(); return; }
-    // The kicking foot, where it is once the turn off the wall is through: eased with the body, it
-    // trailed the leap and missed targets near the wall (#803)
+    // Steered by the kicking foot where it is once the turn off the wall is through: eased with the
+    // body, it trailed the leap and missed targets near the wall (#803)
     const J = f.ease ? f.joints() : f.W, foot = J.fF;
     // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
     // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
@@ -616,7 +616,8 @@ function u_wallrun(f, dt) {
       return;
     }
     if (!f.hitDone) {
-      const H = foot, P0 = md.prev || H;
+      // Strikes with the foot as it is drawn, still coming round with the body (#881)
+      const H = f.W.fF, P0 = md.prev || H;
       md.prev = { x: H.x, y: H.y };
       const r = f.sweepHit(P0, H, 8, REACH.wallrun);
       if (r) {
