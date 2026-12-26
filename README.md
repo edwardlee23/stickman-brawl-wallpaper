@@ -6,8 +6,8 @@
 English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 A comic-style stickman brawl for [Wallpaper Engine](https://www.wallpaperengine.io/).
-Fighters mix boxing, Muay Thai, taekwondo, judo, wrestling and sumo with comic
-specials (energy blasts, wall running, and hits that slam them into walls),
+Fighters mix boxing, Muay Thai, taekwondo, judo, wrestling, sumo and capoeira
+with comic specials (energy blasts, wall running, and hits that slam them into walls),
 magic (fireballs, lightning strikes, ice shards that freeze the target, and
 shields that stop a hit) and ninjutsu: shuriken, shadow clones, smoke escapes,
 and a log left behind to take a hit. A punch or kick that lands can run
@@ -54,15 +54,18 @@ teams that have a fighter play.
 
 ### Fighting styles
 
-Each of the nine styles can be turned off: boxing, Muay Thai, taekwondo,
-judo, wrestling, sumo, specials, magic and ninjutsu. With every style turned
-off, fighters use all six martial-arts styles, without the specials, magic or
-ninjutsu. Sumo fights low and heavy: slap barrages, a charge, a stomp that
+Each of the ten styles can be turned off: boxing, Muay Thai, taekwondo,
+judo, wrestling, sumo, capoeira, specials, magic and ninjutsu. With every style
+turned off, fighters use all seven martial-arts styles, without the specials,
+magic or ninjutsu. Sumo fights low and heavy: slap barrages, a charge, a stomp that
 shakes the floor, a belt throw, and shoves that drive a body out toward the
-wall or off its ledge. Below, sumo only, specials only, magic only and
-ninjutsu only.
+wall or off its ledge. Capoeira turns the body over: a sweep of the legs from a
+crouch, a headbutt, spinning kicks, one with a hand on the floor, and kicks out
+of a cartwheel and a handstand. Below, sumo only, capoeira only, specials only,
+magic only and ninjutsu only.
 
 ![Sumo only: slap barrages, shoves and belt throws](docs/images/styles-sumo.gif)
+![Capoeira only: sweeps, spinning kicks and kicks from the hands](docs/images/styles-capoeira.gif)
 ![Specials only: energy blasts, wall runs and slams](docs/images/styles-super.gif)
 ![Magic only: fireballs, lightning, ice and shields](docs/images/styles-magic.gif)
 ![Ninjutsu only: shuriken, shadow clones and smoke escapes](docs/images/styles-ninjutsu.gif)

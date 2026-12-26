@@ -6,7 +6,7 @@ Stickman Brawl is a web wallpaper for Wallpaper Engine. A single canvas shows
 comic-style stick figures fighting: keyframed poses for martial-arts moves that chain into combos,
 comic specials (energy blasts, wall running, wall slams), elemental
 magic (fireballs, lightning, ice, shields), ninjutsu (shuriken, shadow clones,
-smoke escapes, substitution), sumo (slap barrages, shoves, belt throws and
+smoke escapes, substitution), capoeira (sweeps, cartwheel and handstand kicks), sumo (slap barrages, shoves, belt throws and
 ring-outs toward a wall or off a ledge), and a verlet ragdoll
 on knockout. It is plain browser JavaScript with no dependencies and no build
 step; Wallpaper Engine loads `wallpaper/index.html`, which loads
@@ -96,7 +96,7 @@ node scripts/record-demo.mjs --seed <n>    # record that seed to demo.gif
 Scan first, every time: a change to any module of the fight (`main.js`,
 `fighter.js`, `ai.js`, `items.js`, `rounds.js` and others) can shift the random
 sequence, so a seed that showed every style before may miss some now. Pick a
-seed whose scan shows all nine styles, and name it in the commit message. The
+seed whose scan shows all ten styles, and name it in the commit message. The
 recorder draws the canvas in software, so with the same Chrome and ffmpeg a seed gives
 the same GIF byte for byte.
 

@@ -25,7 +25,7 @@
 // A still is 640 x 360 (each tile of a grid too); a GIF 480 x 270.
 const v = x => ({ value: x });
 const ALL_STYLES_OFF = { styleboxing: v(false), stylemuaythai: v(false), styletaekwondo: v(false), stylejudo: v(false),
-  stylewrestling: v(false), stylesumo: v(false), stylesuper: v(false), stylemagic: v(false), styleninjutsu: v(false) };
+  stylewrestling: v(false), stylesumo: v(false), stylecapoeira: v(false), stylesuper: v(false), stylemagic: v(false), styleninjutsu: v(false) };
 
 export const SHOTS = [
   { name: 'fighters-16', seed: 1, query: '?count=16&mode=ffa', skip: 3 },
@@ -35,6 +35,8 @@ export const SHOTS = [
     tiles: [{ props: { figurescale: v(50) } }, { props: { figurescale: v(200) } }] },
   { name: 'styles-sumo', seed: 1, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylesumo: v(true) },
     shows: { moves: ['tsuppari', 'oshidashi', 'uwatenage'] } },
+  { name: 'styles-capoeira', seed: 1, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylecapoeira: v(true) },
+    shows: { moves: ['rasteira', 'armada', 'meialua', 'aubatido', 'bananeira'] } },
   { name: 'styles-super', seed: 6, query: '?count=4&mode=ffa', skip: 8, secs: 5, props: { ...ALL_STYLES_OFF, stylesuper: v(true) },
     shows: { moves: ['blast', 'wallrun', 'slam'] } },
   { name: 'styles-magic', seed: 9, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true) },
@@ -42,7 +44,7 @@ export const SHOTS = [
   { name: 'styles-ninjutsu', seed: 11, query: '?count=4&mode=ffa', skip: 4, secs: 5, props: { ...ALL_STYLES_OFF, styleninjutsu: v(true) },
     shows: { moves: ['shuriken', 'clones', 'smoke'] } },
   // Each fighter is named after the main style this seed deals it (tests/signature-styles-741.test.mjs)
-  { name: 'signature-styles', seed: 980, query: '?count=4&mode=ffa', skip: 1, secs: 5,
+  { name: 'signature-styles', seed: 1490, query: '?count=4&mode=ffa', skip: 1, secs: 5,
     props: { signaturestyles: v(true), fighternames: v('Specials, Magic, Ninjutsu, Boxing'), figurescale: v(150) },
     shows: { moves: ['blast', 'wallrun', 'fireball', 'ice', 'clones', 'hook', 'uppercut'] } },
   { name: 'health-and-colors', seed: 1, query: '?count=6&mode=ffa', skip: 3,

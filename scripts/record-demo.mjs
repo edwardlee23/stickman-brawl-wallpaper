@@ -8,7 +8,7 @@
 //
 //   npm install --no-save playwright-core
 //   node scripts/record-demo.mjs --scan 1-40   # count the move styles each seed shows
-//   node scripts/record-demo.mjs --seed <n>    # record a seed that shows all nine to demo.gif
+//   node scripts/record-demo.mjs --seed <n>    # record a seed that shows all ten to demo.gif
 //
 // A change to any module of the fight (main.js, fighter.js, ai.js, items.js, rounds.js and
 // others) can shift the random sequence, so scan again before each recording: a seed
@@ -145,7 +145,7 @@ export function parseArgs(argv) {
   if (opt.scan && opt.seed !== null) throw new Error('--seed and --scan cannot be used together: scan first, then record one seed');
   // A scan records nothing, so it would ignore --out (#469).
   if (opt.scan && given.has('--out')) throw new Error('--out and --scan cannot be used together: a scan writes no GIF');
-  if (!opt.scan && opt.seed === null) throw new Error('--seed is needed: run --scan first and pick a seed that shows all nine move styles');
+  if (!opt.scan && opt.seed === null) throw new Error('--seed is needed: run --scan first and pick a seed that shows all ten move styles');
   return opt;
 }
 

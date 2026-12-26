@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
 
-const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'super', 'magic', 'ninjutsu'];
+const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'];
 const DT = 1 / 60;
 const on = (...ids) => Object.fromEntries(STYLES.map(s => ['style' + s, { value: ids.includes(s) }]));
 
@@ -47,12 +47,12 @@ test('with one style on, or none, the fight is the one without the setting (#741
 
 test('as few fighters as possible share a style, and the seed fixes who has which (#741)', () => {
   const orders = new Set();
-  for (const seed of [1, 2, 3, 4]) for (const count of [2, 6, 9, 16]) {
+  for (const seed of [1, 2, 3, 4]) for (const count of [2, 6, STYLES.length, 16]) {
     const list = mains(load({ seed, count, props: SIGNED }).game), n = Object.values(tally(list));
-    assert.equal(n.length, Math.min(count, 9), count + ' fighters: ' + list);
+    assert.equal(n.length, Math.min(count, STYLES.length), count + ' fighters: ' + list);
     assert.ok(Math.max(...n) - Math.min(...n) <= 1, count + ' fighters: ' + list);
     assert.deepEqual(mains(load({ seed, count, props: SIGNED }).game), list);
-    if (count === 9) orders.add(list.join());
+    if (count === STYLES.length) orders.add(list.join());
   }
   assert.equal(orders.size, 4, 'the seeds deal alike');
   // Only the styles that are on are dealt
@@ -71,7 +71,7 @@ test('a fighter keeps its main style from round to round (#741)', () => {
 
 test('three and four teams are dealt main styles too, kept from round to round, and fight with them (#741, #742)', () => {
   for (const mode of ['teams3', 'teams4']) {
-    const { game } = load({ count: 9, props: { gamemode: { value: mode }, ...SIGNED } });
+    const { game } = load({ count: STYLES.length, props: { gamemode: { value: mode }, ...SIGNED } });
     assert.equal(new Set(game.fighters.map(f => f.team)).size, +mode.at(-1), mode);
     const was = mains(game);
     assert.deepEqual([...was].sort(), [...STYLES].sort(), mode);
@@ -87,8 +87,8 @@ test('three and four teams are dealt main styles too, kept from round to round, 
         last.set(f, m);
       }
     }
-    // Without the setting a ninth of the moves, on average, are of any one style
-    assert.ok(all > 50 && own / all > 0.25, mode + ': ' + own + ' of ' + all + ' moves of the main style');
+    // Without the setting a tenth of the moves, on average, are of any one style
+    assert.ok(all > 50 && own / all > 0.2, mode + ': ' + own + ' of ' + all + ' moves of the main style');
   }
 });
 
@@ -115,7 +115,7 @@ test('each fighter picks its main style clearly more often than the others do, a
   // Over seeds 1 to 12 Specials is 0.40 of its own fighter's moves and 0.31 of the others'. Three seeds
   // tell the other styles apart, and Specials only roughly: 0.06 to 0.14 more in each three of the twelve
   for (const seed of [4, 5, 6]) {
-    const { game } = load({ seed, count: 9, props: SIGNED }), was = new WeakMap();
+    const { game } = load({ seed, count: STYLES.length, props: SIGNED }), was = new WeakMap();
     for (let i = 0; i < 60 * 150; i++) {
       game.update(DT);
       for (const f of game.fighters) {
@@ -179,7 +179,7 @@ test('the follow-up of a teleport prefers the main style, and takes any other wi
 });
 
 // The styles with strikes a staff swing can stand for
-const STAFF_STYLES = ['boxing', 'muaythai', 'sumo', 'taekwondo'];
+const STAFF_STYLES = ['boxing', 'capoeira', 'muaythai', 'sumo', 'taekwondo'];
 
 test('the counter of a parry prefers the main style (#741)', () => {
   const parry = ({ game, a, b }) => { b.startMove(game.MOVE_BY.jab, true); a.parry(b, { x: 615, y: 300 }); };
@@ -233,7 +233,7 @@ test('the next strike of a combo prefers the main style (#741)', () => {
 });
 
 test('the picture names each fighter after the style it was dealt (#741)', () => {
-  const NAMES = { boxing: 'Boxing', muaythai: 'Muay Thai', taekwondo: 'Taekwondo', judo: 'Judo', wrestling: 'Wrestling', sumo: 'Sumo',
+  const NAMES = { boxing: 'Boxing', muaythai: 'Muay Thai', taekwondo: 'Taekwondo', judo: 'Judo', wrestling: 'Wrestling', sumo: 'Sumo', capoeira: 'Capoeira',
     super: 'Specials', magic: 'Magic', ninjutsu: 'Ninjutsu' };
   const shot = SHOTS.find(s => s.name === 'signature-styles');
   const { game } = loadMain({ search: shot.query + '&seed=' + shot.seed, random: null, properties: shot.props });

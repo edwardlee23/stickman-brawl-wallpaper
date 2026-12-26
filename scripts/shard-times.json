@@ -291,6 +291,7 @@
   "tests/substitute-fade-hit-643.test.mjs": 1.3,
   "tests/substitution-fade.test.mjs": 1.9,
   "tests/substitution-height.test.mjs": 1.6,
+  "tests/capoeira-877.test.mjs": 4.8,
   "tests/sumo.test.mjs": 4.8,
   "tests/surfaces-627.test.mjs": 49,
   "tests/targeting.test.mjs": 1.9,
