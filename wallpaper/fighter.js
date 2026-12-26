@@ -135,7 +135,7 @@ class Fighter extends DrawnBody {
     this.subFrom = null; this.subT = 0;   // A substitution readied against this attacker, for subT seconds
     this.reachT = 0;                      // Seconds the queued move has been out of reach
     this.standoff = 0; this.standoffD = 0; this.circle = 1;   // Spacing: seconds left, distance held, way round in depth
-    this.V = null; this.resetLook(); this.face = null;   // The drawn joints, and the offsets they are drawn with
+    this.V = null; this.resetLook(); this.face = this.gear = null;   // The drawn joints, and the offsets they are drawn with
   }
   // Every change of state goes through here (#628): it ends a move left running, and starts the
   // new state as STATE_ENTER says
@@ -706,7 +706,7 @@ class Fighter extends DrawnBody {
     let x = t.x - t.facing * 28;
     if (!fits(s, x)) x = t.x + t.facing * 28;
     this.x = placeOn(s, x);
-    this.z = t.z; this.alt = t.alt; this.va = 0; this.face = null; snapJoints(this);   // No turn to go on with there (#813, #815)
+    this.z = t.z; this.alt = t.alt; this.va = 0; this.face = this.gear = null; snapJoints(this);   // No turn to go on with there (#813, #815)
     this.facing = this.x !== t.x ? sgn(t.x - this.x) : -t.facing;
   }
 

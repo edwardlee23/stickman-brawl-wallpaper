@@ -71,6 +71,40 @@ test('#815: a strike started as its fighter turns is drawn where it hits, howeve
   }
 });
 
+test('#897: a spinning move is drawn turning into its strike, not mirrored', () => {
+  const ids = [];
+  for (const m of load().MOVES.filter((o) => o.spin)) {
+    const { game, a, e } = stand();
+    e.x = 2000;
+    a.startMove(m);
+    let was = a.viewFacing(), most = 0;
+    while (a.move === m && a.st < m.wind + m.act - DT) {
+      e.cool = 99; game.update(DT);
+      most = Math.max(most, Math.abs(a.viewFacing() - was)); was = a.viewFacing();
+    }
+    assert.equal(was, -a.facing, m.id + ' does not strike turned round');
+    assert.ok(most < 0.45, m.id + ' turned by ' + most.toFixed(2) + ' of 2 in one step');
+    ids.push(m.id);
+  }
+  assert.ok(ids.length >= 4, String(ids));
+});
+
+test('#898: head gear turns round over 0.1 s where an ease mirrors the way a body is held', () => {
+  const game = load({ random: lcg(3), search: '?count=4&mode=ffa' }), prev = new Map();
+  let flips = 0;
+  for (let i = 0; i < 60 * 60; i++) {
+    game.update(DT);
+    for (const f of game.fighters) {
+      const p = prev.get(f), now = { gear: f.viewGear(), face: f.viewFacing(), invis: f.invis, x: f.W.hip.x };
+      prev.set(f, now);
+      if (!p || p.invis || now.invis || Math.abs(now.x - p.x) > 60) continue;   // Out of sight, or teleported
+      if (Math.abs(now.face - p.face) > 1.5) flips++;
+      assert.ok(Math.abs(now.gear - p.gear) < 0.34, 'fighter ' + f.id + ' in ' + f.state + ' turned its gear by ' + (now.gear - p.gear).toFixed(2) + ' in step ' + i);
+    }
+  }
+  assert.ok(flips > 3, 'only ' + flips + ' flips');
+});
+
 test('#815: the end of a spinning strike is drawn turning back, not mirrored', () => {
   const { game, a, e } = stand();
   const m = game.MOVES.find((o) => o.id === 'backkick');
@@ -111,7 +145,7 @@ test('#815: out of sight, after a teleport, frozen and in a turn of its own the 
 
 test('#815: the head gear turns with the head, a shadow clone\'s too, and in a knockout replay', () => {
   const read = (p) => readFileSync(new URL('../wallpaper/' + p, import.meta.url), 'utf8');
-  assert.match(read('replay.js').match(/SNAP_KEYS = \[[^\]]*\]/)[0], /'face'/);
+  assert.match(read('replay.js').match(/SNAP_KEYS = \[[^\]]*\]/)[0], /'gear'/);
   // The brim of a cap: its far end drawn over the head's own middle at edge on
   const pts = [];
   const ctx = new Proxy({}, { get: (_, k) => (k === 'lineTo' ? (x, y) => pts.push({ x, y }) : () => ({ addColorStop() {} })), set: () => true });
@@ -119,7 +153,7 @@ test('#815: the head gear turns with the head, a shadow clone\'s too, and in a k
   game.update(DT);
   const f = game.fighters[0];
   f.id = 2; f.facing = 1;
-  const reach = (face, fac) => { f.face = face; pts.length = 0; window.__h(f, f.joints(), '#fff', 1, ...(fac === undefined ? [] : [fac])); return Math.max(...pts.map((p) => Math.abs(p.x - f.joints().head.x))); };
+  const reach = (face, fac) => { f.gear = face; pts.length = 0; window.__h(f, f.joints(), '#fff', 1, ...(fac === undefined ? [] : [fac])); return Math.max(...pts.map((p) => Math.abs(p.x - f.joints().head.x))); };
   const full = reach(1), edge = reach(0);
   assert.ok(edge < full * 0.6, 'the brim reaches ' + edge.toFixed(1) + ' at edge on, ' + full.toFixed(1) + ' from the side');
 });

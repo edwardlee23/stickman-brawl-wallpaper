@@ -37,7 +37,7 @@ class DrawnBody {
   }
   // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is.
   stepLook(dt) {
-    if (this.state === 'frozen' || this.rag) { this.resetLook(); return; }
+    if (this.state === 'frozen' || this.rag) { this.resetLook(); this.stepGear(dt); return; }
     // A taunt eases in while the fighter stands waiting for its target to get up, and out once
     // it moves; each one is picked from the fighter and how many it has made, not fightRand.
     // Out of idle it is gone at once: a strike, block or flinch is drawn as the fight sees it (#499)
@@ -50,7 +50,7 @@ class DrawnBody {
     look.carry += dt;
     if (look.carry < LOOK_STEP) return;
     dt = look.carry; look.carry = 0;
-    this.stepFace(dt);
+    this.stepFace(dt); this.stepGear(dt);
     const { d, v, p0, v0 } = look, { w, z, g, amax } = LOOK;
     const n = Math.ceil(dt / LOOK_STEP), h = dt / n;
     // The point a strike lands with leads it, so it is drawn where it hits: until the strike is
@@ -103,16 +103,24 @@ class DrawnBody {
   // 1; null, for a body new or just teleported, is the way it faces. Out of sight it follows at once,
   // and where an ease turns the game's body round (ease.js) it goes with that. A strike's turn is
   // through as its active time starts, and in that time it follows at once, so the strike is drawn
-  // where it hits
+  // where it hits. A spinning one turns the game's body there, so the drawn one starts ahead of it (#897)
   stepFace(dt) {
-    const want = this.drawFacing(), e = this.ease;
+    let want = this.drawFacing();
+    const e = this.ease;
     if (e && this.drawn && (e.over || e.fac !== want)) { this.face = this.drawn.fac; return; }
     if (this.invis || this.face === null) { this.face = want; return; }
     const m = this.state === 'attack' ? this.move : null;
     const left = m && !m.type && this.st < m.wind + m.act ? m.wind - this.st : Infinity;
+    if (left > 0 && left <= TURN_VIEW && m.spin) want = -this.facing;
     this.face = left <= 0 ? want : approach(this.face, want, dt * Math.max(2 / TURN_VIEW, Math.abs(want - this.face) / left));
   }
   viewFacing() { return (this.face ??= this.drawFacing()); }
+  // The way the head gear looks follows the drawn body's at a turn's pace: where an ease holds a body as
+  // the same one turned the other way, its facing changes in one step while the head stays put (#898)
+  stepGear(dt) {
+    this.gear = this.invis ? this.viewFacing() : approach(this.viewGear(), this.viewFacing(), dt * 2 / TURN_VIEW);
+  }
+  viewGear() { return (this.gear ??= this.viewFacing()); }
   // What the drawn pose p adds to the game pose, which hits never see: a slow breath while
   // standing (the chest rising, the arms lifting with it) and the taunt eased in over it
   addFlair(p) {
