@@ -251,7 +251,11 @@ function ragCorners(r) {
     if (q === r.free) continue;
     const top = q.y - 1.5;
     const inside = o => o.x > q.x0 && o.x < q.x1;
-    const out = o => { const x = o.x - q.x0 < q.x1 - o.x ? q.x0 - 0.5 : q.x1 + 0.5; o.px += x - o.x; o.x = x; };
+    // It keeps its speed, but for one back in under the ledge: that would bring it in again each step (#920)
+    const out = o => {
+      const x = o.x - q.x0 < q.x1 - o.x ? q.x0 - 0.5 : q.x1 + 0.5;
+      o.px = (o.x - o.px) * (x - o.x) < 0 ? x : o.px + x - o.x; o.x = x;
+    };
     let on = false;
     for (const k in P) if (inside(P[k]) && P[k].y <= q.y - (k === 'head' ? L.head : 1.5) + 0.5) on = true;
     for (const [a, b] of r.bones) {
