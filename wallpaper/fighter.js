@@ -406,7 +406,12 @@ class Fighter extends DrawnBody {
       this.reachT = t.hittable && (dist < m.range[0] || dist > m.range[1] || unfit) ? this.reachT + dt : 0;
       if (this.standoff > 0) this.reachT = 0;   // Out of reach on purpose
       if (pinned || this.reachT > 1.5) { this.nextMove = pickMove(this, t, dist); this.reachT = 0; }
-      if (pinned) { dir = 0; this.standoff = 0; }   // A wall stops it anyway; a ledge end does not
+      if (pinned) {
+        this.standoff = 0;
+        // A wall stops it anyway; a ledge end does not. On a ledge too short for any move it has, it
+        // walks on off the end, or two fighters with only spells would stand there for good (#906)
+        if (!ledge || dist >= this.nextMove.range[0]) dir = 0;
+      }
       if (this.evade <= 0 && this.dash <= 0) {
         this.vx = approach(this.vx, dir * this.facing * 110, 600 * dt);
         // Circling while spacing: round the target in depth, turning back at STANDOFF_DZ from its
