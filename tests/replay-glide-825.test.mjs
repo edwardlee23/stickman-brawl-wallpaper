@@ -155,11 +155,10 @@ test('shadow clones are drawn on the way between steps, live and in the replay (
   glides(w, () => w.a.md?.ph === 'rush' && w.a.md.clones[1].alt > 1, s => s.fighters[0].md.clones.flatMap(c => [c.x, c.alt]), 'a clone');
 });
 
-test('a clone that turns around in a step is drawn facing one way or the other, at full width (#851)', () => {
+test('a clone turning round is drawn on the way between steps, live and in the replay (#851, #883)', () => {
   const w = loadRest();
   start(w, w.game.NINJA, 'clones');
-  for (let n = 0; w.a.md?.clones?.[0].fac !== -1; n++) { assert.ok(n < 200, 'no clone turned'); w.step(); }
-  for (const draw of Object.values(w.draws)) assert.equal(Math.abs(draw(0.5).fighters[0].md.clones[0].fac), 1);
+  glides(w, () => w.a.md?.clones && w.a.md.clones[0].fac < 1, s => [s.fighters[0].md.clones[0].fac], 'a turning clone');
 });
 
 test("a thrown body's shadow is drawn on the way between steps, live and in the replay (#851)", () => {
