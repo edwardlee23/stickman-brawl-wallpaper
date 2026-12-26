@@ -40,7 +40,7 @@ import {
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
 import { bg, repaint } from './background.js';
-import { replay, replayClear, recordReplay, replayRun, between, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
+import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
@@ -178,6 +178,7 @@ function takeBefore() {
     // The path of a throw, which its shadow follows, a beam's ends and width, and the clones (#851)
     if (f.th) keep(f.th, 'hx', 'hy');
     if (f.md) keep(f.md, 'O', 'E', 'w');
+    if (charging(f)) keep(f, 'st', 'time');   // What the ball between its hands grows and pulses by (#900)
     for (const c of f.md?.clones ?? []) keep(c, ...CLONE_KEYS);
     // From the joints the last step ended with, or those something else set since (a resize)
     const from = f.V === f.Vd ? f.V1 : f.V;
