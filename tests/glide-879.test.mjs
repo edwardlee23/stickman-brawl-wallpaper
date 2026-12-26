@@ -17,7 +17,7 @@ function load() {
     properties: { knockoutreplay: { value: true }, slowmofinish: { value: true }, reducemotion: { value: false }, platforms: { value: false } },
     ctx: new Proxy({}, { get: (o, k) => o[k] ?? (k === 'ellipse' ? (...e) => ellipses.push(e) : k === 'measureText' ? () => ({ width: 10 }) : /Gradient/.test(k) ? () => ({ addColorStop() {} }) : () => {}) }),
     expose: `const drawLive = drawFighter;
-      drawFighter = f => { window.__faces.push(f.viewFacing()); drawLive(f); };
+      drawFighter = f => { window.__faces.push(f.viewGear()); drawLive(f); };
       window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, setSlowmoT, setSlowmoOn, slowmoZoom, get S() { return S; } };
       const drawAll = drawScene;
       drawScene = () => { window.__zoom = slowmoZoom(); drawAll(); };`,
@@ -67,12 +67,12 @@ test('a fighter turning round is drawn on the way between steps, live and in the
   const w = load();
   w.step(); w.step();
   w.a.facing = -1;
-  let was = w.a.face, n = 0;
-  do { was = w.a.face; w.step(); assert.ok(++n < 60, 'it did not turn'); } while (w.a.face === was || Math.abs(w.a.face) === 1);
-  assert.ok(Math.abs(w.a.face - was) > 0.1, 'it did not turn');
-  const face = w.a.face;
+  let was = w.a.gear, n = 0;
+  do { was = w.a.gear; w.step(); assert.ok(++n < 60, 'it did not turn'); } while (w.a.gear === was || Math.abs(w.a.gear) === 1);
+  assert.ok(Math.abs(w.a.gear - was) > 0.1, 'it did not turn');
+  const face = w.a.gear;
   for (const how of ['drawn', 'replayed']) for (const u of [0.25, 0.5]) {
     assert.ok(w[how](u).faces.some(f => Math.abs(f - (was + (face - was) * u)) < 1e-9), how + ' at ' + u + ': ' + w[how](u).faces);
   }
-  assert.equal(w.a.face, face, 'drawing changed the fight');
+  assert.equal(w.a.gear, face, 'drawing changed the fight');
 });

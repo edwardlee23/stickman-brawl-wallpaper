@@ -174,7 +174,7 @@ function takeBefore() {
   before.length = 0; beforeOf = fighters;
   const keep = (o, ...keys) => { for (const k of keys) before.push(o, k, o[k]); };
   for (const f of fighters) {
-    keep(f, 'x', 'z', 'alt', 'face');   // face: the head gear turns with the body (#879)
+    keep(f, 'x', 'z', 'alt', 'gear');   // gear: the head gear turns with the body (#879)
     // The path of a throw, which its shadow follows, a beam's ends and width, and the clones (#851)
     if (f.th) keep(f.th, 'hx', 'hy');
     if (f.md) keep(f.md, 'O', 'E', 'w');

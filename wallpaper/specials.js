@@ -508,7 +508,7 @@ function u_smoke(f, dt) {
       let x = f.x + away * rand(70, 110);
       if (!fits(s, x)) x = f.x - away * rand(70, 110);
       f.x = placeOn(s, x);
-      f.invis = false; f.face = null;   // Drawn facing the way it now does, with no turn to go on with (#883)
+      f.invis = false; f.face = f.gear = null;   // Drawn facing the way it now does, with no turn to go on with (#883)
       if (md.from !== undefined && Math.abs(md.from - f.x) > 1) f.facing = sgn(md.from - f.x);
       puff(f.x, groundY(f.z) - f.alt - 40, 0.7);
       f.endMove();
