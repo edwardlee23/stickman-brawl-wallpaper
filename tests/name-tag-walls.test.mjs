@@ -122,8 +122,8 @@ test('a name tag is never under 11 CSS px, and stays on screen at that size (#86
     });
     const { game } = loadMain({ search: '?count=2&mode=ffa', width: height * 16 / 9, height, ctx, properties: { figurescale: { value: scale }, fighternames: { value: name + ',Bo' } } });
     const S = height / 540 * scale / 100, [f] = game.fighters;
-    for (const x of [14, game.worldW / 2, game.worldW - 14]) for (const alt of [0, 30, 60, 90, 110]) {
-      const up = alt && game.groundY(f.z) - 200 + alt;   // From the floor, and up to the top of a jump
+    for (const x of [14, game.worldW / 2, game.worldW - 14]) for (let alt = 0; alt <= 110; alt++) {
+      const up = alt && game.groundY(f.z) - 200 + alt;   // On the floor, and each height up to the top of a jump (#889)
       Object.assign(f, { x, state: alt ? 'air' : 'idle', alt: up, va: 0 });
       for (const g of game.fighters) { g.W = g.joints(); g.V = null; }
       texts.length = 0; game.render();

@@ -79,6 +79,11 @@ const onLedge = (x) => view(body({ state: 'down', x, alt: 220, W: lie(x, 300) })
 const jabbing = (o) => view(body({ state: 'attack', move: JAB, alt: 220, va: -50, ...o }), { state: 'attack', move: JAB, alt: 220, aloft: false });
 const shin = (foot) => view(body({ state: 'ko', rag: { bones: [['kB', 'fB']], pts: { kB: { x: 450, y: 280, py: 280 }, fB: { x: 450, y: foot, py: foot } } } }));
 const crated = (o) => view(body(o), { state: o.state }, { S: { ...S, props: [{ kind: 'crate', x: 450, z: 20, w: 40, h: 40 }] } });
+// A ragdoll upright in the air or, from 520 down, in the floor, its feet out of the picture
+const ragAt = (y) => view(body({ state: 'ko', rag: { v: 9, bones: [], pts: { hip: { x: 100, y }, sh: { x: 100, y }, head: { x: 100, y: y - 8 } } } }), { state: 'ko', rag: true });
+const dodging = (o) => view(body({ alt: 220, va: -50, evade: 0.2, ...o }), { state: 'idle', evade: 0.3, alt: 220, aloft: false });
+const planks = (x, y) => view(null, null, { fresh: [{ type: 'planks', x, y, bits: [{ vx: 100, vy: -900, tl: 1 }] }] });
+const heart = (o) => thing({ items: [{ kind: 'heart', rest: true, x: 500, z: 20, alt: 0, ...o }] });
 const moved = (state, dx) => view(body({ state, W: stand(450 + dx) }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450) });
 
 // How a rule that spans steps is run: the default is one step
@@ -101,13 +106,20 @@ const VIEWS = {
     breaks: [view(body({ state: 'getup', W: lie(450, 520, -1) }), { state: 'getup', J: lie(450) })],
     clean: [view(body({ state: 'getup', W: lie(450) }), { state: 'getup', J: lie(450) })],
   },
-  'move-off-ledge': { breaks: [jabbing({ x: 605, alt: 219, aloft: () => true })], clean: [jabbing({ x: 595 })] },
-  'sunk': { breaks: [view(body({ state: 'getup', W: lie(450, 530) }))], clean: [view(body({ state: 'getup', W: lie(450) }))] },
+  'move-off-ledge': {
+    breaks: [jabbing({ x: 605, alt: 219, aloft: () => true }), dodging({ x: 605, alt: 219, aloft: () => true })],
+    clean: [jabbing({ x: 595 }), dodging({ x: 595 })],
+  },
+  'sunk': {
+    // In the floor lying and as a ragdoll, and in the ledge it stands on
+    breaks: [view(body({ state: 'getup', W: lie(450, 530) })), ragAt(535), view(body({ alt: 220, W: stand(450, 350) }), { state: 'idle' })],
+    clean: [view(body({ state: 'getup', W: lie(450) })), ragAt(500), view(body({ alt: 220, W: stand(450, 300) }), { state: 'idle' })],
+  },
   'bone-through-ledge': { breaks: [shin(330)], clean: [shin(298)], run: halfSecond },
   'shot-through-ledge': { breaks: [thing({ shots: [{ x: 450, y: 290 }] })], clean: [thing({ shots: [{ x: 700, y: 290 }] })], run: falling },
   'marks-on-air': {
-    breaks: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 400 }] }), view(null, null, { fresh: [{ type: 'debris', x: 450, y: 290, bits: [{ vx: 200, vy: 0, tl: 1 }] }] })],
-    clean: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 300 }, { type: 'debris', x: 450, y: 300, bits: [{ vx: 100, vy: -900, tl: 1 }] }] })],
+    breaks: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 400 }] }), view(null, null, { fresh: [{ type: 'debris', x: 450, y: 290, bits: [{ vx: 200, vy: 0, tl: 1 }] }] }), planks(450, 290)],
+    clean: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 300 }, { type: 'debris', x: 450, y: 300, bits: [{ vx: 100, vy: -900, tl: 1 }] }] }), planks(450, 300)],
   },
   // A body thrown into a crate, and a fighter standing in one
   'in-prop': {
@@ -117,8 +129,9 @@ const VIEWS = {
   },
   'weather': { breaks: [sky('off', 'rain'), sky('rain', 'snow'), sky('random', ''), sky('snow', 'snow', NaN)], clean: [sky('off', ''), sky('rain', 'rain'), sky('random', 'snow')] },
   'off-screen': {
-    breaks: [view(body({ W: stand(-20) })), thing({ items: [{ kind: 'heart', rest: true, x: 1020, z: 20, alt: 0 }] })],
-    clean: [view(body({ W: stand(20) })), thing({ items: [{ kind: 'heart', rest: true, x: 980, z: 20, alt: 0 }] })],
+    // Past a wall, over the top, and an item below the bottom too
+    breaks: [view(body({ W: stand(-20) })), view(body({ W: stand(450, 30) })), heart({ x: 1020 }), heart({ alt: 600 }), heart({ alt: -200 })],
+    clean: [view(body({ W: stand(20) })), view(body({ W: stand(450, 120) })), heart({ x: 980 }), heart({ alt: 500 }), heart({ alt: -60 })],
   },
   'jump': { breaks: [moved('idle', 110)], clean: [moved('idle', 90)] },
   'flinch-jump': { breaks: [moved('hit', 25)], clean: [moved('hit', 15)] },
