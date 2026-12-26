@@ -19,20 +19,21 @@ const patched = source
   .replace(STEP_ANCHOR, () => STEP_ANCHOR + '    window.__steps.push(fighters.filter(f => (f.V || f.W) && !f.invis).map(f => { const J = f.V || f.W; return ' + BODY + '; }));\n');
 
 // Loads the wallpaper with the knockout replay set as given. The context records the text drawn
-// each frame and the largest world scale it was drawn at.
+// each frame, the largest world scale it was drawn at and how many bright lines the bracket has.
 function load({ replay = true, reduce = false, count = 2, seed = 7 } = {}) {
   let scale = 0, most = 0;
+  let bright = 0;
   const texts = [];
   const stub = new Proxy(function () {}, { get: () => stub, set: () => true, apply: () => stub });
   const ctx = new Proxy({}, {
     get: (_, k) => k === 'setTransform' ? a => { if (a !== 1) { scale = a; most = Math.max(most, a); } }
       : k === 'fillText' || k === '__title' ? t => texts.push(String(t))
       : k === 'measureText' ? t => ({ width: String(t).length * 8 }) : stub,
-    set: () => true,
+    set: (_, k, v) => { if (window.__bracket && k === 'lineWidth' && v === 1.8) bright++; return true; },   // The match being fought
   });
   let next = null, resize = null;
   const { window } = loadMain({
-    search: `?count=${count}&mode=ffa&seed=${seed}&reducemotion=${reduce ? 1 : 0}`, ctx, patch: () => patched, expose: TITLES, random: null,
+    search: `?count=${count}&mode=ffa&seed=${seed}&reducemotion=${reduce ? 1 : 0}`, ctx, patch: () => patched, expose: TITLES + '\nconst bracket = drawBracket; drawBracket = (...a) => { window.__bracket = true; bracket(...a); window.__bracket = false; };', random: null,
     window: { __drawn: null, __steps: [], addEventListener: (type, fn) => { if (type === 'resize') resize = fn; } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: cb => { next = cb; }, Math, Object, Set, Map, JSON, Array, Number, String, Infinity, NaN },
   });
@@ -45,12 +46,12 @@ function load({ replay = true, reduce = false, count = 2, seed = 7 } = {}) {
     stepsAt: i => stepsAt[i],
     // Runs one frame; returns the bodies it drew, the text it drew and whether it drew the replay
     frame() {
-      window.__drawn = []; texts.length = 0; most = 0;
+      window.__drawn = []; texts.length = 0; most = 0; bright = 0;
       next(t += FRAME);
       const drawn = window.__drawn;
       window.__drawn = null;
       stepsAt.push(window.__steps.length);
-      return { drawn, texts: texts.slice(), replay: window.__stickmanBrawl.replay.phase === 'play', scale: most };
+      return { drawn, texts: texts.slice(), replay: window.__stickmanBrawl.replay.phase === 'play', scale: most, bright };
     },
     resize: () => resize(),
   };
@@ -148,6 +149,8 @@ for (const rules of ['normal', 'tournament']) for (const replay of [true, false]
     const board = ({ texts }) => [texts.filter(t => t === name).length, texts.find(t => t.startsWith(name + ' ×'))];
     const before = board(w.frame()), slots = rules === 'tournament' ? 1 : 0;
     assert.deepEqual(before, [slots, name + ' ×2']);
+    // One match lit, until the board changes; none under the banner (#887)
+    assert.equal(w.frame().bright, slots);
     b.hp = 0; b.ko(0, -40);
     let held = 0, fr;
     for (let i = 0; i < 60 * 12; i++) {
@@ -155,9 +158,11 @@ for (const rules of ['normal', 'tournament']) for (const replay of [true, false]
       if (fr.texts.some(t => t.endsWith('WINS!'))) break;
       held++;
       assert.deepEqual(board(fr), before, 'frame ' + i + ' after the knockout');
+      assert.equal(fr.bright, slots, 'matches lit in frame ' + i + ' after the knockout');
     }
     assert.ok(replay ? held > 200 : held <= 1, 'the banner came after ' + held + ' frames');
     assert.deepEqual(board(fr), [slots * 2, name + ' ×3'], 'as the banner shows');
+    assert.equal(fr.bright, 0, 'a match is lit under the banner');
   });
 }
 

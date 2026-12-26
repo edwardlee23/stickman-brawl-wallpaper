@@ -115,12 +115,12 @@ test('a drifting ledge is drawn on the way with what is on it (#825)', () => {
 // ---------- #851 ----------
 // The live fight, or a replay of it, at one drawn frame: what the clones, the throw's shadow, the
 // beam, the chips and the rings are drawn from
-function loadRest(seed = 1) {
+function loadRest(seed = 1, more = {}) {
   const { game, window } = loadMain({
-    seed, search: '?count=2&mode=ffa', properties: { knockoutreplay: v(true), platforms: v(false) },
-    expose: `window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, addFx, debris, fx, shots };
+    seed, search: '?count=2&mode=ffa', properties: { knockoutreplay: v(true), platforms: v(false), ...more },
+    expose: `window.__in = { replay, recordReplay, renderReplay, takeBefore, renderBetween, addFx, debris, fx, shots, sparks, spawnItem };
       const plain = o => JSON.parse(JSON.stringify(o));
-      window.__look = () => plain({ fx, shots: shots.map(({ owner, m, ...s }) => s), fighters: fighters.map(f => ({ x: f.x, th: f.th && { hx: f.th.hx, hy: f.th.hy },
+      window.__look = () => plain({ fx, sparks, items: items.map(({ of, ...it }) => it), shots: shots.map(({ owner, m, ...s }) => s), fighters: fighters.map(f => ({ x: f.x, th: f.th && { hx: f.th.hx, hy: f.th.hy },
         md: f.md && { O: f.md.O, E: f.md.E, w: f.md.w, clones: f.md.clones } })) });
       drawScene = () => { window.__drawn = window.__look(); };`,
   });
@@ -188,6 +188,14 @@ test('the spin of a star and of a boomerang is drawn on the way between steps, l
   w.I.shots.push({ ...out, kind: 'star', x: 90, vx: 300, life: 3 }, { ...out, kind: 'boomerang', x: 200, vx: 300, v0x: 300, v0y: 0, life: 2.6, age: 0 });
   // A star turns by its life, a boomerang by its age (drawShot)
   glides(w, () => true, s => [s.shots[0].life, s.shots[1].age, s.shots[0].x, s.shots[1].x], 'the spin');
+});
+
+test('sparks and falling items are drawn on the way between steps, live and in the replay (#889)', () => {
+  const w = loadRest(1, { items: v(true) });
+  w.I.sparks.push({ x: 200, y: 50, vx: 90, vy: -40, life: 1, col: '#fff' });
+  w.I.spawnItem('heart', 250, 10);
+  glides(w, () => true, s => [s.sparks[0].x, s.sparks[0].y, s.sparks[0].life], 'a spark');
+  glides(w, () => true, s => [s.items[0].alt, s.items[0].t], 'a falling heart');
 });
 
 test('live, an effect made in the step or one that jumped is drawn as it is, and a carried crack and chip go on the way (#851)', () => {
