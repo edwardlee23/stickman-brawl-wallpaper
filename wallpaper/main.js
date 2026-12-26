@@ -165,12 +165,13 @@ if (typeof document.addEventListener === 'function') {
 }
 // Where the things drawn between steps stood before the last step: [object, key, value, ...]
 const before = [];
+let beforeOf = null;   // The fighters then: a new round has new ones, and its ledges back in their places (#884)
 // The weather's clock before the last step: it is a module's own number, not a field, so it is
 // kept apart from before (#676)
 let weatherBefore = 0;
 const copyJoints = J => { const o = {}; for (const k in J) o[k] = { x: J[k].x, y: J[k].y }; return o; };
 function takeBefore() {
-  before.length = 0;
+  before.length = 0; beforeOf = fighters;
   const keep = (o, ...keys) => { for (const k of keys) before.push(o, k, o[k]); };
   for (const f of fighters) {
     keep(f, 'x', 'z', 'alt', 'face');   // face: the head gear turns with the body (#879)
@@ -205,6 +206,7 @@ function renderBetween(u) {
   }
   // Rain and snow fall on the way too, so they do not jump a whole step at a time (#676)
   const wtNow = weatherT;
+  if (beforeOf !== fighters) before.length = 0;   // Nothing of the round before is on its way into this one
   if (u < 1 - 1e-9) {
     if (weatherT - weatherBefore <= STEP + 1e-9) setWeatherT(weatherBefore + (weatherT - weatherBefore) * u);
     for (let i = 0; i < before.length; i += 3) {
