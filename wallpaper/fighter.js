@@ -661,6 +661,7 @@ class Fighter extends DrawnBody {
     else { this.endMove(); return; }
     this.spin = !!m.spin && st >= T1 && st < T2 + m.rec * 0.5;
     if (m.spin && st < T1) this.spinRoom(m, dt / (T1 - st + dt));
+    this.handRoom(m, dt / (Math.max(0, T1 / 2 - st) + dt));
     // The stomp's foot comes down halfway through its active time: the floor shakes and dust flies (#622)
     if (m.stomp && !this.md.stomped && st >= T1 + m.act * 0.5) {
       this.md.stomped = true;
@@ -1174,7 +1175,28 @@ class Fighter extends DrawnBody {
     this.pose = now; this.spin = false;
     if (d) this.moveIn(d * share);
   }
-  // Moves the body d from a side wall; one on a ledge stays on it
+  // On a ledge, a hand the strike puts down on it (a cartwheel's, a handstand's) comes down on it too, not
+  // past its end: the body moves share of the way in. The hands are down halfway through the wind-up,
+  // so it is there by then, and stays while the lunge carries it on (#923)
+  handRoom(m, share) {
+    const ledge = this.standingLedge();
+    if (!ledge) return;
+    const [x0, x1] = span(ledge), { pose, spin } = this, top = groundY(this.z) - this.alt;
+    if (this.x - x0 > LEAN_REACH && x1 - this.x > LEAN_REACH) return;
+    this.spin = !!m.spin;
+    let d = 0;
+    for (const p of [m.V || m.W, m.W, m.A, m.F]) {
+      this.pose = p;
+      const J = this.joints();
+      for (const k of ['hF', 'hB']) {
+        const over = J[k].y > top - 6 ? clamp(J[k].x, x0, x1) - J[k].x : 0;
+        if (Math.abs(over) > Math.abs(d)) d = over;
+      }
+    }
+    this.pose = pose; this.spin = spin;
+    if (d) this.moveIn(d * share);
+  }
+  // Moves the body d from a side wall or a ledge's end; one on a ledge stays on it
   moveIn(d) {
     const ledge = this.aloft() ? null : ledgeOf(this);
     this.x = ledge ? placeOn(ledge, this.x + d) : this.x + d;
