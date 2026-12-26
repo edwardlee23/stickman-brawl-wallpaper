@@ -48,6 +48,8 @@ function layoutPlatforms() {
   // start drifting (#625)
   platforms.forEach((p, i) => { if (old[i]) redrift(p, old[i]); });
   if (cfg.moving && !platforms.some(p => p.drift)) pickDrifts();
+  // A throw onto a ledge goes on to that ledge as it is laid out now, which carries its landing (#885)
+  for (const f of fighters) if (f.th && f.th.on) f.th.on = platforms[old.indexOf(f.th.on)] ?? null;
   // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge
   // (issue #541). A drifting ledge laid out again where it was comes back off by float error
   // (redrift), so a ledge within a millionth of a unit of the old one has not moved (#675).
