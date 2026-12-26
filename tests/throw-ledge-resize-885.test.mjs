@@ -30,6 +30,40 @@ function throwOn(seed, cut) {
   return { off: Math.abs(game.groundY(b.z) - b.alt - q.y), went: Math.abs(q.y - y) };
 }
 
+// Any throw onto a ledge in a fight, with a change of the layout 0.2 s into it: the body comes to lie on
+// what is under it then, and the floor cracks there (#905)
+for (const how of ['the window made narrower and wide again', 'Floating platforms turned off']) {
+  test('a throw onto a ledge lands on what is there with ' + how + ' on the way (#905)', () => {
+    let onLedge = 0, onFloor = 0;
+    for (let seed = 1; seed <= 2; seed++) {
+      const listeners = {}, off = Object.fromEntries(['boxing', 'muaythai', 'taekwondo', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'].map(s => ['style' + s, { value: false }]));
+      const { game, window } = loadMain({ seed, search: '?count=8&mode=ffa', properties: { platforms: on, movingplatforms: on, ...off },
+        window: { addEventListener: (k, f) => { listeners[k] = f; } }, expose: 'window.__fx = fx;' });
+      const set = p => window.wallpaperPropertyListener.applyUserProperties(p);
+      let f = null, wide = true;
+      for (let i = 0; i < 60 * 240; i++) {
+        if (!f && (f = game.fighters.find(o => o.th && o.th.on && o.st > 0.2))) {
+          if (how.startsWith('Floating')) set({ platforms: { value: false } });
+          else { wide = !wide; window.innerWidth = wide ? 1280 : 1000; listeners.resize(); }
+        }
+        const had = new Set(window.__fx);
+        game.update(1 / 60);
+        if (!f || f.state === 'thrown') continue;
+        if (f.state === 'down') {
+          const feet = game.groundY(f.z) - f.alt, p = game.platforms.find(q => f.x >= q.x0 && f.x <= q.x1 && Math.abs(q.y - feet) < 1);
+          const where = 'seed ' + seed + ' step ' + i + ': ';
+          assert.ok(p || f.alt < 0.5, where + 'the body lies ' + f.alt.toFixed(0) + ' up on air');
+          p ? onLedge++ : onFloor++;
+          const c = window.__fx.find(o => !had.has(o) && o.type === 'crack' && o.kind === 'ground');
+          if (c) assert.ok(c.y >= game.groundY(0) - 1 || game.platforms.some(q => c.x >= q.x0 && c.x <= q.x1 && Math.abs(c.y - q.y) < 1), where + 'a crack on air');
+        }
+        f = null; set({ platforms: on });
+      }
+    }
+    assert.ok(onFloor >= 3 && onLedge + onFloor >= 7 && (onLedge >= 3) !== how.startsWith('Floating'), onLedge + ' landed on a ledge, ' + onFloor + ' on the floor');
+  });
+}
+
 for (const [how, cut] of [['a resize', w => w.listeners.resize()],
   ['Floating platforms sent again', w => w.window.wallpaperPropertyListener.applyUserProperties({ platforms: on })]]) {
   test('a throw onto a drifting ledge lands on it with ' + how + ' on the way (#885)', () => {

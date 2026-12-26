@@ -48,7 +48,8 @@ function layoutPlatforms() {
   // start drifting (#625)
   platforms.forEach((p, i) => { if (old[i]) redrift(p, old[i]); });
   if (cfg.moving && !platforms.some(p => p.drift)) pickDrifts();
-  // A throw onto a ledge goes on to that ledge as it is laid out now, which carries its landing (#885)
+  // A throw onto a ledge goes on to that ledge as it is laid out now, which carries its landing (#885);
+  // relandThrows() then looks at where it lands
   for (const f of fighters) if (f.th && f.th.on) f.th.on = platforms[old.indexOf(f.th.on)] ?? null;
   // A crack in a ledge that moved or went away would be drawn on air, so it goes with the ledge
   // (issue #541). A drifting ledge laid out again where it was comes back off by float error
@@ -58,6 +59,22 @@ function layoutPlatforms() {
   for (let i = fx.length - 1; i >= 0; i--) {
     const o = fx[i];
     if (o.type === 'crack' && o.kind === 'ground' && gone.some(p => o.x >= p.x0 && o.x <= p.x1 && Math.abs(o.y - p.y) <= 0.5)) fx.splice(i, 1);
+  }
+}
+// After a new layout, once a resize has moved the bodies: each throw under way lands on its ledge if that
+// is still under its landing place, else on the highest surface there now that is no higher (#905). The
+// body is kept whole on a ledge as applyGrab() lays it; one too short for it lets it go on to the floor
+function relandThrows() {
+  for (const f of fighters) {
+    const th = f.th;
+    if (!th) continue;
+    let s = th.on && fits(th.on, th.hx1) ? th.on : surfaceUnder(th.hx1, f.z, groundY(f.z) - f.alt);
+    if (!isFloor(s)) {
+      const lie = f.facing * th.lie, x = placeOn(s, th.hx1 + lie, 0.5) - lie;
+      if (fits(s, x)) th.hx1 = x; else s = FLOOR;
+    }
+    th.on = isFloor(s) ? null : s;
+    f.alt = groundY(f.z) - topY(s, f.z); th.hy1 = topY(s, f.z) - 5;
   }
 }
 // The platform whose top is at the screen height feet (within half a unit) under x, or null
@@ -505,7 +522,7 @@ function chipRests(o, b, on) {
 }
 
 export {
-  WALL, FLOOR, isFloor, layoutPlatforms, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
+  WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
