@@ -23,6 +23,7 @@ import { shotLife, fanComing } from './shots.js';
 import { withStaff, u_boomerang } from './items.js';
 import { props, breakProp, propOnPath } from './props.js';
 import { colorOf } from './render.js';
+import { TURN_VIEW } from './motion.js';
 
 // ---------- Specials ----------
 // Moves with a type each run a small state machine of their own (md.ph, its phase) in place of a
@@ -457,7 +458,7 @@ function u_clones(f, dt) {
     md.clones.forEach((c, i) => {
       const [gx, ga, gf] = goals[i];
       c.x = c.from + (place(gx) - c.from) * u; c.alt = ga * Math.sin(Math.PI / 2 * u);
-      c.fac = u > 0.5 ? gf : 1;
+      c.fac = approach(c.fac, u > 0.5 ? gf : 1, dt * 2 / TURN_VIEW);   // Round through edge on, as fighters turn (#883)
     });
     if (f.st - md.t0 >= CLONES_RUSH) { md.ph = 'strike'; md.t0 = f.st; f.vx = 0; }
   } else if (md.ph === 'strike') {
@@ -507,7 +508,7 @@ function u_smoke(f, dt) {
       let x = f.x + away * rand(70, 110);
       if (!fits(s, x)) x = f.x - away * rand(70, 110);
       f.x = placeOn(s, x);
-      f.invis = false;
+      f.invis = false; f.face = null;   // Drawn facing the way it now does, with no turn to go on with (#883)
       if (md.from !== undefined && Math.abs(md.from - f.x) > 1) f.facing = sgn(md.from - f.x);
       puff(f.x, groundY(f.z) - f.alt - 40, 0.7);
       f.endMove();

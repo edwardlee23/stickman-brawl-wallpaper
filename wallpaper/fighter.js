@@ -1079,6 +1079,7 @@ class Fighter extends DrawnBody {
   retake() {
     if (!this.W || this.rag) return;
     this.W = takeJoints(this);
+    this.stepFace(0);   // An ease just started sets how it is drawn to face (#883)
     this.V = this.viewJoints();
   }
 

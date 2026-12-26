@@ -294,6 +294,7 @@
   "tests/capoeira-877.test.mjs": 4.8,
   "tests/backdrop-seam-824.test.mjs": 1.7,
   "tests/wall-kick-foot-881.test.mjs": 13,
+  "tests/one-frame-turns-883.test.mjs": 0.7,
   "tests/glide-879.test.mjs": 0.5,
   "tests/graphics-reset-822.test.mjs": 1,
   "tests/keep-tumble-819.test.mjs": 3.1,
