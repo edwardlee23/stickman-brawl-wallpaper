@@ -40,9 +40,14 @@ const HIT_SHAPES = [['head', 'head', null, L.head + 3], ['body', 'hip', 'sh', 7]
   ['leg', 'hip', 'kF', 5.5], ['leg', 'hip', 'kB', 5.5], ['leg', 'kF', 'fF', 4.5], ['leg', 'kB', 'fB', 4.5]];
 const shapeDist = (x, y, J, [, a, b]) => b ? segDist(x, y, J[a], J[b]) : Math.hypot(x - J[a].x, y - J[a].y);
 function hitTest(P0, P1, J, pad = 0) {
+  const hit = hitOnPath(P0, P1, J, pad);
+  return hit && hit.zone;
+}
+// The same, with u, how far along the way from P0 to P1 (0 to 1) it hits
+function hitOnPath(P0, P1, J, pad = 0) {
   for (let i = 0; i <= 4; i++) {
     const u = i / 4, x = P0.x + (P1.x - P0.x) * u, y = P0.y + (P1.y - P0.y) * u;
-    for (const s of HIT_SHAPES) if (shapeDist(x, y, J, s) < s[3] + pad) return s[0];
+    for (const s of HIT_SHAPES) if (shapeDist(x, y, J, s) < s[3] + pad) return { zone: s[0], u };
   }
   return null;
 }
@@ -369,6 +374,6 @@ function shotsFit(me, t, R) {
 }
 
 export {
-  segDist, lineEnd, shotPath, hitTest, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
+  segDist, lineEnd, shotPath, hitTest, hitOnPath, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
   reachable, inReach, aheadX
 };
