@@ -5,12 +5,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
-// Every wall-run kick that lands in a fight: how far the drawn foot is from where it hits
+// Every wall-run kick that lands in a fight: how far the drawn foot is from where it hits, and
+// whether it sends its target away from the kicker
 function kicks(search, properties, seed, secs) {
   const { game, window } = loadMain({ search, properties, seed,
-    expose: "const took = Fighter.prototype.takeHit; Fighter.prototype.takeHit = function (...a) { window.__hit(...a); return took.apply(this, a); };" });
+    expose: "const took = Fighter.prototype.takeHit; Fighter.prototype.takeHit = function (...a) { window.__hit(a[0], this, ...a.slice(1)); return took.apply(this, a); };" });
   const off = [];
-  window.__hit = (by, m, zone, H) => { if (m.id === 'wallrun' && by.V) off.push(Math.hypot(H.x - by.V.fF.x, H.y - by.V.fF.y)); };
+  window.__hit = (at, e, m, zone, H, o) => {
+    const by = at.owner ?? at;
+    if (m.id !== 'wallrun' || !by.V) return;
+    const side = e.bodyPoint().x - by.W.hip.x;
+    off.push({ foot: Math.hypot(H.x - by.V.fF.x, H.y - by.V.fF.y), back: side * o.launch.vx < 0 || side * at.facing < 0 });
+  };
   for (let i = 0; i < 60 * secs; i++) game.update(1 / 60);
   return off;
 }
@@ -19,5 +25,8 @@ test('a wall-run kick hits with the foot where it is drawn, while the body still
   const on = { value: true }, big = { figurescale: { value: 200 }, platforms: on };
   const off = [...kicks('?count=6&mode=ffa', {}, 1, 240), ...kicks('?count=8&mode=ffa', big, 1, 240)];
   assert.ok(off.length > 15, off.length + ' kicks landed');
-  assert.ok(Math.max(...off) < 3, 'a kick landed ' + Math.max(...off).toFixed(0) + ' from the drawn foot');
+  const far = Math.max(...off.map(k => k.foot));
+  assert.ok(far < 3, 'a kick landed ' + far.toFixed(0) + ' from the drawn foot');
+  // A target hit behind the turning body flew back through the kicker (#907)
+  assert.equal(off.filter(k => k.back).length, 0, 'of ' + off.length + ' kicks, sent toward the kicker');
 });

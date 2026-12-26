@@ -623,8 +623,10 @@ function u_wallrun(f, dt) {
       const r = f.sweepHit(P0, H, 8, REACH.wallrun);
       if (r) {
         const [e, zone] = r;
-        e.takeHit(f, m, zone, H, { dmg: m.dmg, launch: { vx: f.facing * 720, va: 320 }, big: true });
-        f.hitDone = true; f.hover = false; f.vz = 0; f.va = 320; f.vx = -f.facing * 120;
+        // While the body still turns the foot can hit a target behind it: away from the kicker on that side (#907)
+        const side = sgn(e.bodyPoint().x - f.W.hip.x) || f.facing;
+        e.takeHit({ facing: side, owner: f }, m, zone, H, { dmg: m.dmg, launch: { vx: side * 720, va: 320 }, big: true });
+        f.hitDone = true; f.hover = false; f.vz = 0; f.va = 320; f.vx = -side * 120;
         f.endMove();
       }
     }
