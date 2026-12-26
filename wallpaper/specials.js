@@ -417,6 +417,7 @@ function u_shuriken(f, dt) {
   f.keepOnLedge(ledge, dt);
 }
 
+const CLONES_TURN = 900;   // How fast, in units a second, a clone's goal follows its target
 function u_clones(f, dt) {
   const md = f.md, m = f.move, t = f.target;
   // Lost the target before the strike lands: stop. Once it has landed (a knockout included),
@@ -457,7 +458,9 @@ function u_clones(f, dt) {
     const goals = [[t.x + f.facing * 26, 0, -1], [t.x - f.facing * 6, 34, 1]];
     md.clones.forEach((c, i) => {
       const [gx, ga, gf] = goals[i];
-      c.x = c.from + (place(gx) - c.from) * u; c.alt = ga * Math.sin(Math.PI / 2 * u);
+      // A target moved at once (a landing, a teleport) or passed is followed at the rush's pace (#910)
+      c.goal = approach(c.goal ?? gx, gx, dt * CLONES_TURN);
+      c.x = c.from + (place(c.goal) - c.from) * u; c.alt = ga * Math.sin(Math.PI / 2 * u);
       c.fac = approach(c.fac, u > 0.5 ? gf : 1, dt * 2 / TURN_VIEW);   // Round through edge on, as fighters turn (#883)
     });
     if (f.st - md.t0 >= CLONES_RUSH) { md.ph = 'strike'; md.t0 = f.st; f.vx = 0; }

@@ -297,6 +297,8 @@
   "tests/one-frame-turns-883.test.mjs": 0.7,
   "tests/round-ledges-884.test.mjs": 0.6,
   "tests/throw-ledge-resize-885.test.mjs": 12,
+  "tests/throw-ledge-resize-885.test.mjs": 0.4,
+  "tests/clones-jump-910.test.mjs": 0.2,
   "tests/glide-879.test.mjs": 0.5,
   "tests/graphics-reset-822.test.mjs": 1,
   "tests/keep-tumble-819.test.mjs": 3.1,
