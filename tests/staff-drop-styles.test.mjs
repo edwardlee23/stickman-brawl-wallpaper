@@ -44,3 +44,18 @@ test('with a striking style on, staffs still drop (#340)', () => {
   }
   assert.ok(drops.includes('staff'), 'no staff in ' + drops.join(', '));
 });
+
+test('two staffs on the floor when the striking styles go off do not stop the other drops (#886)', () => {
+  const game = load(1);
+  game.cfg.items = true;
+  for (const f of game.fighters) f.hp = f.maxHp = 1e6;
+  for (const x of [200, 700]) game.spawnItem('staff', x, 60);
+  for (const s of ['boxing', 'muaythai', 'taekwondo']) game.cfg.styles[s] = false;
+  let drops = 0;
+  for (let t = 0; t < 100; t += 1 / 60) {
+    game.update(1 / 60);
+    for (let i = game.items.length; i-- > 0;) if (game.items[i].kind !== 'staff') { drops++; game.items.splice(i, 1); }
+  }
+  assert.equal(game.items.length, 2, 'the staffs did not stay on the floor');
+  assert.ok(drops >= 5, drops + ' drops in 100 s');
+});
