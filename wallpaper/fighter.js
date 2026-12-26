@@ -660,6 +660,7 @@ class Fighter extends DrawnBody {
     else if (st < T3) lerpVia(m.F, m.V, GUARD, ease((st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW))), this.pose);
     else { this.endMove(); return; }
     this.spin = !!m.spin && st >= T1 && st < T2 + m.rec * 0.5;
+    if (m.spin && st < T1) this.spinRoom(m, dt / (T1 - st + dt));
     // The stomp's foot comes down halfway through its active time: the floor shakes and dust flies (#622)
     if (m.stomp && !this.md.stomped && st >= T1 + m.act * 0.5) {
       this.md.stomped = true;
@@ -1157,7 +1158,24 @@ class Fighter extends DrawnBody {
     if (ax > LEAN_REACH && ax < worldW - LEAN_REACH) return;
     const d = this.wallLean();
     if (!d) return;
-    if (this.state === 'thrown') { this.th.hx += d; return; }
+    if (this.state === 'thrown') this.th.hx += d;
+    else this.moveIn(d);
+  }
+
+  // The spin turns the body round at once as the strike starts, and beside a side wall the turned
+  // body's head would be past it. Winding up it moves share of the way in to where the turned body
+  // has room, so that it is there as the spin starts instead of pushed in by then (#918)
+  spinRoom(m, share) {
+    if (this.x > LEAN_REACH && this.x < worldW - LEAN_REACH) return;
+    const now = this.pose;
+    this.spin = true;
+    let d = 0;
+    for (const pose of [m.W, m.A]) { this.pose = pose; const lean = this.wallLean(); if (Math.abs(lean) > Math.abs(d)) d = lean; }
+    this.pose = now; this.spin = false;
+    if (d) this.moveIn(d * share);
+  }
+  // Moves the body d from a side wall; one on a ledge stays on it
+  moveIn(d) {
     const ledge = this.aloft() ? null : ledgeOf(this);
     this.x = ledge ? placeOn(ledge, this.x + d) : this.x + d;
   }

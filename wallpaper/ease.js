@@ -29,7 +29,7 @@ const TILT = 0.5;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));   // The short way round (#848)
 
 // What a jump is looked for at a change of: the state's start, a special's phase, the way the body
-// faces, the side it falls to, the end of a spin and the surface under it. Not a spin's start: it is the strike's own wind-up
+// faces, the side it falls to, the end of a spin and the surface under it. Not a spin's start: it is the strike's own wind-up, which makes room for it beside a wall (spinRoom())
 function changed(f, was, over) {
   return was.starts !== f.starts || was.ph !== (f.md ? f.md.ph : undefined) || was.facing !== f.facing || was.side !== f.fallSign || (was.spin && !f.spin) ||
     (over !== was.over && (isFloor(was.over) || ledges().includes(was.over)));   // Or its ledge was laid out anew
