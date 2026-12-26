@@ -231,12 +231,16 @@ test('a slam started on a platform lands on it and hits a target beside it there
   run(game, 0.1);
   Object.assign(a, { state: 'idle', target: e, retarget: 999 });
   a.startMove(special(game, 'slam'));
-  let landed = false;
+  let landed = false, hit = null;
+  const took = e.takeHit;
+  e.takeHit = function (by, m, zone, H, o) { hit = { y: H.y, feet: feetY(game, e) }; return took.call(this, by, m, zone, H, o); };
   for (let t = 0; t < 2 && a.state === 'attack' && !landed; t += 1 / 60) {
     game.update(1 / 60);
     landed = a.md && a.md.ph === 'rec';
   }
   assert.ok(landed, 'the slam never landed');
+  // Its sparks and ring at the target's feet on the ledge, not on the floor below (#882)
+  assert.ok(hit && Math.abs(hit.y - (hit.feet - 10)) < 1e-6, 'hit at ' + (hit && hit.y) + ', its feet at ' + (hit && hit.feet));
   assert.ok(onTop(game, a, p), `landed with its feet at ${feetY(game, a)}, platform top at ${p.y}`);
   assert.ok(e.hp < 1000, 'the shockwave missed the target on the platform');
 });

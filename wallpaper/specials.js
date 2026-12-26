@@ -341,7 +341,7 @@ function u_slam(f, dt) {
         const d = Math.abs(e.x - gx);
         if (d > R.radius) continue;
         // The shockwave spreads both ways: each target is hit from the impact's side, not the slammer's front
-        e.takeHit({ facing: sgn(e.x - gx), owner: f }, m, 'leg', { x: e.x, y: groundY(e.z) - 10 },
+        e.takeHit({ facing: sgn(e.x - gx), owner: f }, m, 'leg', { x: e.x, y: groundY(e.z) - e.alt - 10 },
           { dmg: m.dmg * (1 - d / 200), launch: { vx: sgn(e.x - gx) * 330, va: 540 } });
       }
       md.ph = 'rec'; md.t0 = f.st;
