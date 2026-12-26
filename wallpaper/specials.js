@@ -147,15 +147,22 @@ function castFooting(f) {
 function u_blast(f, dt) {
   const md = f.md, t = f.target, N = BLAST_SHOTS, gap = BLAST_GAP, R = REACH.blast;
   const ledge = castFooting(f);
+  const was = f.facing;
   if (t && t.alive) f.facing = sgn(t.x - f.x);
   f.vx = approach(f.vx, 0, 600 * dt);
-  const k = Math.floor(f.st / gap);
+  // While the drawn body turns round, its hand is on the other side: a shot due then waits, and the rest
+  // of the volley with it, by no more than the volley takes (#924). Counted here, not read off the drawn
+  // body, since a fight runs the same with nothing drawn
+  md.turn = f.facing !== was ? TURN_VIEW : md.turn - dt;
+  const hold = md.turn > 0 && md.wait < N * gap && Math.floor((f.st - md.wait) / gap) >= md.fired;
+  if (hold) md.wait += dt;
+  const st = f.st - md.wait, k = Math.floor(st / gap);
   if (k < N) {
     // Each shot from the hand of its aim, the two taking turns. The arm is out as its shot leaves:
     // the pose is the aim's in the step a shot fires, so the shot leaves from where the hand is
     // drawn, as the reach model takes it; eased out from the guard, the first shot left about 15
     // ahead of the hand (#626)
-    const [pose, hand] = R.aims[k % 2], fire = k >= md.fired && f.W;
+    const [pose, hand] = R.aims[k % 2], fire = !hold && k >= md.fired && f.W;
     lerpPose(f.pose, pose, fire ? 1 : Math.min(1, dt * 30), f.pose);
     f.aura = 0.6;
     if (fire) {
@@ -182,7 +189,7 @@ function u_blast(f, dt) {
     }
   } else {
     lerpPose(f.pose, GUARD, Math.min(1, dt * 10), f.pose);
-    if (f.st > N * gap + 0.25) f.endMove();
+    if (st > N * gap + 0.25) f.endMove();
   }
   f.keepOnLedge(ledge, dt);
 }

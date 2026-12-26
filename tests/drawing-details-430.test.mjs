@@ -250,7 +250,7 @@ test('a firing beam throws white sparks where it ends (#430)', () => {
 
 test('each blast shot leaves 3 white sparks at the hand (#430)', () => {
   const w = quiet();
-  const f = caster(w, 'blast', { fired: 0 }, 0);
+  const f = caster(w, 'blast', { fired: 0, wait: 0, turn: 0 }, 0);
   f.updAttack(0.016);
   assert.equal(w.game.shots.length, 1, 'no shot');
   const s = sparksOf(w, '#ffffff');

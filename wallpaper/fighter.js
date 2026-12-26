@@ -549,7 +549,7 @@ class Fighter extends DrawnBody {
     if (this.move) this.clearMove();
     this.setState('attack'); this.move = m; this.nextMove = null; this.reachT = 0;
     this.hitDone = false; this.prevHP = null; this.from = clonePose(this.pose);
-    this.md = { ph: INIT_PHASE[m.type], next: 0.05, fired: 0 };
+    this.md = { ph: INIT_PHASE[m.type], next: 0.05, fired: 0, wait: 0, turn: 0 };
     stats.att[m.id] = (stats.att[m.id] || 0) + 1;
     if (m.staff && this.held) this.held.n--;
     if (!m.type && !surprise) this.warn(m.range[1] + 15, !!m.grab);
