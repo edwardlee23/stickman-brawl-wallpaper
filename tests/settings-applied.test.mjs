@@ -247,7 +247,7 @@ test('the finish zooms about the knocked-out fighter, keeping its hip at the sam
     const zoomed = ts.reduce((m, t) => (t[0] > m[0] ? t : m));
     const plain = ts[ts.length - 1];   // the score and win text are drawn unzoomed
     if (zoomed[0] < plain[0] * 1.1) continue;
-    const hip = w.f.rag.pts.hip;
+    const { hip } = w.f.V;   // As it is drawn, between two steps (#879)
     const at = t => [t[0] * hip.x + t[4], t[3] * hip.y + t[5]];
     const [zx, zy] = at(zoomed), [px, py] = at(plain);
     assert.ok(Math.abs(zx - px) < 1e-6 && Math.abs(zy - py) < 1e-6,
