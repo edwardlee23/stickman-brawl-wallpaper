@@ -183,7 +183,7 @@ function updateItems(dt) {
   if (!cfg.items) { if (items.length || itemTimer !== null) clearItems(true); return; }
   for (const f of fighters) {
     if (!f.held) continue;
-    // A knockout drops it; a staff goes once its last strike ends, or once no striking style is on
+    // It disappears with a knockout; a staff goes once its last strike ends, or once no striking style is on
     if (!f.alive || (f.held.kind === 'staff' && (f.held.n <= 0 || !staffUsable()) && !(f.move && f.move.staff))) { f.held = null; continue; }
     // A boomerang is thrown once at a target in range on the same line
     const t = f.target;
