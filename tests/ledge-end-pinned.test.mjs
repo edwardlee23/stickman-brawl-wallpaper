@@ -37,3 +37,21 @@ for (const side of [1, -1]) test(`a fighter 10 px from a ledge's ${side > 0 ? 'l
     assert.ok(repicked, `seed ${seed}: still waiting for room for the sidekick`);
   }
 });
+
+// On a ledge too short for any move a style has, the end is walked off instead (issue #906): a
+// fireball needs 90 and the ledges here are 74 wide
+test('with Magic alone on ledges too short for it, a fight goes on', () => {
+  const off = Object.fromEntries(['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'].map(s => ['style' + s, { value: s === 'magic' }]));
+  for (const seed of [1, 2]) {
+    const { game } = loadMain({ seed, search: '?count=6&mode=ffa', width: 1280, height: 1024, look: false, properties: { platforms: { value: true }, figurescale: { value: 200 }, ...off } });
+    assert.ok(game.platforms.length && game.platforms.every(p => p.x1 - p.x0 < 90));
+    let hp = 0, quiet = 0, most = 0;
+    for (let i = 0; i < 60 * 180; i++) {
+      game.update(DT);
+      const now = game.fighters.reduce((n, f) => n + f.hp, 0);
+      quiet = now === hp ? quiet + DT : 0; hp = now;
+      most = Math.max(most, quiet);
+    }
+    assert.ok(most < 30, `seed ${seed}: nobody was hit for ${most.toFixed(0)} s`);
+  }
+});
