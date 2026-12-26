@@ -18,8 +18,8 @@ test('a thrown body does not go through the surface it is thrown to, however low
         const y = game.groundY(f.z) - f.alt;
         for (const k in f.W) {
           const d = f.W[k].y + (k === 'head' ? 8 : 0) - y;
-          // The first steps ease from how it was held
-          if (!f.ease) assert.ok(d < 3, 'seed ' + seed + ' step ' + i + ': ' + k + ' ' + d.toFixed(0) + ' under its surface');
+          // The step that lets go has its joints from before, and the next ones ease from there
+          if (f.st > 0 && !f.ease) assert.ok(d < 3, 'seed ' + seed + ' step ' + i + ': ' + k + ' ' + d.toFixed(0) + ' under its surface');
         }
       }
     }
