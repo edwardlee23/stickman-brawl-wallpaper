@@ -205,6 +205,7 @@
   "tests/query-long-number.test.mjs": 4.1,
   "tests/query-strict.test.mjs": 5,
   "tests/query.test.mjs": 4.3,
+  "tests/ragdoll-foot-920.test.mjs": 0.6,
   "tests/ragdoll-head.test.mjs": 4.1,
   "tests/ragdoll-hitbox-pins.test.mjs": 4.1,
   "tests/ragdoll-ledge-end.test.mjs": 49.8,
