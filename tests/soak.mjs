@@ -379,19 +379,21 @@ function notFinite(o, at, bad) {
 export const INVARIANTS = [
   {
     id: 'finite',
-    about: "Every fighter's position, speed and joints, and every number of an item, a prop, a shot and an effect, are finite: the rules below compare with >, which is false for NaN, so none of them sees one (#757, #791)",
+    about: "Every fighter's position, speed, health and joints, and every number of an item, a prop, a shot and an effect, are finite: the rules below compare with >, which is false for NaN, so none of them sees one (#757, #791)",
     check({ fighters, game }) {
       const out = [];
       for (const [what, list, keys] of [['an item', game.items, ['x', 'z', 'alt', 'va', 't']], ['a prop', game.props, ['x', 'y', 'z', 'w', 'h']],
         ['a shot', game.shots, ['x', 'y', 'z', 'vx', 'vy', 'life']], ['an effect', game.fx, ['t', 'dur']]]) {
         for (const o of list) {
-          const bad = keys.filter((k) => typeof o[k] !== 'number').map((k) => k + ' ' + o[k]);   // Missing
+          // Every effect but a flash and a bolt, which has its points, is drawn at a place, a ring between two radii (#913)
+          const more = what !== 'an effect' || o.type === 'flash' || o.type === 'bolt' ? [] : o.type === 'ring' ? ['x', 'y', 'r0', 'r1'] : ['x', 'y'];
+          const bad = [...keys, ...more].filter((k) => typeof o[k] !== 'number').map((k) => k + ' ' + o[k]);   // Missing
           notFinite(o, '', bad);
           if (bad.length) out.push(what + ' (' + (o.kind || o.type || 'blast') + ') has ' + bad.slice(0, 5).join('; '));
         }
       }
       for (const f of fighters) {
-        const bad = ['x', 'z', 'alt', 'vx', 'va', 'vz'].filter((k) => !Number.isFinite(f[k])).map((k) => k + ' ' + f[k]);
+        const bad = ['x', 'z', 'alt', 'vx', 'va', 'vz', 'hp'].filter((k) => !Number.isFinite(f[k])).map((k) => k + ' ' + f[k]);
         for (const [k, j] of Object.entries((f.rag ? f.rag.pts : f.W) || {})) {
           if (!Number.isFinite(j.x) || !Number.isFinite(j.y)) bad.push(k + ' at ' + j.x + ', ' + j.y);
         }

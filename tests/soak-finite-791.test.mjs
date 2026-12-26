@@ -45,6 +45,11 @@ test('the finite rule reads every number of them, those in their lists too, and 
     assert.equal(says({ fx: [{ ...effect, t: bad }] }), 1, 'effect t ' + bad);
   }
   assert.equal(says({ fx: [{ ...effect, lines: [[[1, 2], [3, NaN]]] }] }), 1);
+  // Where an effect is drawn, and how large a ring is, must be there (#913)
+  const ring = { type: 'ring', t: 0, dur: 1, x: 1, y: 2, r0: 3, r1: 4 };
+  assert.equal(says({ fx: [ring, { type: 'bolt', t: 0, dur: 1, pts: [[1, 2]] }] }), 0);
+  for (const k of ['x', 'y', 'r0', 'r1']) assert.equal(says({ fx: [{ ...ring, [k]: undefined }] }), 1, 'a ring with no ' + k);
+  assert.equal(says({ fx: [{ ...effect, x: undefined }] }), 1, 'a crack with no x');
   assert.equal(says({ fx: [{ type: 'debris', t: 0, dur: 1, x: 1, y: 2, bits: [{ vx: 1, tl: NaN }] }] }), 1);
 });
 
@@ -67,7 +72,7 @@ const S = { floorTop: 500, worldH: 600, DEPTH: 80, DEBRIS_G: 900, PROP_D: 20, ro
 // head to the right or, with dir -1, to the left
 const stand = (x, y = 520) => ({ hip: { x, y: y - 40 }, sh: { x, y: y - 75 }, head: { x, y: y - 90 } });
 const lie = (x, y = 520, dir = 1) => ({ hip: { x, y: y - 2 }, sh: { x: x + 34 * dir, y: y - 2 }, head: { x: x + 46 * dir, y: y - 8 } });
-const body = (o) => ({ id: 0, state: 'idle', alive: true, move: null, x: 450, z: 20, alt: 0, vx: 0, va: 0, vz: 0, alpha: 1, rot: 0, dash: 0, aura: 0, ease: null,
+const body = (o) => ({ hp: 100, id: 0, state: 'idle', alive: true, move: null, x: 450, z: 20, alt: 0, vx: 0, va: 0, vz: 0, alpha: 1, rot: 0, dash: 0, aura: 0, ease: null,
   W: stand(450), aloft: () => false, surfaceAlt: () => 0, ...o });
 // A step's view: fighter f, what it was the step before, and what else differs from a quiet step
 const view = (f, was, more) => ({ game: GAME, S, fighters: f ? [f] : [], prev: new Map(was ? [[f, was]] : []), fresh: [], still: false, displaced: new Map(), moved: null, ...more });

@@ -53,3 +53,13 @@ test('a tumbling fighter that is thrown is drawn as it is held in the step of th
     assert.ok(off < 12, id + ' after ' + n + ' steps, facing ' + facing + ': the head is drawn ' + off.toFixed(0) + ' from where it is');
   }
 });
+
+test('a body whose joints are taken again in the middle of a turn is not turned any farther (#913)', () => {
+  const { game, b } = setup();
+  b.launch(60, 420);
+  for (let i = 0; i < 6; i++) game.update(DT);
+  b.ease = null; b.face = 0.2;
+  b.retake();
+  assert.equal(b.ease, null);
+  assert.equal(b.face, 0.2);
+});
