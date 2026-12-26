@@ -236,6 +236,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `scripts/bench.mjs` | Times frames (update, render, paint) at 1080p and 4K with every heavy setting on; needs Playwright. |
 | `scripts/serve.mjs` | Serves `wallpaper/` on 127.0.0.1 for a browser; the recorders and the benchmark use it too. |
 | `scripts/check-syntax.mjs` | Syntax check of every module, the first step of `npm run check`. |
+| `scripts/soak.mjs` | Runs the soak test's matrix (`tests/soak.mjs`), whole or one case. |
 | `scripts/mutate.mjs`, `scripts/mutate-hooks.mjs`, `scripts/mutate-accepted.json` | The mutation runner; its test reporter and coverage; the survivors that need no test, with the reason for each. |
 | `scripts/shard.mjs`, `scripts/shard-times.json` | Split the test files into CI's two shards by how long each takes; `--measure` times them again. |
 | `tests/` | `node:test` tests: behavior simulations of fights, frames and sound, plus checks that the files agree with each other. |
