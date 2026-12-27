@@ -35,11 +35,14 @@ function changed(f, was, over) {
   return was.starts !== f.starts || was.move !== f.move || was.ph !== (f.md ? f.md.ph : undefined) || was.facing !== f.facing || was.side !== f.fallSign || (was.spin && !f.spin) ||
     (over !== was.over && (isFloor(was.over) || ledges().includes(was.over)));   // Or its ledge was laid out anew
 }
+// How far up its speed carried f in dt: nowhere while it is on a surface, which stops a slam that turned
+// down and landed in one step with the speed of its fall still on it (#938)
+const rise = (f, dt) => (f.aloft() ? f.va * dt : 0);
 // Whether f's own joints J jumped from where the last step left them; c, that it changed. A lying body is
 // slid at once with no change too, along its ledge or in from a wall: its hip shows it, while its head
 // comes down fast at its own pace
 function jumped(f, J, was, c, over) {
-  const dt = f.time - was.time, far = (k) => Math.hypot(J[k].x - was.J[k].x - f.vx * dt, J[k].y - was.J[k].y + f.va * dt);
+  const dt = f.time - was.time, far = (k) => Math.hypot(J[k].x - was.J[k].x - f.vx * dt, J[k].y - was.J[k].y + rise(f, dt));
   if (!c) return LYING.has(f.state) && far('hip') > JUMP;
   const slid = LYING.has(f.state) || over !== was.over;
   return far('hip') > (!dt ? STILL : slid ? SLIDE : JUMP) || Math.max(far('head'), far('sh')) > (dt ? JUMP : STILL);
@@ -95,7 +98,7 @@ function startEase(f, J, was) {
   // turn, the other way (#803)
   const over = fac * now < 0 && (LYING.has(f.state) || Math.abs(wrap(a)) > TILT);
   if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; }
-  const e = f.ease = { t: 0, secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - f.va * dt - J.hip.y,
+  const e = f.ease = { t: 0, secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - rise(f, dt) - J.hip.y,
     a: wrap(a - f.rot), fac, pose, over };
   const o = outside(f, shape(f, J, f.pose, e, 1), J);
   // A ledge it comes up through is easy to be under for a while; the floor is not
