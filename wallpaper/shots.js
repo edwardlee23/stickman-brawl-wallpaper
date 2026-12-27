@@ -71,10 +71,11 @@ function hitBody(s, { e, zone }) {
   if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: s.y + 10, dur: 0.5 });
 }
 // Whether more shots of fan are still coming at f: one still being fired, or one in flight towards it.
-// f itself is left out: a shield the fan broke keeps the fan in its own md.fan.
+// f itself is left out: a shield the fan broke keeps the fan in its own md.fan. So is every other
+// shield the fan broke, or two of them would each wait for the other (#940).
 function fanComing(fan, f) {
   if (!fan) return false;
-  if (fighters.some(x => x !== f && x.state === 'attack' && x.md && x.md.fan === fan)) return true;
+  if (fighters.some(x => x.state === 'attack' && x.move.type !== 'shield' && x.md && x.md.fan === fan)) return true;
   return shots.some(s => s.fan === fan && sgn(f.x - s.x) === sgn(s.vx));
 }
 // The small ring and sparks of a shot that ends
