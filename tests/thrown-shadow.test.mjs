@@ -20,7 +20,8 @@ function load() {
 function shadowAt(game, ellipses, x) {
   ellipses.length = 0;
   game.render();
-  const s = ellipses.filter(e => Math.abs(e[0] - x) < 1e-6 && e[2] > 1 && e[2] <= 14);
+  // 14 by 2.5 at its widest, which tells it from the ring of a landing around the same spot (#939)
+  const s = ellipses.filter(e => Math.abs(e[0] - x) < 1e-6 && Math.abs(e[3] / e[2] - 2.5 / 14) < 1e-9);
   assert.equal(s.length, 1, 'one shadow under x ' + x);
   return s[0][2];
 }
@@ -49,5 +50,5 @@ test('a body thrown over the shoulder casts a shadow that shrinks with its hip h
   assert.ok(peak > 150, 'the throw peaks ' + peak.toFixed(0) + ' above the floor');
   assert.equal(e.state, 'down', 'the body has landed');
   e.W = e.joints();
-  assert.ok(shadowAt(game, ellipses, e.x) > 13.9, 'a landed body casts a full-size shadow');
+  assert.ok(shadowAt(game, ellipses, e.W.hip.x) > 13.9, 'a landed body casts a full-size shadow');
 });

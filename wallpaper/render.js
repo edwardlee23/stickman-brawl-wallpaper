@@ -659,6 +659,9 @@ function drawScene() {
     if (f.invis) continue;
     const J = f.rag && (f.V ?? f.rag.pts);   // A ragdoll as it is drawn, between two steps (#879)
     const x = J ? J.hip.x : f.state === 'thrown' ? f.th.hx : f.x;
+    // Drawn under the hip of the body as it is drawn, so it goes no farther than the body does as
+    // f.x becomes the feet of a landed body, and lies under its middle (issue #939)
+    const hip = (J || f.V || f.W)?.hip.x ?? x;
     // On the surface under it, the floor or a platform top, as an item's shadow is (issue #173)
     const s = platformAlt(x, f.z, J ? J.hip.y : groundY(f.z) - f.alt);
     // A ragdoll's height is that of its lowest point now, since ko() leaves f.alt as it was (issue #218)
@@ -669,7 +672,7 @@ function drawScene() {
     const k = 1 - Math.min(0.7, Math.max(0, h - s) / 300);
     // Fades with the fighter, as its health bar and crown do (issue #218)
     ctx.globalAlpha = 0.12 * k * f.alpha; ctx.fillStyle = lineInk(0.12);
-    ctx.beginPath(); ctx.ellipse(x, groundY(f.z) - s, 14 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hip, groundY(f.z) - s, 14 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
   // A held item is drawn with its holder, so a fighter in front covers it (issue #251)
