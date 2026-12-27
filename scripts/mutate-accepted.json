@@ -28,5 +28,11 @@
     "line": "if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {",
     "change": "0 -> 1",
     "reason": "Makes no difference: md.dir is -1 or 1."
+  },
+  {
+    "file": "specials.js",
+    "line": "f.hitDone = true; f.hover = false; f.vz = 0; f.va = 320; f.vx = -side * 120;",
+    "change": "remove f.hover = false",
+    "reason": "Makes no difference: the endMove() on the next line ends the hover, as MOVE_FIELDS says (fighter.js)."
   }
 ]
