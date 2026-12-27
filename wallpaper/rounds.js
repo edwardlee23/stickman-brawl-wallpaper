@@ -1,5 +1,5 @@
 // Rounds: the round's state, the score board, round rules and the tournament (issue #620)
-import { cfg, teamCount, SEED } from './config.js';
+import { cfg, teamCount, onSides, SEED } from './config.js';
 import { clamp, mulberry, setFightRand, rand, pick } from './util.js';
 import { L, GUARD, lerpPose, VICTORY } from './skeleton.js';
 import {
@@ -179,10 +179,16 @@ function checkRound(dt, real = dt) {
   ladderStepIn();
   // Tournament: only the two in the match count; the fighters waiting at the sides are not in it
   const bout = inBout();
-  const sides = new Set(bout.map(f => (teamCount() ? f.team : f.id)));
+  const sides = new Set(bout.map(f => (onSides() ? f.team : f.id)));
   if (sides.size <= 1) {
     roundOver = true; roundTimer = 4.5; stats.rounds++; sfx('win', worldW / 2);
-    const w = bout.find(f => f.hp > 0) ?? null;
+    let w = bout.find(f => f.hp > 0) ?? null;
+    const boss = fighters.find(f => f.boss);
+    // Whoever took the boss down wins a Boss round, standing or not, and is the next boss (#936)
+    if (boss && w) {
+      if (w !== boss) w = boss.hurtBy ?? w;
+      bossId = w.id;
+    }
     roundWinner = w;
     undecided = { wins: score.wins.slice(), tourney: tourney && { ...tourney, rounds: tourney.rounds.map(ms => ms.map(m => ({ ...m }))) } };
     scoreWin(w);
@@ -202,9 +208,15 @@ function checkRound(dt, real = dt) {
 // health and a crown, and everyone else targets it first. Ladder: two fighters fight at a time
 // while the rest wait at the sides cheering; the winner stays and the next steps in. Survival:
 // a round's winners keep their health into the next round, unless below 15%. Tournament: a
-// single-elimination bracket, one match a round (see tourneyNew). King, Ladder and Tournament
-// are free-for-all rules: in teams mode they behave like Normal.
-let ladderQueue = [], lastKing = -1, tourney = null;
+// single-elimination bracket, one match a round (see tourneyNew). Boss: one fighter against all the
+// others (issue #936). King, Boss, Ladder and Tournament are free-for-all rules: in teams mode they
+// behave like Normal.
+let ladderQueue = [], lastKing = -1, bossId = -1, tourney = null;
+// A boss's health against one other fighter, and what each one more adds to its health and to how
+// hard it hits, less for each as the crowd grows (crowd ** BOSS_CROWD). Found by simulation, so that it
+// wins about half of its rounds against 1 to 15 others: against one, 60 health is made up for by its
+// pace and by the hits it shrugs off (BOSS_PACE and BOSS_POISE in fighter.js).
+const BOSS_HP = 60, BOSS_HP_MORE = 120, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86;
 function applyRoundRules(prev, decided) {
   ladderQueue = [];
   if (cfg.rules !== 'tournament' || teamCount()) tourney = null;
@@ -219,6 +231,12 @@ function applyRoundRules(prev, decided) {
     // A new king each round where there is a choice
     const k = pick(fighters.filter(f => f.id !== lastKing));
     k.king = true; k.maxHp = k.hp = 200; lastKing = k.id;
+  } else if (cfg.rules === 'boss') {
+    // The one who won the last Boss round (checkRound), so a boss that wins stays; a round cut short keeps its boss
+    const b = fighters[bossId] ?? pick(fighters), crowd = (fighters.length - 2) ** BOSS_CROWD;
+    b.boss = true; bossId = b.id;
+    b.maxHp = b.hp = BOSS_HP + BOSS_HP_MORE * crowd; b.might = 1 + BOSS_MIGHT_MORE * crowd;
+    for (const f of fighters) f.team = f === b ? 0 : 1;
   } else if (cfg.rules === 'ladder') {
     // Fisher-Yates: a sort with a random comparator is biased toward the starting order (issue #311)
     const order = fighters.slice();
@@ -419,9 +437,27 @@ function drawCrown(J, alpha) {
   ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.globalAlpha = 1;
 }
+// A boss's horns (issue #936), one curving up from each side of the head; placed and faded as the
+// crown is, and no higher, so the health bar stays clear of them
+function drawHorns(J, alpha) {
+  const h = J.head, dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1;
+  const ux = dx / d, uy = dy / d;
+  const x = h.x + ux * (L.head + 1), y = h.y + uy * (L.head + 1);
+  const at = (a, b) => [x - uy * a - ux * b, y + ux * a - uy * b];
+  ctx.globalAlpha = alpha; ctx.fillStyle = '#ff5a4d'; ctx.lineWidth = 1;
+  ctx.strokeStyle = ink('#8f1d14');
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(...at(s * 2.5, 0.5));
+    ctx.quadraticCurveTo(...at(s * 8, -1), ...at(s * 9, -7));
+    ctx.quadraticCurveTo(...at(s * 13, 1), ...at(s * 7, 4.5));
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
 
 export {
   roundOver, roundTimer, roundTime, setRoundTime, score, fitFont, drawScore, newRound, winnerText,
   winnerColor, checkRound, dealStyles, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting,
-  ruleTarget, roundRulesStep, drawCrown
+  ruleTarget, roundRulesStep, drawCrown, drawHorns
 };

@@ -113,11 +113,17 @@ const STATE_ENTER = {
   ko: { dash: 0, trailOn: true },
   wait: {},
 };
+// The share of plain hits a boss takes on its feet without a flinch (issue #936)
+const BOSS_POISE = 0.8;
+// How much sooner than others a boss strikes again; how many of the others go for it at once, and how far off
+// the rest wait
+const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
 class Fighter extends DrawnBody {
   constructor(id, x, z, team, hue) {
     super();
     Object.assign(this, { id, x, z, team, hue });
-    this.maxHp = 100;                     // Full health; a king has double
+    this.maxHp = 100;                     // Full health; a king has double, a boss more
+    this.might = 1; this.hurtBy = null;   // How much harder it hits than others (a boss), and who took health from it last
     this.hp = 100; this.facing = 1; this.vx = 0; this.vz = 0; this.alt = 0; this.va = 0;
     this.starts = 0;                      // States it has started: a hit in a flinch starts another
     this.setState('idle'); this.dur = 0; this.time = rand(0, 10);
@@ -348,7 +354,7 @@ class Fighter extends DrawnBody {
     // Back on its feet by any path (getup, a thaw, a hold hit, a special's landing): the
     // juggle count and the air dash and double jump start over
     this.juggle = 0; this.dashed = false; this.dj = false;
-    this.retarget -= dt; this.cool -= dt * musicTempo();
+    this.retarget -= dt; this.cool -= dt * musicTempo() * (this.boss ? BOSS_PACE : 1);
     let t = this.target;
     if (!t || !t.alive || this.retarget <= 0) { t = this.target = pickTarget(this); this.retarget = rand(1.2, 3); }
     // A sidestep in depth (#416) slows to a stop in about a third of a second
@@ -387,7 +393,9 @@ class Fighter extends DrawnBody {
       }
       if (this.standoff > 0 && (!t.hittable || m.type || m.grab)) this.standoff = 0;
       let dir;
+      const waits = this.waitsTurn(t);
       if (!t.hittable) dir = dist < 60 ? -1 : dist > 90 ? 1 : 0;
+      else if (waits) dir = dist < RAID_RING - 15 ? -1 : dist > RAID_RING + this.id * 6 ? 1 : Math.sin(this.time * 2.3 + this.id) * 0.35;
       else if (this.standoff > 0) {
         dir = dist < this.standoffD - 8 ? -1 : dist > this.standoffD + 8 ? 1 : Math.sin(this.time * 2.3 + this.id) * 0.35;
         this.standoff -= dt;
@@ -406,7 +414,7 @@ class Fighter extends DrawnBody {
       // (#421), is waited out for as long, then replaced too (#459)
       const unfit = m.type && !reachable(this, m, t);
       this.reachT = t.hittable && (dist < m.range[0] || dist > m.range[1] || unfit) ? this.reachT + dt : 0;
-      if (this.standoff > 0) this.reachT = 0;   // Out of reach on purpose
+      if (this.standoff > 0 || waits) this.reachT = 0;   // Out of reach on purpose
       if (pinned || this.reachT > 1.5) { this.nextMove = pickMove(this, t, dist); this.reachT = 0; }
       if (pinned) {
         this.standoff = 0;
@@ -444,7 +452,7 @@ class Fighter extends DrawnBody {
         return;
       }
       // In reach from here (#626), and close to the target's depth, so a step in depth does not take it out
-      if (this.cool <= 0 && this.standoff <= 0 && t.hittable && inReach(this, m, t) && Math.abs(dz) < 9) {
+      if (this.cool <= 0 && this.standoff <= 0 && !waits && t.hittable && inReach(this, m, t) && Math.abs(dz) < 9) {
         // Walking to an item turns the fighter away; every move starts facing the target
         if (dist > 1) this.facing = sgn(dx);
         this.startMove(m);
@@ -457,6 +465,15 @@ class Fighter extends DrawnBody {
     const b = Math.sin(this.time * 7 + this.id);
     tp.kF += b * 0.07; tp.kB += b * 0.07; tp.t += b * 0.02;
     lerpPose(this.pose, tp, Math.min(1, dt * 14), this.pose);
+  }
+
+  // In a Boss round the others go in a few at a time and the rest hold off in a ring round the boss,
+  // as in a film: all fifteen at once would beat any boss down in one pile (issue #936)
+  waitsTurn(t) {
+    if (!t.boss) return false;
+    let n = 0;
+    for (const o of fighters) if (o !== this && !o.boss && o.state === 'attack' && ++n >= RAID_AT_ONCE) return true;
+    return false;
   }
 
   // The end of a standoff: a short dash that stops in the middle of move m's reach, from dist
@@ -875,7 +892,7 @@ class Fighter extends DrawnBody {
   applyGrab(e) {
     const m = this.move, af = this.facing, keep = keepTumble(e);
     if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
-    e.loseHp(m.dmg * rand(0.9, 1.1)); e.flash = 0.12; e.clearMove();
+    e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12; e.clearMove();
     e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1; stats.throws++;
     spawnSparks(e.W.sh.x, e.W.sh.y, '#ffe28a', 6);
@@ -963,7 +980,7 @@ class Fighter extends DrawnBody {
 
   // Every loss of health goes through here: it restarts the round's time-out, which ends only a
   // round in which nobody is hurt (issue #744)
-  loseHp(n) { this.hp -= n; setRoundTime(0); }
+  loseHp(n, by) { this.hp -= n * by.might; this.hurtBy = by; setRoundTime(0); }
 
   // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
   // Returns 'sub' when a readied substitution took the hit instead.
@@ -991,17 +1008,23 @@ class Fighter extends DrawnBody {
     if (!o.unblockable && this.state === 'block' && this.facing === -dir) {
       // A martial-arts strike blocked in time is parried, from the attacker itself (not a shot)
       if (!m.type && att === src && att.state === 'attack' && att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H); return; }
-      this.loseHp((o.dmg ?? m.dmg) * 0.15);
+      this.loseHp((o.dmg ?? m.dmg) * 0.15, src);
       this.vx = dir * (o.launch ? Math.abs(o.launch.vx) * 0.5 : (m.push || 30) * 1.2 + 60);
       spawnSparks(H.x, H.y, '#9fd4ff', 8); stats.blocked++; sfx('block', H.x);
       if (this.hp <= 0) this.ko(dir * 300, -250);
       return;
     }
     const dmg = (o.dmg ?? m.dmg) * (zone === 'head' ? 1.35 : zone === 'leg' ? 0.8 : 1) * rand(0.85, 1.15) * 0.85;
-    this.loseHp(dmg); this.flash = 0.1;
+    this.loseHp(dmg, src); this.flash = 0.1;
     // Any hit shatters the ice; another ice shard does not freeze again, so nobody is frozen in a loop
     const wasFrozen = this.state === 'frozen';
     if (wasFrozen) shatterIce(H);
+    // A boss on its feet takes most hits without so much as a flinch, or a crowd would never let it strike (#936)
+    else if (this.boss && this.hp > 0 && (this.state === 'idle' || this.state === 'attack') && !this.aloft() && rand(0, 1) < BOSS_POISE) {
+      stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
+      impact(H.x, H.y, false);
+      return;
+    }
     // A hit that launches or freezes a tumbling fighter keeps its spin; only a special's own
     // rotation is dropped (#347, #389). A wall runner turned sideways in its climb keeps its turn
     // too, and is held by its hip from where it was, so it does not stand upright in one frame (#631)

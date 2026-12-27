@@ -15,7 +15,7 @@
 import { loadMain } from './load-main.mjs';
 
 export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'];
-export const RULES = ['normal', 'king', 'ladder', 'survival', 'tournament'];
+export const RULES = ['normal', 'king', 'boss', 'ladder', 'survival', 'tournament'];
 export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280], ultrawide: [2560, 720] };
 
 // Seconds of game time a step covers: the fixed step frame() takes (#619)
@@ -134,6 +134,11 @@ export function matrix() {
   add({ rules: 'tournament', count: 5 }); add({ rules: 'tournament', count: 16 }); add({ rules: 'tournament', size: 'portrait', scale: 200 });
   add({ mode: 'teams', rules: 'tournament' });
   add({ rules: 'tournament', change: 'resize' }); add({ rules: 'tournament', change: 'settings' });
+  // Boss (#936): one against the rest at each fighter count and figure size, in a portrait world, in teams
+  // (as Normal), and with a resize and a settings change
+  for (const count of [2, 16]) add({ rules: 'boss', count }); for (const scale of [50, 200]) add({ rules: 'boss', scale });
+  add({ rules: 'boss', size: 'portrait' }); add({ mode: 'teams', rules: 'boss' });
+  add({ rules: 'boss', change: 'resize' }); add({ rules: 'boss', change: 'settings' });
   for (const change of ['resize', 'settings']) for (const size of Object.keys(SIZES)) add({ change, size });
   // Props (#625): crates and barrels at each fighter count, on the floor alone and with ledges, with the
   // shots and beams that break them, at the figure sizes and world shapes, under the round rules
@@ -190,6 +195,7 @@ export const FAST = {
     '8f ledges items all 50% landscape normal ffa steady',
     '8f ledges items all 100% landscape king teams steady',
     '8f ledges items all 100% landscape normal teams4 steady',
+    '8f ledges items all 100% landscape boss ffa steady',
     '8f flat items all 100% landscape ladder ffa steady',
     '8f ledges items all 100% landscape survival ffa steady',
     '5f ledges items all 100% landscape tournament ffa steady',

@@ -169,7 +169,12 @@ replay has no zoom and no shake.
 
 "Round rules" varies the rounds; "Normal", the default, plays them as before.
 "King" gives one fighter a round double health and a crown, and everyone else
-goes after it first. "Ladder" turns a free-for-all into one-on-one fights: the
+goes after it first. "Boss" sets one fighter against all the others, who fight
+on one side and never hurt each other. The boss has horns and heavier lines, and
+the more it faces, the more health it has and the harder it hits; it shrugs most
+hits off, and the others go in a few at a time. It wins about half its rounds. A
+boss that wins stays the boss; whoever knocks it out wins the round and is the
+next one. "Ladder" turns a free-for-all into one-on-one fights: the
 rest wait at the sides cheering, the winner stays and the next steps in. After
 a double knockout the next two step in; if only one is left waiting, it has
 nobody to fight and the round is a draw.
@@ -184,12 +189,13 @@ tournament is drawn. A match that ends in a double knockout or times out is
 fought again, and a new "Fighters" count starts a new tournament. With "Show
 score" on, a small bracket in the top right corner shows who has won and who
 fights next.
-"King", "Ladder" and "Tournament" apply to free-for-all only; in "Red vs Blue",
+"King", "Boss", "Ladder" and "Tournament" apply to free-for-all only; in "Red vs Blue",
 "3 teams" and "4 teams" they play as "Normal". A tournament of two teams would
 be a single match, and Wallpaper Engine cannot hide one choice of a list, so
 "Tournament" stays in the list there.
 
 ![King: the crowned fighter with double health](docs/images/king.png)
+![Boss: one fighter with horns against all the others](docs/images/boss.png)
 ![Ladder: two fight while the rest cheer at the sides](docs/images/ladder.gif)
 ![Tournament: a match won, and the bracket in the corner moving its winner on](docs/images/tournament.gif)
 

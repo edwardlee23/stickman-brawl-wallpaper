@@ -152,7 +152,7 @@ for (const kind of ['ice', 'hold']) {
     Object.assign(a, { x: 200 });
     e.launch(100, 500); e.launch(100, 300); e.launch(100, 200);   // Three juggles in the air
     stepUntil(game, e, () => false, 0.1);
-    e.takeHit({ facing: 1 }, game.MOVES[0], 'body', { x: e.x, y: 300 },
+    e.takeHit({ facing: 1, might: 1 }, game.MOVES[0], 'body', { x: e.x, y: 300 },
       kind === 'ice' ? { dmg: 1, freeze: 1.1 } : { dmg: 1, hold: true });
     stepUntil(game, e, () => e.state === 'idle' && e.alt === 0);
     assert.equal(e.state, 'idle');

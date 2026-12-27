@@ -11,7 +11,7 @@ import { platformAlt, drawPlatforms } from './platforms.js';
 import { DEBRIS_G } from './fx.js';
 import { musicGlow } from './music.js';
 import {
-  roundOver, roundTimer, drawScore, winnerText, winnerColor, drawBracket, drawCrown
+  roundOver, roundTimer, drawScore, winnerText, winnerColor, drawBracket, drawCrown, drawHorns
 } from './rounds.js';
 import { drawShot } from './shots.js';
 import { drawItems, drawHeld } from './items.js';
@@ -221,6 +221,8 @@ function path(...pts) {
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
   ctx.stroke();
 }
+// A boss is drawn in heavier lines than the others (issue #936)
+const BOSS_LINE = 1.8;
 const LIMB_UPPER = 0.9, LIMB_LOWER = 0.72;
 function drawSkeleton(J, col, alpha, width, headFill) {
   ctx.strokeStyle = col; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -358,8 +360,8 @@ function drawAura(f, col) {
 function drawFighter(f) {
   const J = f.V || f.W;
   if (!J || f.invis) return;
-  const col = colorOf(f);
-  for (const tr of f.trail) drawSkeleton(tr.p, col, tr.life * 0.3 * f.alpha, 2, false);
+  const col = colorOf(f), heft = f.boss ? BOSS_LINE : 1;
+  for (const tr of f.trail) drawSkeleton(tr.p, col, tr.life * 0.3 * f.alpha, 2 * heft, false);
   // Speed lines streaming behind a dashing fighter; their places come from bgHash and the
   // fighter's clock, so a paused redraw draws the same lines
   if (f.dash > 0 && Math.abs(f.vx) > 300 && !cfg.reduceMotion) {
@@ -392,15 +394,16 @@ function drawFighter(f) {
     for (const c of f.md.clones) {
       const C = {};
       for (const k of JOINTS) C[k] = { x: c.x + (J[k].x - f.x) * c.fac, y: J[k].y - c.alt };
-      drawSkeleton(C, col, 0.5 * c.a, 3, true);
+      drawSkeleton(C, col, 0.5 * c.a, 3 * heft, true);
       if (cfg.headgear) drawHeadgear(f, C, col, 0.5 * c.a, f.viewGear() * c.fac);
     }
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;
   const frozen = f.state === 'frozen';
-  drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, base, 3.2, true);
+  drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, base, 3.2 * heft, true);
   if (cfg.headgear) drawHeadgear(f, J, col, base);
   if (f.king && f.alive) drawCrown(J, f.alpha);
+  if (f.boss && f.alive) drawHorns(J, f.alpha);
   if (frozen) {
     // A block of ice around the body, its outline as readable as the body on any backdrop (#748)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;

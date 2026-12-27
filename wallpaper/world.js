@@ -1,7 +1,7 @@
 // The canvas and the world's size, the resize, and the fight's shared state: the fighters,
 // screen shake, hit stops, slow motion and stats (issue #620). Other modules change this state
 // through its setters, as an imported binding cannot be assigned.
-import { cfg, teamCount } from './config.js';
+import { cfg, onSides } from './config.js';
 import { clamp, ease } from './util.js';
 import { VICTORIES } from './skeleton.js';
 import { FLOOR, layoutPlatforms, relandThrows, placeOn, surfaceUnder, topY } from './platforms.js';
@@ -121,7 +121,7 @@ const SOLID = new Set(['idle', 'attack', 'hit', 'block', 'frozen']);
 // States in which a fighter lies or turns between lying and standing, kept inside the walls (issue #244)
 const LYING = new Set(['fall', 'down', 'getup']);
 const SUB_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States a substitution can be made from
-const isEnemy = (a, b) => a !== b && (teamCount() ? a.team !== b.team : true);
+const isEnemy = (a, b) => a !== b && (!onSides() || a.team !== b.team);
 
 let fighters = [];
 function setFighters(v) { fighters = v; }

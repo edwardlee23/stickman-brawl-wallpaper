@@ -124,7 +124,7 @@ test('a fighter hit may leave a log behind and appear behind the attacker, then 
 
 test('a substitution is used once, against the attacker it was readied for, and expires', () => {
   const { game, a, e } = load();
-  const c = { facing: 1 };   // Someone other than the attacker the substitution was readied for
+  const c = { facing: 1, might: 1 };   // Someone other than the attacker the substitution was readied for
   assert.ok(hitUntilSubstitute(game, a, e, 400));
   let hp = e.hp;
   Object.assign(e, { state: 'idle', move: null, md: null });
