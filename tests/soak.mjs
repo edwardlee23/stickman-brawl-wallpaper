@@ -16,7 +16,7 @@ import { loadMain } from './load-main.mjs';
 
 export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'];
 export const RULES = ['normal', 'king', 'ladder', 'survival', 'tournament'];
-export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280] };
+export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280], ultrawide: [2560, 720] };
 
 // Seconds of game time a step covers: the fixed step frame() takes (#619)
 export const DT = 1 / 60;
@@ -106,6 +106,8 @@ const boneThrough = (r, [a, b], q, m) => {
   const x = U.x + (D.x - U.x) * (q.y - U.y) / (D.y - U.y);
   return x > q.x0 + m && x < q.x1 - m;
 };
+// Whether an ease f started this step took joint k, of radius r, from over the top of ledge q, where the last step p left it
+const tookFrom = (f, p, k, r, q) => !!(p && p.ease !== f.ease && p.J && p.J[k]) && p.J[k].x > q.x0 && p.J[k].x < q.x1 && p.J[k].y + r <= q.y + 1;
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
   ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
   ' get weather() { return weather; }, get weatherT() { return weatherT; } };';
@@ -542,8 +544,9 @@ export const INVARIANTS = [
           const r = k === 'head' ? L.head : 0;
           if (lifted && !ledge && j.y + r - floor > TOL.sink) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - floor).toFixed(1) + ' below the floor');
           // A tumbling body come over a ledge's top is lifted onto it over a few steps: until then
-          // it may hang under it by what is left of the lift (ease.js, #818)
-          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y - (f.ease ? f.ease.lift * easeLeft(f) : 0) > TOL.ledgeSink) {
+          // it may hang under it by what is left of the lift (ease.js, #818), but an ease
+          // that starts pulls no joint that was over the top down through it (#938)
+          if (ledge && j.x > ledge.x0 && j.x < ledge.x1 && j.y + r - ledge.y - (f.ease && !tookFrom(f, prev.get(f), k, r, ledge) ? f.ease.lift * easeLeft(f) : 0) > TOL.ledgeSink) {
             out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - ledge.y).toFixed(1) + ' below the top of its ledge');
           }
         }
@@ -818,7 +821,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
-        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade,
+        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade, ease: f.ease,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,
