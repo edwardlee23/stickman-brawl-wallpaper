@@ -619,8 +619,10 @@ function u_wallrun(f, dt) {
     if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {
       f.facing = md.dir; md.prev = null;
     }
-    // End on landing, hitting the other wall, or flying too long
-    if (!f.aloft() || f.st - md.t0 > 1.6 ||
+    // End on landing, hitting the other wall, or flying too long. Landing is coming down onto a surface:
+    // level along the ceiling the feet pass a side ledge at the height of its top, on the way to a target
+    // farther along it (#937)
+    if ((!f.aloft() && f.va < 0) || f.st - md.t0 > 1.6 ||
         (f.st - md.t0 > 0.2 && atWall(f.x))) {
       f.hover = false; f.vz = 0;
       f.endMove();
