@@ -187,7 +187,7 @@ function checkRound(dt, real = dt) {
     // Whoever took the boss down wins a Boss round, standing or not, and is the next boss (#936)
     if (boss && w) {
       if (w !== boss) w = boss.hurtBy ?? w;
-      bossId = w.id;
+      bossWins = w === boss ? bossWins + 1 : 0; bossId = w.id;
     }
     roundWinner = w;
     undecided = { wins: score.wins.slice(), tourney: tourney && { ...tourney, rounds: tourney.rounds.map(ms => ms.map(m => ({ ...m }))) } };
@@ -211,12 +211,14 @@ function checkRound(dt, real = dt) {
 // single-elimination bracket, one match a round (see tourneyNew). Boss: one fighter against all the
 // others (issue #936). King, Boss, Ladder and Tournament are free-for-all rules: in teams mode they
 // behave like Normal.
-let ladderQueue = [], lastKing = -1, bossId = -1, tourney = null;
+let ladderQueue = [], lastKing = -1, bossId = -1, bossWins = 0, tourney = null;
 // A boss's health against one other fighter, and what each one more adds to its health and to how
 // hard it hits, less for each as the crowd grows (crowd ** BOSS_CROWD). Found by simulation, so that it
 // wins about half of its rounds against 1 to 15 others: against one, 60 health is made up for by its
-// pace and by the hits it shrugs off (BOSS_PACE and BOSS_POISE in fighter.js).
-const BOSS_HP = 60, BOSS_HP_MORE = 120, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86;
+// pace and by the hits it shrugs off (BOSS_PACE and BOSS_POISE in fighter.js). That holds with every style
+// on; with only martial arts, say, it would win nearly every round, so each round it wins in a row
+// (bossWins) leaves it BOSS_WEAR of its strength, until the others can take it down (issue #949).
+const BOSS_HP = 60, BOSS_HP_MORE = 120, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86, BOSS_WEAR = 0.8;
 function applyRoundRules(prev, decided) {
   ladderQueue = [];
   if (cfg.rules !== 'tournament' || teamCount()) tourney = null;
@@ -233,9 +235,10 @@ function applyRoundRules(prev, decided) {
     k.king = true; k.maxHp = k.hp = 200; lastKing = k.id;
   } else if (cfg.rules === 'boss') {
     // The one who won the last Boss round (checkRound), so a boss that wins stays; a round cut short keeps its boss
-    const b = fighters[bossId] ?? pick(fighters), crowd = (fighters.length - 2) ** BOSS_CROWD;
+    if (!fighters[bossId]) bossWins = 0;
+    const b = fighters[bossId] ?? pick(fighters), crowd = (fighters.length - 2) ** BOSS_CROWD, wear = BOSS_WEAR ** bossWins;
     b.boss = true; bossId = b.id;
-    b.maxHp = b.hp = BOSS_HP + BOSS_HP_MORE * crowd; b.might = 1 + BOSS_MIGHT_MORE * crowd;
+    b.maxHp = b.hp = (BOSS_HP + BOSS_HP_MORE * crowd) * wear; b.might = 1 + BOSS_MIGHT_MORE * crowd * wear;
     for (const f of fighters) f.team = f === b ? 0 : 1;
   } else if (cfg.rules === 'ladder') {
     // Fisher-Yates: a sort with a random comparator is biased toward the starting order (issue #311)

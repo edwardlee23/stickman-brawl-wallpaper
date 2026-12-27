@@ -109,7 +109,7 @@ const boneThrough = (r, [a, b], q, m) => {
 // Whether an ease f started this step took joint k, of radius r, from over the top of ledge q, where the last step p left it
 const tookFrom = (f, p, k, r, q) => !!(p && p.ease !== f.ease && p.J && p.J[k]) && p.J[k].x > q.x0 && p.J[k].x < q.x1 && p.J[k].y + r <= q.y + 1;
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
-  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
+  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, isEnemy, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
   ' get weather() { return weather; }, get weatherT() { return weatherT; } };';
 
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
@@ -258,7 +258,7 @@ function stream(seed) {
 function stress(game, rnd) {
   const all = game.fighters.filter((f) => f.alive && f.state !== 'wait' && f.W);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const enemies = (a) => all.filter((e) => e !== a && (game.cfg.mode === 'ffa' || e.team !== a.team) && e.hittable);
+  const enemies = (a) => all.filter((e) => game.window.__soak.isEnemy(a, e) && e.hittable);
   if (all.length < 2) return null;
   const a = pick(all), es = enemies(a);
   if (!es.length) return null;
@@ -326,13 +326,13 @@ function act(game, a, es, rnd, pick) {
 // its feet grabs an enemy in the air beside it, as a grabber on a ledge does one jumping past
 export function hotspots(game, rnd) {
   const S = game.window.__soak;
-  const enemies = (a) => game.fighters.filter((e) => e !== a && e.alive && e.state !== 'wait' && (game.cfg.mode === 'ffa' || e.team !== a.team) && e.hittable);
+  const enemies = (a) => game.fighters.filter((e) => S.isEnemy(a, e) && e.alive && e.state !== 'wait' && e.hittable);
   // A teleport whose target goes down while its fighter is unseen ends where it vanished (#260):
   // another fighter's finishing blow knocks the target out then
   for (const a of game.fighters) {
     const t = a.target;
     if (!a.invis || !a.move || a.move.type !== 'teleport' || !t || !t.alive || !t.hittable || rnd() > 0.2) continue;
-    const by = game.fighters.find((b) => b !== t && b !== a && b.alive && b.state !== 'wait') || a;
+    const by = game.fighters.find((b) => S.isEnemy(b, t) && b !== a && b.alive && b.state !== 'wait') || a;
     t.takeHit({ facing: Math.sign(t.x - by.x) || 1, owner: by }, game.MOVES[0], 'head', t.bodyPoint(), { dmg: 1e4 });
     return 'knock out #' + t.id + ', the target of #' + a.id + "'s teleport";
   }
@@ -340,7 +340,7 @@ export function hotspots(game, rnd) {
   // before it lands, with the spin it was frozen with
   for (const e of game.fighters) {
     if (e.state !== 'launched' || e.alt < 200 || rnd() > 0.05) continue;
-    const by = game.fighters.find((b) => b !== e && b.alive && b.state !== 'wait');
+    const by = game.fighters.find((b) => S.isEnemy(b, e) && b.alive && b.state !== 'wait');
     if (!by) continue;
     e.takeHit({ facing: Math.sign(e.x - by.x) || 1, owner: by }, game.MAGIC.find((m) => m.type === 'ice') || game.MOVES[0], 'body', e.bodyPoint(), { freeze: 0.5 });
     return 'freeze #' + e.id + ' tumbling high';

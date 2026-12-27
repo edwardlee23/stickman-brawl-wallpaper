@@ -172,9 +172,10 @@ replay has no zoom and no shake.
 goes after it first. "Boss" sets one fighter against all the others, who fight
 on one side and never hurt each other. The boss has horns and heavier lines, and
 the more it faces, the more health it has and the harder it hits; it shrugs most
-hits off, and the others go in a few at a time. It wins about half its rounds. A
-boss that wins stays the boss; whoever knocks it out wins the round and is the
-next one. "Ladder" turns a free-for-all into one-on-one fights: the
+hits off, and the others go in a few at a time. A boss that wins stays the boss,
+but each round it wins in a row leaves it weaker; whoever knocks it out wins the
+round and is the next one, at full strength.
+"Ladder" turns a free-for-all into one-on-one fights: the
 rest wait at the sides cheering, the winner stays and the next steps in. After
 a double knockout the next two step in; if only one is left waiting, it has
 nobody to fight and the round is a draw.
