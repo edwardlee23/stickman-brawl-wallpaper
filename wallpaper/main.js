@@ -66,39 +66,53 @@ function spreadDepth(f, dz) {
   if (ledgeOf(f) && !f.aloft()) f.alt += groundY(z) - groundY(f.z);
   f.z = z;
 }
+// Keeps apart the fighters that stand closer than APART. Each one steps to the middle between the
+// nearest bodies it touches on its left and right, a side with none counting as APART away, so two
+// alone end APART from each other in one step. Every step is worked out before any body moves, so
+// neither of two goes past the middle between them: they never swap sides, and a crowd's pushes
+// never add up into a jump (#964). News of the crowd's edge travels one body inward a pass:
+// PASSES of them open a crowd at least as fast as adding the pushes up did (two leave teammates
+// slower), and what a body moves in all of them together stays within PUSH_MAX, the most that one
+// other body pushes it. That limit keeps the order too, as it is the same for every body.
+const APART = 16, PUSH_MAX = APART / 2, PASSES = 4;
+function keepApart() {
+  // A wall runner on its way to the wall runs past whoever stands in the way: pushed back by a
+  // target between it and the wall, it ran in place until the move timed out (#530)
+  const passing = f => f.state === 'attack' && f.move && f.move.type === 'wallrun' && f.md.ph === 'run';
+  // Height above the floor or ledge it stands on, so fighters on one ledge are pushed apart too.
+  // One standing on a ledge is pushed no further than its end: 1-2 px past it, each step it turned
+  // to air, its walk brought it back to land and the push moved it off again (#503)
+  const crowd = fighters.filter(f => SOLID.has(f.state) && f.alt - f.surfaceAlt() <= 20 && !passing(f))
+    .map(f => ({ f, x0: f.x, ends: span(ledgeOf(f)) }));
+  for (let pass = 0; pass < PASSES; pass++) {
+    for (const c of crowd) c.left = c.right = APART;   // The room on each side
+    for (let i = 0; i < crowd.length; i++) {
+      const a = crowd[i].f;
+      for (let j = i + 1; j < crowd.length; j++) {
+        const b = crowd[j].f, dx = b.x - a.x, gap = Math.abs(dx), dz = b.z - a.z, adz = Math.abs(dz);
+        if (gap >= APART || adz > 10 || Math.abs(b.alt - a.alt) > 20) continue;
+        const [l, r] = (dx !== 0 ? dx > 0 : a.id < b.id) ? [crowd[i], crowd[j]] : [crowd[j], crowd[i]];
+        l.right = Math.min(l.right, gap);
+        r.left = Math.min(r.left, gap);
+        // Teammates bunched together also spread front to back
+        if (pass === 0 && !isEnemy(a, b)) {
+          const sz = dz !== 0 ? sgn(dz) : (a.id < b.id ? 1 : -1), pz = (10 - adz) * 0.08;
+          spreadDepth(a, -sz * pz); spreadDepth(b, sz * pz);
+        }
+      }
+    }
+    for (const { f, x0, ends, left, right } of crowd) {
+      if (left !== right) f.x = clamp(clamp(f.x + (right - left) / 2, x0 - PUSH_MAX, x0 + PUSH_MAX), ends[0], ends[1]);
+    }
+  }
+}
 function update(dt, real = dt) {
   if (weather) setWeatherT(weatherT + dt);
   driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
   roundRulesStep();
   for (const f of fighters) f.update(dt);
   for (const f of fighters) f.warnStrike();   // A strike begun just now, once all have moved (#965)
-  // Avoid overlap. A fighter standing on a ledge is pushed no further than its end: 1-2 px past
-  // it, each step it turned to air, its walk brought it back to land and the push moved it off
-  // again (#503)
-  // A wall runner on its way to the wall runs past whoever stands in the way: pushed back by a
-  // target between it and the wall, it ran in place until the move timed out (#530)
-  const passing = f => f.state === 'attack' && f.move && f.move.type === 'wallrun' && f.md.ph === 'run';
-  for (let i = 0; i < fighters.length; i++) {
-    const a = fighters[i];
-    // Height above the floor or ledge it stands on, so fighters on one ledge are pushed apart too
-    if (!SOLID.has(a.state) || a.alt - a.surfaceAlt() > 20 || passing(a)) continue;
-    for (let j = i + 1; j < fighters.length; j++) {
-      const b = fighters[j];
-      const dz = b.z - a.z, adz = Math.abs(dz);
-      if (!SOLID.has(b.state) || b.alt - b.surfaceAlt() > 20 || Math.abs(b.alt - a.alt) > 20 || adz > 10 || passing(b)) continue;
-      const dx = b.x - a.x, ad = Math.abs(dx);
-      if (ad < 16) {
-        const s = dx !== 0 ? sgn(dx) : (a.id < b.id ? 1 : -1), push = (16 - ad) * 0.5;
-        const ka = span(ledgeOf(a)), kb = span(ledgeOf(b));
-        a.x = clamp(a.x - s * push, ka[0], ka[1]); b.x = clamp(b.x + s * push, kb[0], kb[1]);
-        // Teammates bunched together also spread front to back
-        if (!isEnemy(a, b)) {
-          const sz = dz !== 0 ? sgn(dz) : (a.id < b.id ? 1 : -1), pz = (10 - adz) * 0.08;
-          spreadDepth(a, -sz * pz); spreadDepth(b, sz * pz);
-        }
-      }
-    }
-  }
+  keepApart();
   if (props.length) standClear(dt);
   for (const f of fighters) {
     // Here, once for every way into these states (a fall, a landing from a launch or a throw),

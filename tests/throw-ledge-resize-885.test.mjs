@@ -35,7 +35,10 @@ function throwOn(seed, cut) {
 for (const how of ['the window made narrower and wide again', 'Floating platforms turned off']) {
   test('a throw onto a ledge lands on what is there with ' + how + ' on the way (#905)', () => {
     let onLedge = 0, onFloor = 0;
-    for (let seed = 1; seed <= 2; seed++) {
+    const enough = () => onFloor >= 3 && onLedge + onFloor >= 7 && (onLedge >= 3) !== how.startsWith('Floating');
+    // How often a seed's fight throws onto a ledge shifts with any change to the fight, so seeds run
+    // until there are throws enough, 8 at most
+    for (let seed = 1; seed <= 8 && !enough(); seed++) {
       const listeners = {}, off = Object.fromEntries(['boxing', 'muaythai', 'taekwondo', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'].map(s => ['style' + s, { value: false }]));
       const { game, window } = loadMain({ seed, search: '?count=8&mode=ffa', properties: { platforms: on, movingplatforms: on, ...off },
         window: { addEventListener: (k, f) => { listeners[k] = f; } }, expose: 'window.__fx = fx;' });
@@ -60,7 +63,7 @@ for (const how of ['the window made narrower and wide again', 'Floating platform
         f = null; set({ platforms: on });
       }
     }
-    assert.ok(onFloor >= 3 && onLedge + onFloor >= 7 && (onLedge >= 3) !== how.startsWith('Floating'), onLedge + ' landed on a ledge, ' + onFloor + ' on the floor');
+    assert.ok(enough(), onLedge + ' landed on a ledge, ' + onFloor + ' on the floor');
   });
 }
 

@@ -324,7 +324,7 @@ function aheadX(t, T) {
       if (evade <= 0 && dash <= 0) vx = approach(vx, dodged ? 0 : clamp(vx, -110, 110), 600 * dt);
     }
     x = placeOn(on, x + vx * dt);
-    // It cannot run through its own target: the two push each other apart (update(), #832)
+    // It cannot run through its own target: the two push each other apart (keepApart in main.js, #832)
     const near = 16 - Math.abs(x - tx);
     if (meets && !air && near > 0) { const s = x < tx ? -1 : 1; x = placeOn(on, x + s * near / 2); tx -= s * near / 2; }
   }
