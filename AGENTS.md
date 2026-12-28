@@ -52,8 +52,8 @@ a change that makes no difference or is not worth a test, an entry with its
 reason in `scripts/mutate-accepted.json`. The first run executes every
 test file once to learn what each executes, and keeps that in `node_modules/.cache/`.
 A changed test file costs only its own run; a change to any other file git does not ignore
-(`wallpaper/`, a script, a README, the accepted list) empties the cache, since a test may
-read it (#1019). A change nothing notices runs every test file that
+(`wallpaper/`, a script, a README, but not the accepted list) empties the cache, since a
+test may read it (#1019). A change nothing notices runs every test file that
 executes its place, so untested lines take long: 17 of them took 39 minutes on a busy
 machine, and 6 once they had a test. The weekly workflow
 `.github/workflows/mutate.yml` runs a sample of 20, a new one each week, in about 40 minutes

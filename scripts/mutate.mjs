@@ -16,7 +16,8 @@
 //
 // First every test file runs once with coverage, to learn what each executes; the result is kept in
 // node_modules/.cache/. A changed test file runs again alone; a change to any other file git does not
-// ignore (wallpaper/, a script, a README, a picture) empties the cache, since any test may read it (#1019).
+// ignore (wallpaper/, a script, a README, a picture; not the accepted list) empties the cache, since any
+// test may read it (#1019).
 // A mutant then runs the test files that execute its place, the quickest first, and stops at the first
 // that fails. A test that patches the modules by their text can fail because the text changed ("no longer
 // has ..."), which says nothing about behavior: such a failure does not count, and the next file runs.
@@ -195,11 +196,12 @@ async function pool(jobs, list, work) {
 
 const read = f => fs.readFileSync(path.join(REPO, f), 'utf8');
 const sha = data => createHash('sha256').update(data).digest('hex');
-// One hash of every file a test may read, but for the test files: tracked, or new and not ignored.
+// One hash of every file a test may read, but for the test files: tracked, or new and not ignored. The
+// accepted list is left out too: no test reads it, and an entry added after a run would cost a full one.
 // One that is deleted, or a folder (a repository inside this one), is left out
 function sharedHash(tests) {
   const files = new Set(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean));
-  for (const f of tests) files.delete(f);
+  for (const f of [...tests, 'scripts/mutate-accepted.json']) files.delete(f);
   const there = [...files].sort().filter(f => fs.statSync(path.join(REPO, f), { throwIfNoEntry: false })?.isFile());
   return sha(JSON.stringify([process.version, ...there.map(f => [f, sha(fs.readFileSync(path.join(REPO, f)))])]));
 }
