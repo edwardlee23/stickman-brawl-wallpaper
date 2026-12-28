@@ -457,35 +457,35 @@ function ladderStepIn() {
 // Drawn at the king's alpha, so it fades with the body in a teleport or smoke escape. It sits
 // on top of the head as the head is turned, along the neck, so an upside-down king (launched
 // or thrown) wears it below the head rather than over the neck (issue #250)
-function drawCrown(J, alpha) {
+function drawCrown(J, alpha, g) {
   const h = J.head, dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1;
   const ux = dx / d, uy = dy / d;   // From the neck up through the head
   const x = h.x + ux * (L.head + 1), y = h.y + uy * (L.head + 1);
-  ctx.globalAlpha = alpha; ctx.fillStyle = '#ffd43b'; ctx.lineWidth = 1;
-  ctx.strokeStyle = ink('#b8860b');   // The outline shows the gold on any plain background (#852)
-  ctx.beginPath();
+  g.globalAlpha = alpha; g.fillStyle = '#ffd43b'; g.lineWidth = 1;
+  g.strokeStyle = ink('#b8860b');   // The outline shows the gold on any plain background (#852)
+  g.beginPath();
   // a across the head, b up it: on an upright head, along x and against y as before
-  for (const [a, b] of [[-7, 0], [-7, -7], [-3.5, -3], [0, -8], [3.5, -3], [7, -7], [7, 0]]) ctx.lineTo(x - uy * a - ux * b, y + ux * a - uy * b);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.globalAlpha = 1;
+  for (const [a, b] of [[-7, 0], [-7, -7], [-3.5, -3], [0, -8], [3.5, -3], [7, -7], [7, 0]]) g.lineTo(x - uy * a - ux * b, y + ux * a - uy * b);
+  g.closePath(); g.fill(); g.stroke();
+  g.globalAlpha = 1;
 }
 // A boss's horns (issue #936), one curving up from each side of the head; placed and faded as the
 // crown is, and no higher, so the health bar stays clear of them
-function drawHorns(J, alpha) {
+function drawHorns(J, alpha, g) {
   const h = J.head, dx = h.x - J.sh.x, dy = h.y - J.sh.y, d = Math.hypot(dx, dy) || 1;
   const ux = dx / d, uy = dy / d;
   const x = h.x + ux * (L.head + 1), y = h.y + uy * (L.head + 1);
   const at = (a, b) => [x - uy * a - ux * b, y + ux * a - uy * b];
-  ctx.globalAlpha = alpha; ctx.fillStyle = '#ff5a4d'; ctx.lineWidth = 1;
-  ctx.strokeStyle = ink('#8f1d14');
+  g.globalAlpha = alpha; g.fillStyle = '#ff5a4d'; g.lineWidth = 1;
+  g.strokeStyle = ink('#8f1d14');
   for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(...at(s * 2.5, 0.5));
-    ctx.quadraticCurveTo(...at(s * 8, -1), ...at(s * 9, -7));
-    ctx.quadraticCurveTo(...at(s * 13, 1), ...at(s * 7, 4.5));
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    g.beginPath();
+    g.moveTo(...at(s * 2.5, 0.5));
+    g.quadraticCurveTo(...at(s * 8, -1), ...at(s * 9, -7));
+    g.quadraticCurveTo(...at(s * 13, 1), ...at(s * 7, 4.5));
+    g.closePath(); g.fill(); g.stroke();
   }
-  ctx.globalAlpha = 1;
+  g.globalAlpha = 1;
 }
 
 export {

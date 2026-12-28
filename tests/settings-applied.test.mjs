@@ -23,6 +23,7 @@ function load(query = '?count=2') {
     get: (_, k) => k === 'fillRect' ? (...a) => calls.push({ op: 'fillRect', a, fill: state.fillStyle, alpha: state.globalAlpha })
       : k === 'stroke' ? () => calls.push({ op: 'stroke', stroke: state.strokeStyle })
       : k === 'setTransform' ? (...a) => calls.push({ op: 'setTransform', a })
+      : k === 'getTransform' ? () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
       : k in state ? state[k] : stub,
     set: (_, k, v) => { if (k in state) state[k] = v; return true; },
   });

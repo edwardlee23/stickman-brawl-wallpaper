@@ -11,7 +11,7 @@ import { loadMain, mulberry32 } from './load-main.mjs';
 // measureText gives the width the test asks for.
 function recorder(log, textWidth) {
   const self = new Proxy(function () {}, {
-    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'measureText' ? () => ({ width: textWidth() }) : (...args) => { log.push([k, ...args]); return self; }),
+    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'getTransform' ? () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) : k === 'measureText' ? () => ({ width: textWidth() }) : (...args) => { log.push([k, ...args]); return self; }),
     set: (_, k, v) => { log.push(['=' + String(k), v]); return true; },
   });
   return self;
@@ -202,7 +202,8 @@ test('a shadow clone in the air is drawn at its altitude (#356)', () => {
   f.md = { clones: [{ x: 300, alt: 50, fac: 1, a: 1 }] };
   w.render();
   const J = f.W, at = p => ({ x: 300 + (p.x - f.x), y: p.y - 50 });
-  assert.ok(pathAt(w.screen, [at(J.hip), at(J.sh), at(J.head)]) >= 0);
+  // Faded, it is drawn on a canvas of its own (#991)
+  assert.ok(w.made.some(c => pathAt(c.log, [at(J.hip), at(J.sh), at(J.head)]) >= 0));
 });
 
 // ---------- Head gear ----------

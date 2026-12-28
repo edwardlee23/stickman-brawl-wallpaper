@@ -10,7 +10,7 @@ import { loadMain, mulberry32, TITLES } from './load-main.mjs';
 // ['=name', value]; methods return the same recorder, so gradients log their stops too.
 function recorder(log) {
   const self = new Proxy(function () {}, {
-    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'measureText' ? () => ({ width: 40 }) : (...args) => { log.push([k, ...args]); return self; }),
+    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'getTransform' ? () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) : k === 'measureText' ? () => ({ width: 40 }) : (...args) => { log.push([k, ...args]); return self; }),
     set: (_, k, v) => { log.push(['=' + String(k), v]); return true; },
   });
   return self;
@@ -205,7 +205,11 @@ test('shadow clones and afterimages are drawn faded', () => {
   f.startMove(w.game.NINJA.find(m => m.id === 'clones'));
   f.md.clones = [{ x: f.x + 80, alt: 0, fac: 1, a: 0.4 }];
   w.render();
-  assert.ok(torsoAt(w.screen, shift(f.W, 80), 0.5 * 0.4) >= 0, 'no clone at 0.2');
+  // Drawn whole on a canvas of its own, which is laid down at 0.2 (#991)
+  const own = w.made.find(c => torsoAt(c.log, shift(f.W, 80), 1) >= 0);
+  assert.ok(own, 'no clone');
+  const laid = w.screen.findIndex(e => e[0] === 'drawImage' && e[1] === own);
+  assert.equal(lastSet(w.screen, laid, 'globalAlpha'), 0.5 * 0.4);
 });
 
 test('a king wears the crown only while not knocked out', () => {
