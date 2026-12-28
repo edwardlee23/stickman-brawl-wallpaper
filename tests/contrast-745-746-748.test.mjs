@@ -117,21 +117,21 @@ test('the dark default and the light background of #724 draw the colors they dre
 const blend = (op, B, c, a) => B.map((b, i) => (op === 'lighter' ? Math.min(255, b + a * c[i]) : op === 'multiply' ? b * (1 - a) + a * b * c[i] / 255 : b * (1 - a) + a * c[i]));
 const far = (p, q) => Math.max(...p.map((x, i) => Math.abs(x - q[i])));
 
-// Left out: a shuriken's pale steel near white and black on a dark backdrop, which neither light
-// nor ink shows much (a fighter's own color is never that dark there)
+// Left out: black on a dark backdrop, which neither light nor ink shows much (a fighter's own color is
+// never that dark there)
 test('on every backdrop a shot of each kind stands out from it by 50 levels or more (#745)', () => {
   const faint = [];
   for (const [name, bg] of Object.entries({ ...BACKDROPS, light: LIGHT })) {
     for (const [kind, col] of [['fire', '#ff8a3d'], ['ice', '#9fe8ff'], ['star', '#d8dde6'], ['blast', null], ['blast in black', '#000000']]) {
-      if (kind === 'star' && lum(bg) > 0.7 || kind === 'blast in black' && lum(bg) < 0.08) continue;
+      if (kind === 'blast in black' && lum(bg) < 0.08) continue;
       const w = load(2, 'ffa', bg);
       w.draw();
       const f = w.game.fighters[0], c = col || w.c.colorOf(f);
       for (const g of w.game.fighters) g.invis = true;
-      const before = w.draw().length;
+      const key = o => JSON.stringify([o.k, o.op, o.col, o.alpha]), before = new Set(w.draw().map(key));
       w.game.shots.push({ kind: kind.startsWith('blast') ? undefined : kind, x: 400, y: 200, vx: 300, vy: 0, z: 0, col: c, life: 1, age: 0, owner: f });
-      const drawn = w.draw().filter(o => o.k === 'fill' && o.op !== 'source-over');
-      assert.ok(drawn.length > 0 && before > 0, name + ' ' + kind + ': no shot drawn');
+      const drawn = w.draw().filter(o => o.k === 'fill' && !before.has(key(o)));
+      assert.ok(drawn.length > 0 && before.size > 0, name + ' ' + kind + ': no shot drawn');
       const best = Math.max(...drawn.map(o => far(blend(o.op, bg, parse(o.col), o.alpha), bg)));
       if (best < 50) faint.push(name + ' ' + kind + ' (' + best.toFixed(0) + ')');
     }

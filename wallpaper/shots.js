@@ -8,7 +8,7 @@ import { hitOnPath, SHOT_MOVE, REACH } from './reach.js';
 import { steerBoomerang, boomerangPath } from './items.js';
 import { props, hitProp, propOnPath } from './props.js';
 import { weather, RAIN_FIRE, RAIN_GLOW } from './weather.js';
-import { glowBlur, glowCore } from './render.js';
+import { glowBlur, glowCore, ink } from './render.js';
 
 // A shot's life: 3 s, or as long as it takes to cross the world when that is longer, as at a
 // small Figure size, where the world is wider and a far target would be out of its reach (#537).
@@ -83,6 +83,14 @@ function burst(s) {
   addFx({ type: 'ring', x: s.x, y: s.y, r0: 3, r1: 22, dur: 0.2, w: 2, col: s.col });
   spawnSparks(s.x, s.y, s.col, 6);
 }
+// Sets the fill and the halo of a shot with a solid body, drawn at alpha. Its color is nearly white, so
+// where it does not stand 3:1 against a Plain Background color, inking it into the backdrop as a glow
+// would leave it as pale as that: there it is painted over it instead, in a color that stands out (#992)
+function solidShot(s, alpha) {
+  const col = ink(s.col, alpha);
+  if (col !== s.col) ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = ctx.shadowColor = col; ctx.globalAlpha = alpha;
+}
 // A shot in flight, with its glow; render() sets the compositing mode and clips it
 function drawShot(s) {
   ctx.shadowColor = s.col; ctx.shadowBlur = glowBlur(14);
@@ -90,7 +98,7 @@ function drawShot(s) {
     // A thin diamond pointing where it flies
     const a = Math.atan2(s.vy, s.vx), c = Math.cos(a), sn = Math.sin(a);
     const pt = (f, w) => ({ x: s.x + c * f - sn * w, y: s.y + sn * f + c * w });
-    ctx.fillStyle = s.col; ctx.globalAlpha = 0.9;
+    solidShot(s, 0.9);
     ctx.beginPath();
     for (const p of [pt(9, 0), pt(-2, 3), pt(-12, 0), pt(-2, -3)]) ctx.lineTo(p.x, p.y);
     ctx.closePath(); ctx.fill();
@@ -100,7 +108,7 @@ function drawShot(s) {
   if (s.kind === 'star') {
     // A spinning four-pointed star
     const a0 = s.life * 25;
-    ctx.fillStyle = s.col; ctx.globalAlpha = 0.95; ctx.shadowBlur = glowBlur(6);
+    solidShot(s, 0.95); ctx.shadowBlur = glowBlur(6);
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = a0 + i * Math.PI / 4, r = i % 2 ? 2 : 6.5;
