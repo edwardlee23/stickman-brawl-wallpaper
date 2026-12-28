@@ -57,8 +57,26 @@ function layoutPlatforms() {
   const same = (a, b) => Math.abs(a - b) <= 1e-6;
   const gone = old.filter(p => !platforms.some(q => same(q.x0, p.x0) && same(q.x1, p.x1) && same(q.y, p.y)));
   for (let i = fx.length - 1; i >= 0; i--) {
-    const o = fx[i];
-    if (o.type === 'crack' && o.kind === 'ground' && gone.some(p => o.x >= p.x0 && o.x <= p.x1 && Math.abs(o.y - p.y) <= 0.5)) fx.splice(i, 1);
+    const o = fx[i], on = (ps, tol) => ps.some(p => onTopOf(p, o.x, o.y, tol));
+    if (o.type === 'crack' && o.kind === 'ground' && on(gone, 0.5)) fx.splice(i, 1);
+    // What else lay on a ledge goes too, unless one is still under it (#961)
+    else if (LIES.has(o.type) && on(old, 1) && !on(platforms, 1)) fx.splice(i, 1);
+  }
+}
+// Whether the point x, y is on the top of ledge p, give or take tol
+const onTopOf = (p, x, y, tol) => x >= p.x0 && x <= p.x1 && Math.abs(y - p.y) <= tol;
+// After a new layout, once a resize has moved the effects: no chip or plank is left to rest on air
+// (#961). One bound for its floor or for a ledge still there goes on as it was; of the others, what
+// had landed goes, and what is still falling falls on from where it is to the surface below. A
+// lightning mark is drawn on the surface now under it, where its bolt will fall (boltEnd).
+function settleFx() {
+  for (const o of fx) {
+    if (o.type === 'mark') o.y = topY(surfaceUnder(o.x, o.z, -Infinity), o.z);
+    if (o.type !== 'debris' && o.type !== 'planks') continue;
+    const held = (x, y) => y >= o.fy - 1 || platforms.some(p => onTopOf(p, x, y, 1));
+    // The chips changed are copied, as a knockout replay's record may share them (carryLedge)
+    o.bits = o.bits.filter(b => o.t < b.tl || chipRests(o, b, held)).map(b => (chipRests(o, b, held) ? b
+      : { ...b, tl: chipLand(o.x + (b.dx || 0), o.y + (b.dy || 0), b.vx, b.vy, o.fy, o.t) }));
   }
 }
 // After a new layout, once a resize has moved the bodies: each throw under way lands on its ledge if that
@@ -172,13 +190,15 @@ function firstHitDown(A, B, m = 0, flying = false) {
 // top it comes down onto with its x (kept inside the walls, as drawn) over that platform, or else
 // on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500). A chip that
 // starts below a ledge top goes up past it and lands when it comes back down to it (issue #540).
-function chipLand(x, y, vx, vy, fy) {
+// now: how long it has been flying, for one whose ledge went (settleFx): a top it has fallen past is
+// behind it.
+function chipLand(x, y, vx, vy, fy, now = 0) {
   const down = h => (-vy + Math.sqrt(vy * vy + 4 * DEBRIS_G * (h - y))) / (2 * DEBRIS_G);
   let tl = down(fy);
   for (const p of platforms) {
     if (p.y >= fy || vy * vy + 4 * DEBRIS_G * (p.y - y) < 0) continue;   // Below the floor, or above its peak
     const t = down(p.y), px = clamp(x + vx * t, 0, worldW);
-    if (t < tl && px >= p.x0 && px <= p.x1) tl = t;
+    if (t >= now && t < tl && px >= p.x0 && px <= p.x1) tl = t;
   }
   return tl;
 }
@@ -518,6 +538,8 @@ function carryLedge(p, dx, dy) {
 }
 // Effects drawn standing on a surface's top at their x, y, which a drifting ledge carries (#673)
 const ON_TOP = new Set(['log', 'flame', 'mark', 'dust']);
+// Those that go with a ledge taken away: a lightning mark moves to the surface below (settleFx)
+const LIES = new Set(['log', 'flame', 'dust']);
 // Whether chip b of effect o comes to rest where on(x, y, 0) says: where it lands, at the time b.tl,
 // moved by any drift that carried it
 function chipRests(o, b, on) {
@@ -526,7 +548,7 @@ function chipRests(o, b, on) {
 }
 
 export {
-  WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
+  WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, settleFx, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges

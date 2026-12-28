@@ -104,7 +104,7 @@ function debris(x, y, n, dir, fy) {
     const vx = (dir || (i % 2 ? 1 : -1)) * fxRand(40, 220), vy = -fxRand(60, 260);
     bits.push({ vx, vy, tl: chipLand(x, y, vx, vy, fy), s: fxRand(1.5, 3.5), spin: fxRand(-12, 12) });
   }
-  addFx({ type: 'debris', x, y, bits, dur: 0.9 });
+  addFx({ type: 'debris', x, y, fy, bits, dur: 0.9 });
 }
 const DEBRIS_G = 450;   // Half the pull on a chip, in world units a second per second
 // fy: the floor under the quake, when it is on a platform at y

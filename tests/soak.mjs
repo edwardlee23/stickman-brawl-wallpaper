@@ -600,8 +600,8 @@ export const INVARIANTS = [
   },
   {
     id: 'marks-on-air',
-    about: 'A floor crack and a chip that comes to rest are on the floor or a ledge top',
-    check({ fresh, game, S, moved, displaced }) {
+    about: 'A floor crack and a chip that comes to rest are on the floor or a ledge top, and a resize or Floating platforms leaves no chip, log, flame or dust where a ledge was (#961)',
+    check({ fresh, game, S, still, moved, displaced }) {
       const out = [];
       // A body thrown or falling as a resize or Floating platforms moved the ledges lands where they
       // were, or where the resize put it
@@ -610,11 +610,20 @@ export const INVARIANTS = [
       for (const o of fresh) {
         if (o.type === 'crack' && o.kind === 'ground') {
           if (!on(o.x, o.y)) out.push('a floor crack at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' on no surface');
-        } else if (o.type === 'debris' || o.type === 'planks') {
+        }
+      }
+      // A chip lands by the ledges there are now, so the ones before a change are no excuse. In the step
+      // of a change the effects from before it are looked at too, a drift's carry (dx, dy) included
+      for (const o of still ? game.fx : fresh) {
+        if (o.type === 'debris' || o.type === 'planks') {
           for (const b of o.bits) {
-            const x = Math.min(Math.max(o.x + b.vx * b.tl, 0), game.worldW), y = o.y + b.vy * b.tl + S.DEBRIS_G * b.tl * b.tl;
-            if (!on(x, y)) out.push('a chip comes to rest at ' + x.toFixed(1) + ', ' + y.toFixed(1) + ' on no surface');
+            const x = Math.min(Math.max(o.x + b.vx * b.tl, 0), game.worldW) + (b.dx || 0), y = o.y + b.vy * b.tl + S.DEBRIS_G * b.tl * b.tl + (b.dy || 0);
+            if (!onSurface(S, game.platforms, x, y, TOL.mark)) out.push('a chip comes to rest at ' + x.toFixed(1) + ', ' + y.toFixed(1) + ' on no surface');
           }
+        } else if (still && moved && !fresh.includes(o) && ['log', 'flame', 'dust'].includes(o.type)) {
+          // One in the air stays there, as a substitution's log does, so only where a ledge was
+          const was = moved.some((p) => Math.abs(o.y - p.y) <= TOL.mark && o.x >= p.x0 && o.x <= p.x1);
+          if (was && !onSurface(S, game.platforms, o.x, o.y, TOL.mark)) out.push('a ' + o.type + ' hangs at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' where a ledge was');
         }
       }
       return out;

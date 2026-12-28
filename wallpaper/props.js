@@ -118,7 +118,7 @@ function planks(x, y, n, dir, fy) {
     const vx = (dir || (i % 2 ? 1 : -1)) * fxRand(30, 170) * (i % 3 ? 1 : -0.5), vy = -fxRand(80, 240);
     bits.push({ vx, vy, tl: chipLand(x, y, vx, vy, fy), len: fxRand(7, 13), spin: fxRand(-10, 10) });
   }
-  addFx({ type: 'planks', x, y, bits, dur: 1.6 });
+  addFx({ type: 'planks', x, y, fy, bits, dur: 1.6 });
 }
 function breakProp(p, dir) {
   const i = props.indexOf(p);
