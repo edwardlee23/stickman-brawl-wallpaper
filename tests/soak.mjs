@@ -506,6 +506,8 @@ export const INVARIANTS = [
         if (!dodge && (f.state !== 'attack' || p.state !== 'attack' || f.move !== p.move || !f.move)) continue;
         // A leap leaves its ledge on purpose, and a wall run runs off it to its wall
         if (!dodge && leaping(f)) continue;
+        // One that hovers through a cast began it in the air: a drifting ledge may pass its feet (#1010)
+        if (f.hover) continue;
         // On a ledge last step, standing; in the air now, dropping, with no jump of its own
         if (p.alt > 0 && !p.aloft && f.aloft() && f.va <= 0 && f.alt < p.alt) {
           out.push('#' + f.id + ' ' + (dodge ? 'dodge' : f.move.id) + ' walked off a ledge at x ' + f.x.toFixed(1));
