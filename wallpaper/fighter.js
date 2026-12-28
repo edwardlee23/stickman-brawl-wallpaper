@@ -834,7 +834,7 @@ class Fighter extends DrawnBody {
     const pts = this.hitPoints(m);
     const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
     this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
-    const r = this.sweepHit(prev, pts);
+    const R = reachOf(m), r = this.sweepHit(prev, pts, R.pad, R);
     const c = this.clashWith(P0, H, r && r[0]);
     if (c) return { m, e: c[0], H, E: c[1], order: 0 };
     return r && { m, e: r[0], zone: r[1], H: r[2], order: this.hitOrder(r[0]) };

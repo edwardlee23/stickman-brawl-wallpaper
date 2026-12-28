@@ -1,20 +1,21 @@
-// Items: the staff, the boomerang and the heart that drop into the fight (issue #620)
+// Items: the staff, the boomerang, the heart, the bomb and the hammer that drop into the fight (issue #620)
 import { cfg } from './config.js';
 import { clamp, approach, sgn, rand, pick } from './util.js';
-import { lerpPose, fk } from './skeleton.js';
-import { MOVE_BY, WOOD } from './moves.js';
+import { P, lerpPose, fk } from './skeleton.js';
+import { MOVE_BY, WOOD, ELEMENT } from './moves.js';
 import { ctx, worldW, DEPTH, groundY, isEnemy, fighters, shots } from './world.js';
-import { ledgeOf, platformAlt } from './platforms.js';
-import { spawnSparks } from './fx.js';
+import { FLOOR, ledgeOf, placeOn, platformAlt } from './platforms.js';
+import { spawnSparks, addFx, puff, quake, blastThrow } from './fx.js';
 import { sfx } from './sound.js';
-import { shotPath, REACH, inReach } from './reach.js';
+import { pushRag } from './ragdoll.js';
+import { shotPath, REACH, inReach, blastOn } from './reach.js';
 import { roundOver } from './rounds.js';
 import { burst } from './shots.js';
-import { props, clearOfProps, moveClear } from './props.js';
+import { props, clearOfProps, moveClear, breakPropsNear } from './props.js';
 import { path, ink, lineInk } from './render.js';
 
 // ---------- Items ----------
-// Optional pick-ups (the Items setting): every 8 to 15 s a staff, a boomerang or a heart
+// Optional pick-ups (the Items setting): every 8 to 15 s one of the kinds in ITEMS
 // drops from the top of the screen, at most two at a time. Everything is drawn with lines.
 cfg.items = false;
 const items = [];
@@ -24,6 +25,19 @@ const STAFF_LEN = 26, STAFF_USES = 3, HEART_HP = 30 /* % of full health */, BOOM
 // It slows to a stop at 1 s, so it reaches speed / 2 px out: 600 reaches the end of its range
 const BOOMERANG = { id: 'boomerang', type: 'boomerang', style: 'items', range: [70, 300], dmg: 6, speed: 600 };
 MOVE_BY.boomerang = BOOMERANG;
+// The bomb (#1014) is lobbed at a target far enough away to leave its thrower out of the blast, lies
+// there while the last BOMB_FUSE seconds of its fuse burn down, and throws everyone near it, on either
+// side, outward as a click does. Its damage is a heavy strike's, so that it seldom ends a round alone.
+const BOMB = { id: 'bomb', type: 'bomb', style: 'items', range: [120, 290], dmg: 14 };
+MOVE_BY.bomb = BOMB;
+const BOMB_FUSE = 0.8, BOMB_R = 6.5, BOMB_COL = '#4a5160';
+// The share of those standing by who see it land and jump back; the most speed they do it at, and how
+// a dodge slows (updIdle)
+const BOMB_HEED = 0.5, HEED_SPEED = 320, HEED_SLOW = 500;
+const ITEM_G = 700;   // The pull on a falling item
+// A bomb thrown is an item with a fuse: it flies and falls, lies on a ledge that carries it, and is
+// cleared as the others are, but nobody can pick it up
+const isLit = it => it.fuse !== undefined;
 // A drop at world x and depth z, alt above the floor (from just above the top of the screen by default)
 function spawnItem(kind, x, z = rand(0, DEPTH), alt = groundY(z) + 20) {
   // rest: lying on the floor or a platform top, and no longer falling
@@ -71,7 +85,18 @@ for (const id of STAFF_STRIKES) {
 // as it reels from a parry passes under its far reach, about 6 nearer than a standing one. A
 // parry's counter keeps this much more clear of the far end (#689)
 STAFF_MOVE.hook.lean = 8;
-// The staff follows the style switches: it is used, and picked up, only while a striking
+// The hammer (#1014): one slow swing from overhead down in front, which any strike becomes. It always
+// knocks its target flying (kd). Swung in the front hand, where it is carried.
+const HAMMER_LEN = 25, HAMMER_USES = 2, HAMMER_COL = '#8b93a1';
+const HAMMER = { id: 'hammer', hammer: true, style: 'items', hit: 'hF', wind: 0.42, act: 0.14, rec: 0.45, dmg: 18, push: 110, lunge: 14, kd: 1,
+  W: P({ t: -0.15, aF: 3.0, eF: 0.5, aB: 2.4, eB: 1.0, lF: 0.45, kF: -0.35, lB: -0.4, kB: -0.3 }),
+  A: P({ t: 0.55, aF: 0.95, eF: 0.1, aB: 0.9, eB: 0.8, lF: 0.6, kF: -0.4, lB: -0.6, kB: -0.1 }),
+  F: P({ t: 0.7, aF: 0.75, eF: 0.05, aB: 0.6, eB: 0.8, lF: 0.65, kF: -0.5, lB: -0.65, kB: -0.1 }) };
+// The point k of the way along the hammer from the hand (0) to its head (1): it is held as the staff is
+const hammerTip = (J, hit, k = 1) => staffTip(J, hit, k * HAMMER_LEN / STAFF_LEN);
+// As far as its head comes down, and from where it does not pass over one a little lower or deeper
+HAMMER.range = [40, hammerTip(fk(HAMMER.A), HAMMER.hit).x + HAMMER.lunge * 0.7 + 8];
+// The tools follow the style switches: they are used, and picked up, only while a striking
 // style is on, or while every style is off (when fighters use every martial-arts move)
 const STRIKING = ['boxing', 'muaythai', 'taekwondo'];
 function staffUsable() {
@@ -152,12 +177,29 @@ const ITEMS = {
       ctx.fill(); ctx.stroke();
     },
   },
+  bomb: {
+    ...carried('bomb'), half: 9, thrown: BOMB,
+    release: (f, H) => { items.push(lob(f, f.target, H)); },
+    draw: (x, y, it) => drawBomb(x, y, it),
+    hold: J => drawBomb(J.hF.x, J.hF.y - 4),
+  },
+  hammer: {
+    ...carried('hammer', HAMMER_USES), half: 17, usable: staffUsable,
+    // Too slow to meet a strike, or to land before one staggered by a parry is back on guard: no swings there
+    swing: m => Object.assign(Object.create(HAMMER), { style: m.style, bare: m }), swings: () => [],
+    tip: hammerTip, hits: [1, 0.5, 0],
+    draw: (x, y) => drawHammer({ x: x - 15, y: y + 4 }, { x: x + 10, y: y - 2 }),
+    hold(J) {
+      const H = J.hF, T = hammerTip(J, 'hF');
+      drawHammer({ x: H.x - (T.x - H.x) * 0.3, y: H.y - (T.y - H.y) * 0.3 }, T);
+    },
+  },
 };
 const ITEM_KINDS = Object.keys(ITEMS);
 const itemHalf = it => ITEMS[it.kind].half;
 
 // The tool strike m is swung with, by its kind, or null for a bare one
-const toolOf = m => (m.staff ? 'staff' : null);
+const toolOf = m => (m.staff ? 'staff' : m.hammer ? 'hammer' : null);
 // The tool f swings, by its kind: one held with strikes left, its styles on; or null
 function toolInHand(f) {
   return f.held && f.held.n > 0 && ITEMS[f.held.kind].usable() ? f.held.kind : null;
@@ -182,15 +224,23 @@ function staffForms(f, m) {
   const tool = toolInHand(f);
   return !tool || !m || m.type || m.grab || toolOf(m) ? [withStaff(f, m)] : ITEMS[tool].swings(m);
 }
-// With no enemy close, an idle fighter walks to the nearest item it can use
+// With no enemy close, an idle fighter walks to the nearest item it can use. One whose own bomb is
+// still to go off waits for it instead of walking after its target into the blast (a dash, a jump or a
+// blow may still take it there)
 function seekItem(f, dt) {
   if (!cfg.items || !items.length || f.aloft()) return;
+  const own = items.find(it => isLit(it) && it.by === f);
+  if (own) {
+    const dx = own.x - f.x;
+    if (Math.abs(dx) < REACH.bomb.radius + 40 && f.vx * dx > 0) f.vx = approach(f.vx, 0, 1800 * dt);
+    return;
+  }
   const mine = ledgeOf(f);
   // A fighter waiting at the side under Ladder rules cannot fight, so it is no near enemy (issue #221)
   for (const e of fighters) if (e.alive && e.state !== 'wait' && isEnemy(f, e) && Math.abs(e.x - f.x) < 130 && Math.abs(e.z - f.z) < 30) return;
   let best = null, bd = 320;
   for (const it of items) {
-    if (!ITEMS[it.kind].wants(f)) continue;
+    if (isLit(it) || !ITEMS[it.kind].wants(f)) continue;
     // One resting on another surface (a platform, or the floor below one) is out of reach
     if (it.rest && ledgeOf(it) !== mine) continue;
     const d = Math.abs(it.x - f.x) + Math.abs(it.z - f.z);
@@ -251,6 +301,56 @@ function steerBoomerang(s, dt) {
   const v = Math.hypot(s.v0x, s.v0y) * (s.age - 1);
   s.vx = dx / d * v; s.vy = dy / d * v;
 }
+// The bomb f lobs from its hand at H at t: an arc onto the spot where t stands, or the surface under it,
+// clear of a prop there, which would hide it, and never over the top of the screen, however short the
+// world of a large figure size. It is lit as it leaves the hand, for as long as it flies and BOMB_FUSE more.
+function lob(f, t, H) {
+  const spot = { kind: 'bomb', x: t.x, z: t.z, alt: platformAlt(t.x, t.z, groundY(t.z) - t.alt), rest: true };
+  if (props.length) clearOfProps(spot);
+  // Seen at the target's depth from the start, at the screen height of the hand
+  const alt = groundY(spot.z) - H.y, high = Math.max(alt, spot.alt);
+  const top = Math.max(high + 1, Math.min(high + 50, groundY(spot.z) - 2 * BOMB_R));
+  const va = Math.sqrt(2 * ITEM_G * (top - alt)), T = va / ITEM_G + Math.sqrt(2 * (top - spot.alt) / ITEM_G);
+  return { kind: 'bomb', x: H.x, z: spot.z, alt, va, vx: (spot.x - H.x) / T, t: 0, rest: false, fuse: T + BOMB_FUSE, by: f };
+}
+// One step of an item in the air; true when it comes down, on the floor or a platform top. The reach
+// model follows a bomb's flight with it too (bombFits)
+function fall(it, dt) {
+  if (it.vx) it.x = placeOn(FLOOR, it.x + it.vx * dt);
+  const base = platformAlt(it.x, it.z, groundY(it.z) - it.alt);
+  it.va -= ITEM_G * dt; it.alt += it.va * dt;
+  if (it.alt > base) return false;
+  it.alt = base; it.va = 0; it.rest = true;
+  if (it.vx) it.vx = 0;
+  return true;
+}
+// Some of those who stand in reach of a bomb as it lands jump back as from any attack, but far enough
+// to be out of its reach, unless a wall or the end of their ledge is in the way
+function heedBomb(it) {
+  for (const f of fighters) {
+    if (f.state !== 'idle' || f.evade > 0 || !blastOn(it, f) || rand(0, 1) >= BOMB_HEED) continue;
+    const need = REACH.bomb.radius + 10 - Math.abs(f.x - it.x), v = Math.min(HEED_SPEED, Math.sqrt(2 * HEED_SLOW * need));
+    f.vx = sgn(f.x - it.x) * v; f.evade = v / HEED_SLOW;
+    f.dash = 0; f.trailOn = false;   // As a dodge ends it (warn, #586)
+  }
+}
+function explode(it) {
+  const R = REACH.bomb.radius, y = groundY(it.z) - it.alt;
+  quake(it.x, y, 90, groundY(it.z));
+  addFx({ type: 'ring', x: it.x, y: y - BOMB_R, r0: 8, r1: R, dur: 0.35, w: 5, col: ELEMENT.fire });
+  spawnSparks(it.x, y - BOMB_R, ELEMENT.fire, 26, false, 1.8);
+  puff(it.x, y - 14, 1.6);
+  breakPropsNear(it.x, y, it.z, REACH.bomb);
+  for (const f of fighters) {
+    if (f.rag) { if (Math.abs(f.z - it.z) <= REACH.bomb.depth) pushRag(f.rag, it.x, y, R); continue; }
+    const b = f.hittable && f.W && blastOn(it, f);
+    if (!b) continue;
+    const launch = blastThrow(b.dx, b.dy, b.d, R);
+    // In a Boss round health is lost only to the other side (#936): the thrower's own side is thrown unhurt
+    if (cfg.rules === 'boss' && f.boss === it.by.boss) f.launch(launch.vx, launch.va);
+    else f.takeHit({ facing: sgn(b.dx), owner: it.by }, BOMB, 'body', f.bodyPoint(), { launch });
+  }
+}
 function updateItems(dt) {
   if (!cfg.items) { if (items.length || itemTimer !== null) clearItems(true); return; }
   for (const f of fighters) {
@@ -274,21 +374,27 @@ function updateItems(dt) {
     // One resting on a ledge holds no slot: only fighters on that ledge reach it, so two there
     // could stop every drop for the rest of the round (issue #591)
     const usable = k => ITEMS[k].usable();
-    if (items.filter(it => !(it.rest && it.alt > 0) && usable(it.kind)).length < 2) spawnItem(pick(ITEM_KINDS.filter(usable)), rand(40, worldW - 40));
+    if (items.filter(it => !isLit(it) && !(it.rest && it.alt > 0) && usable(it.kind)).length < 2) spawnItem(pick(ITEM_KINDS.filter(usable)), rand(40, worldW - 40));
   }
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
     it.t += dt;
     if (!it.rest) {
       // A moving ledge may carry a prop under it as it falls: the prop pushes it along (#792, #805)
-      if (props.length) moveClear(it);
-      // Falls to the floor, or onto a platform top it comes down on
-      const base = platformAlt(it.x, it.z, groundY(it.z) - it.alt);
-      it.va -= 700 * dt; it.alt += it.va * dt;
-      if (it.alt <= base) {
-        it.alt = base; it.va = 0; it.rest = true;
-        spawnSparks(it.x, groundY(it.z) - base, 'rgba(200,200,200,0.6)', 4, true);
+      if (props.length && !isLit(it)) moveClear(it);
+      if (fall(it, dt)) {
+        spawnSparks(it.x, groundY(it.z) - it.alt, 'rgba(200,200,200,0.6)', 4, true);
+        if (isLit(it)) heedBomb(it);
       }
+    }
+    if (isLit(it)) {
+      // Its fuse goes out once the round is decided, or it could knock out the winner under its banner
+      if (roundOver) puff(it.x, groundY(it.z) - it.alt - BOMB_R, 0.4);
+      // One whose ledge went from under it goes off where it lands
+      else if ((it.fuse -= dt) > 0 || !it.rest) continue;
+      items.splice(i, 1);
+      if (!roundOver) explode(it);
+      continue;
     }
     // Once the round is decided nobody picks one up: Survival would carry a heart taken during
     // the win banner into the next round, and items vanish with the round (issue #314)
@@ -316,10 +422,36 @@ function boomerangPath(x, y, a, r) {
   ctx.lineTo(x + Math.cos(a + 1) * r, y + Math.sin(a + 1) * r);
   ctx.stroke();
 }
+// A round bomb, its middle at x, y; one that is lit (it) has a spark at the end of a fuse that shortens
+// as it burns, and glows red for its last third of a second
+function drawBomb(x, y, it) {
+  const lit = it && isLit(it), left = lit ? clamp(it.fuse / BOMB_FUSE, 0, 1) : 1;
+  const tip = { x: x + 3 + 6 * left, y: y - BOMB_R - 6 * left };
+  ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 1.6;
+  path({ x: x + 2, y: y - BOMB_R + 1 }, tip);
+  ctx.fillStyle = lit && it.fuse < 0.33 ? '#ff5a3d' : BOMB_COL; ctx.strokeStyle = ink('#ffffff'); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(x, y, BOMB_R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (!lit) return;
+  const r = 4 + Math.sin(it.t * 45) * 1.5;   // The spark
+  ctx.strokeStyle = ink(ELEMENT.fire); ctx.lineWidth = 1.5;
+  for (let k = 0; k < 4; k++) {
+    const a = it.t * 9 + k * Math.PI / 4, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+    path({ x: tip.x - dx, y: tip.y - dy }, { x: tip.x + dx, y: tip.y + dy });
+  }
+}
+// A hammer from the end of its handle at A to the middle of its head at B
+function drawHammer(A, B) {
+  const d = Math.hypot(B.x - A.x, B.y - A.y) || 1, nx = -(B.y - A.y) / d * 9, ny = (B.x - A.x) / d * 9;
+  ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
+  path(A, B);
+  ctx.strokeStyle = ink(HAMMER_COL); ctx.lineWidth = 9; ctx.lineCap = 'butt';
+  path({ x: B.x - nx, y: B.y - ny }, { x: B.x + nx, y: B.y + ny });
+  ctx.lineCap = 'round';
+}
 function drawItems() {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const it of items) {
-    const x = it.x, y = groundY(it.z) - it.alt - 6 - (it.rest ? Math.abs(Math.sin(it.t * 3)) * 3 : 0);
+    const x = it.x, y = groundY(it.z) - it.alt - 6 - (it.rest && !isLit(it) ? Math.abs(Math.sin(it.t * 3)) * 3 : 0);
     ctx.globalAlpha = 0.12; ctx.fillStyle = lineInk(0.12);
     // On the surface under it the whole fall, a platform top or the floor (issue #218)
     const s = it.rest ? it.alt : platformAlt(x, it.z, groundY(it.z) - it.alt);
@@ -339,7 +471,7 @@ function drawHeld(f) {
 }
 
 export {
-  items, itemHalf, BOOMERANG, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, toolOf, toolPoints,
+  items, itemHalf, BOOMERANG, HAMMER, lob, fall, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, toolOf, toolPoints,
   martialOn, withStaff, staffForms, seekItem, u_throw, steerBoomerang, updateItems, boomerangPath,
   drawItems, drawHeld
 };

@@ -220,18 +220,22 @@ be a single match, and Wallpaper Engine cannot hide one choice of a list, so
 
 ### Items
 
-"Items (staff, boomerang, heart)" (off by default) drops a staff, a boomerang
-or a heart from the top of the screen every 8 to 15 seconds, at most two at a
+"Items (staff, boomerang, heart, bomb, hammer)" (off by default) drops one of
+the five from the top of the screen every 8 to 15 seconds, at most two at a
 time, and fighters with no enemy close walk over to pick them up. A staff
 makes its holder's next three strikes reach farther and hit harder, a
 boomerang is thrown once and flies out and back (a block or shield stops it),
-and a heart restores 30% health. Nobody picks items up once a
-round is decided, and they vanish as the next one starts. A staff
+and a heart restores 30% health. A bomb is lobbed at an enemy, burns down its
+fuse where it lands, and throws everyone near it outward, its thrower and
+teammates too; it breaks crates and barrels, and those who see it land may
+jump back in time. A hammer makes its holder's next two strikes slow swings
+that knock whoever they hit flying. Nobody picks items up once a
+round is decided, and they vanish as the next one starts. A staff or a hammer
 follows the style switches: with boxing, Muay Thai and taekwondo all off,
 unless every style is off, fighters leave it on the floor and one they hold
-disappears, and a staff strike keeps the style of the kick or punch it replaces.
+disappears, and its strikes keep the style of the kicks and punches they replace.
 
-![A boomerang drops and a fighter picks it up](docs/images/items.gif)
+![A bomb drops, and a fighter picks it up and throws it](docs/images/items.gif)
 
 ### Floating platforms
 

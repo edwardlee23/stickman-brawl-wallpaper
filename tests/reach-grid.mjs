@@ -1,6 +1,6 @@
 // The grid behind tests/reach-grid-*.test.mjs (issue #626): for every move, an attacker and a
 // target placed over a grid of surfaces, heights, distances, depths, figure sizes, with platforms
-// on and off and with and without a staff. In each cell the attacker's reach model (inReach in
+// on and off and with and without a staff or a hammer. In each cell the attacker's reach model (inReach in
 // main.js) is asked whether the move hits from there; then the move is run for real against a
 // target held still in its guard (its update only places its joints, and its state is hit, so it
 // does not react to a warning), and the grid notes whether it landed: a hit or a throw changes its
@@ -8,7 +8,7 @@
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60;
-const EXPOSE = 'window.__in = { inReach, reachable, STAFF_MOVE, BOOMERANG, maxAlt, GUARD, clonePose, newLeapSteps };';
+const EXPOSE = 'window.__in = { inReach, reachable, STAFF_MOVE, BOOMERANG, HAMMER, BOMB, clearItems, maxAlt, GUARD, clonePose, newLeapSteps };';
 // Depths of the target from the attacker's: in reach of every move, of the beam only (19 is past
 // 16, within its 22) and of none but the slam's 50 and the homing moves
 export const DEPTHS = [0, 12, 19, 25];
@@ -17,13 +17,14 @@ export const DEPTHS = [0, 12, 19, 25];
 // a little past where it lands (see updIdle and the reachT wait)
 export const SHARES = [0.25, 0.75];
 
-// The moves the grid runs, by group: every martial-arts move, each staff strike, every special a
-// fighter attacks with, and the boomerang
+// The moves the grid runs, by group: every martial-arts move, each staff strike, the hammer's, every
+// special a fighter attacks with, the boomerang and the bomb
 export function movesOf(game, inn, group) {
   if (group === 'strikes') return game.MOVES.filter(m => !m.grab);
   if (group === 'grabs') return game.MOVES.filter(m => m.grab);
   if (group === 'staff') return Object.values(inn.STAFF_MOVE);
-  return [...game.SUPER, ...game.MAGIC, ...game.NINJA, inn.BOOMERANG].filter(m => !m.reactive && (group === 'specials' || m.id === group));
+  if (group === 'hammer') return [inn.HAMMER];
+  return [...game.SUPER, ...game.MAGIC, ...game.NINJA, inn.BOOMERANG, inn.BOMB].filter(m => !m.reactive && (group === 'specials' || m.id === group));
 }
 
 // Runs the grid for one group of moves; returns { [move id]: [{ at, pred, hit }] }
@@ -31,7 +32,7 @@ export function runGrid(group) {
   const out = {};
   for (const size of [100, 200]) for (const plat of [false, true]) {
     const { game, window } = loadMain({ seed: 1, look: false, expose: EXPOSE,
-      properties: { platforms: { value: plat }, figurescale: { value: size } } });
+      properties: { platforms: { value: plat }, figurescale: { value: size }, items: { value: true } } });
     const inn = window.__in, Wd = game.worldW, gy = game.groundY;
     const surfaces = [{ name: 'floor', y: null }, ...game.platforms.map((p, i) => ({ name: 'ledge' + i, y: p.y, x0: p.x0, x1: p.x1 }))];
     const targets = [...surfaces, { name: 'air 60', air: 60 }, { name: 'air 150', air: 150 }];
@@ -53,7 +54,8 @@ export function runGrid(group) {
         else if (ex < st.x0 + 6 || ex > st.x1 - 6) continue;
         else ealt = gy(z + dz) - st.y;
         const [a, e] = game.fighters;
-        game.shots.length = 0; game.items.length = 0;
+        // Items on, for a lit bomb to fly; cleared, the next drop is 8 s off, longer than a cell takes
+        game.shots.length = 0; inn.clearItems();
         a.setState('idle'); e.setState('idle');
         Object.assign(a, { x: ax, z, alt: sa.y === null ? 0 : gy(z) - sa.y, va: 0, vx: 0, vz: 0, facing: dir, hp: 1000,
           cool: 99, retarget: 99, target: e, hover: false, invis: false, alpha: 1, held: null, evade: 0, dash: 0, subFrom: null });
@@ -61,7 +63,7 @@ export function runGrid(group) {
           cool: 99, retarget: 99, target: a, hover: !!st.air, invis: false, alpha: 1, held: null, evade: 0, dash: 0, subFrom: null });
         e.setState('hit'); e.dur = 99; e.st = 1; e.pose = inn.clonePose(inn.GUARD);
         e.update = () => { e.W = e.joints(); };
-        if (m.staff) a.held = { kind: 'staff', n: 3 };
+        if (m.staff || m.hammer) a.held = { kind: m.staff ? 'staff' : 'hammer', n: 3 };
         for (const f of game.fighters) { f.ease = f.drawn = null; f.W = f.joints(); }   // Put here, not moved here (ease.js)
         // With ledges a wall run looks for the height of its leap over a few steps of the fight (#951)
         let pred = false;
@@ -74,7 +76,7 @@ export function runGrid(group) {
           game.update(DT, 0);
           if (e.hp < 1000 || e.state !== 'hit' || e.st < 1) { hit = true; break; }
           // Once the move is over the attacker stands still, so only this move can land
-          if (a.state !== 'attack') { if (!game.shots.length) break; if (a.state !== 'hit') { a.setState('hit'); a.dur = 99; } }
+          if (a.state !== 'attack') { if (!game.shots.length && !game.items.length) break; if (a.state !== 'hit') { a.setState('hit'); a.dur = 99; } }
         }
         delete e.update;
         cells.push({ at: `size ${size}% ${plat ? 'ledges' : 'flat'}, ${sa.name} at ${st.name}, ${Math.round(dist)} away, depth ${dz}`, pred, hit });

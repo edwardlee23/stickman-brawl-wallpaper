@@ -927,7 +927,7 @@ const SPECIAL_RUN = {
   beam: u_beam, blast: u_blast, barrage: u_barrage, rising: u_rising, dive: u_dive, slam: u_slam,
   teleport: u_teleport, wallrun: u_wallrun, fireball: u_fireball, lightning: u_lightning, ice: u_ice,
   shield: u_shield, shuriken: u_shuriken, clones: u_clones, smoke: u_smoke, substitute: u_substitute,
-  boomerang: u_throw
+  boomerang: u_throw, bomb: u_throw
 };
 // The specials that go by what the others do in the step: those that strike a body themselves, not with a
 // shot, and the shield, which waits for the fan that broke it. They take the step after the others who are

@@ -20,6 +20,7 @@ export const TOLERANCE = {
   jab: [0.03, STRIKE], cross: [0.02, STRIKE], hook: [0.07, STRIKE], uppercut: [0.05, STRIKE], backkick: [0.04, STRIKE],
   cabecada: [0.02, STRIKE], armada: [0.05, STRIKE], meialua: [0.05, STRIKE], aubatido: [0.05, STRIKE], bananeira: [0.05, STRIKE],
   axekick: [0.01, STRIKE], tsuppari: [0.02, STRIKE], oshidashi: [0.02, STRIKE],
+  hammer: [0.02, STRIKE],          // Its arc passes over one both lower and deeper
   doubleleg: [0.07, STRIKE],       // Reaches for a body 12 deeper, drawn lower, or one held up in the air, past its legs
   fireball: [0.02, SHOT], ice: [0.02, SHOT], shuriken: [0.02, SHOT], blast: [0.02, SHOT], boomerang: [0.02, SHOT],
   dive: [0.015, /depth 25/],        // Its kick's leg is followed as it is first held out, though it turns with the flight (#1017)
@@ -29,7 +30,7 @@ export const TOLERANCE = {
   wallrun: [0.12, AIR],             // Its climb runs a random time, so its leap at a target in the air starts from a random height
 };
 
-for (const group of ['strikes', 'grabs', 'staff', 'specials']) {
+for (const group of ['strikes', 'grabs', 'staff', 'hammer', 'specials']) {
   test(`every ${group === 'staff' ? 'staff strike' : group.replace(/s$/, '')}'s reach model agrees with where it lands (#626)`, () => {
     const grid = runGrid(group), bad = [];
     for (const [id, cells] of Object.entries(grid)) {

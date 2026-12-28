@@ -1,5 +1,5 @@
 // Effects: sparks, cracks, impacts, clashes, dust and debris (issue #620)
-import { clamp, fxRand, mid } from './util.js';
+import { clamp, sgn, fxRand, mid } from './util.js';
 import { ELEMENT } from './moves.js';
 import { groundY, sparks, fx, shake, setShake, hitStop, stats } from './world.js';
 import { chipLand, crackRoom } from './platforms.js';
@@ -126,8 +126,15 @@ function quake(x, y, r, fy = y) {
   setShake(Math.max(shake, 10));
 }
 
+// The speeds a blast (a click, a bomb) throws a body at whose middle is dx, dy from it, at a distance d
+// under its radius R: away from it, harder the closer it is
+function blastThrow(dx, dy, d, R) {
+  const k = 1 - d / R, uy = d ? dy / d : 0;
+  return { vx: sgn(dx) * (260 + 540 * k), va: (220 + 480 * k) * clamp(0.5 - uy, 0.3, 1.5) };
+}
+
 export {
   spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
   RING_VA, BELT_THROW, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
-  STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, DEBRIS_G, quake
+  STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, DEBRIS_G, quake, blastThrow
 };

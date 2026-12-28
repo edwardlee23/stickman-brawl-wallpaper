@@ -314,7 +314,13 @@ function act(game, a, es, rnd, pick) {
     a.md.from = e.x; a.md.hold = S.SMOKE_OUT;
     return 'smoke by #' + a.id;
   }
-  const m = game.pickMove(a, e, Math.abs(e.x - a.x));
+  // With Items on, now and then one gets a bomb or a hammer, which drop too seldom for a run this short to
+  // see many (#1014): the fight itself throws the bomb, and the hammer turns a strike into a swing
+  if (game.cfg.items && !a.held && rnd() < 0.3) {
+    a.held = rnd() < 0.5 ? { kind: 'bomb' } : { kind: 'hammer', n: 2 };
+    if (a.held.kind === 'bomb') { a.target = e; a.cool = 0; return 'a bomb for #' + a.id; }
+  }
+  const m = game.withStaff(a, game.pickMove(a, e, Math.abs(e.x - a.x)));
   if (!m) return null;
   a.target = e; a.facing = Math.sign(e.x - a.x) || a.facing;
   a.startMove(m);

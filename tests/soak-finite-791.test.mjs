@@ -37,6 +37,10 @@ test('the finite rule reads every number of them, those in their lists too, and 
   const prop = { kind: 'crate', s: { floor: true, x0: NaN }, x: 1, y: 2, z: 3, w: 4, h: 5, hp: 2 };
   const shot = { x: 1, y: 2, z: 3, vx: 4, vy: 5, life: 1, owner: { x: NaN } };
   const effect = { type: 'crack', t: 0, dur: 5, x: 1, y: 2, lines: [[[1, 2], [3, 4]]] };
+  // A lit bomb's flight and fuse are read as well, and not its thrower (#1014)
+  const bomb = { ...item, kind: 'bomb', vx: 1, fuse: 1, by: { x: NaN } };
+  assert.equal(says({ items: [bomb] }), 0);
+  for (const k of ['vx', 'fuse']) assert.equal(says({ items: [{ ...bomb, [k]: NaN }] }), 1, 'a bomb with ' + k + ' NaN');
   assert.equal(says({ items: [item], props: [prop], shots: [shot], fx: [effect, { type: 'flash', t: 0, dur: 1 }] }), 0);
   for (const bad of [NaN, Infinity, undefined]) {
     for (const k of ['x', 'z', 'alt', 'va']) assert.equal(says({ items: [{ ...item, [k]: bad }] }), 1, 'item ' + k + ' ' + bad);

@@ -119,4 +119,15 @@ function stepRag(r, gy) {
   r.v = v / RAG_H;
 }
 
-export { RAG_H, makeRag, drawFrom, ragView, stepRag };
+// Pushes the points of r within R of x, y away from it, harder the closer they are, and up (a click, a bomb)
+function pushRag(r, x, y, R) {
+  for (const o of Object.values(r.pts)) {
+    const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy) || 1;
+    if (d >= R) continue;
+    const v = 300 + 600 * (1 - d / R);
+    o.px = o.x - dx / d * v * RAG_H; o.py = o.y - (dy / d * v - 250) * RAG_H;
+  }
+  r.age = Math.min(r.age, 3.5);   // A body at rest simulates again
+}
+
+export { RAG_H, pushRag, makeRag, drawFrom, ragView, stepRag };

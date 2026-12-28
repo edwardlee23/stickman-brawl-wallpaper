@@ -253,9 +253,9 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/fighter.js`, `ai.js`, `reach.js` | The Fighter class; target and move choice, with the weight of a main style (#741); hit detection and each move's reach. |
 | `wallpaper/ease.js` | The one ease of the game's joints: from how the last step left a body into any state, turn, landing or ledge that would move it at once (#846). |
 | `wallpaper/motion.js` | The drawn body: the spring, lag, breath and taunts over the game pose, and the drawn turn from one facing to the other (#815). |
-| `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the boomerang's is in `items.js`. |
+| `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the throw of a held item (boomerang, bomb) is in `items.js`. |
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
-| `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; staff, boomerang and heart; crates and barrels; rain and snow. |
+| `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; the items (staff, boomerang, heart, bomb, hammer), one entry of `ITEMS` each; crates and barrels; rain and snow. |
 | `wallpaper/fx.js`, `ragdoll.js`, `sound.js`, `music.js` | Effects; the knockout ragdoll; sound effects; React to music. |
 | `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes, the arena's crowd (#954) and your own picture under its veil (#988); knockout replay. |
 | `wallpaper/letters.js` | The win banner's and REPLAY's lettering, drawn as strokes in code (#731). |
