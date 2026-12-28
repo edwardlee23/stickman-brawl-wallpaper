@@ -97,8 +97,9 @@ test('the weekly mutation run reads the repository and nothing more, and has a t
   for (const m of mutate.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1] + ' is not pinned to a commit');
   assert.match(mutate, /^ {4}- cron: '\d+ \d+ \* \* \d'$/m, 'it runs once a week');
   assert.match(mutate, /^ {4}timeout-minutes: \d+$/m);
-  // Another sample each week: the seed is the run's number
-  assert.match(mutate, /^ {6}- run: node scripts\/mutate\.mjs --sample \d+ --seed "\$GITHUB_RUN_NUMBER"$/m);
+  // Another sample each week: the seed is the run's number,
+  // and a survivor is listed in the job's summary, not a failure (#970)
+  assert.match(mutate, /^ {6}- run: node scripts\/mutate\.mjs --sample \d+ --seed "\$GITHUB_RUN_NUMBER" --report "\$GITHUB_STEP_SUMMARY"$/m);
   // It reports; the check main requires does not wait for it
   assert.doesNotMatch(ci, /mutate/);
 });

@@ -74,3 +74,12 @@ test('on the default, white and every drawn background the outline keeps its col
     assert.deepEqual([...new Set([...edge, ...inner])], [DARK], name + ' on ' + bg + ', ' + theme);
   }
 });
+
+test('the line on the log is drawn alone, not with the path drawn before it (#970)', () => {
+  const ctx = canvas.getContext();
+  ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(2, 2);
+  canvas.log.length = 0;
+  THINGS.log[0]();
+  const [line] = canvas.log.filter(e => e.k === 'stroke');
+  assert.equal(line.path.length, 1, line.path.length + ' lines in its path');
+});

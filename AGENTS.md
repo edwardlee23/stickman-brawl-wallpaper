@@ -54,8 +54,10 @@ reason in `scripts/mutate-accepted.json`. The first run after a change to
 only the test files that changed. A change nothing notices runs every test file that
 executes its place, so untested lines take long: 17 of them took 39 minutes on a busy
 machine, and 6 once they had a test. The weekly workflow
-`.github/workflows/mutate.yml` runs a sample, a new one each week, and fails when
-one survives.
+`.github/workflows/mutate.yml` runs a sample of 20, a new one each week, in about 40 minutes
+(more when many survive, 90 at most), and lists the survivors with their ids in the
+job's summary (`--report <file>`, #970). A survivor leaves it green; red means the run itself
+broke: an error, no time left, or no change that could be tested.
 
 ```bash
 node scripts/mutate.mjs --changed                       # this branch's lines against origin/main

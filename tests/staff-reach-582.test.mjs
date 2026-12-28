@@ -38,6 +38,17 @@ for (const id of G.STAFF_STRIKES) {
   });
 }
 
+test('no body stands between two of the points a staff hits with, from its butt end to its tip (#970)', () => {
+  const { game, window } = loadMain({ expose: 'window.__in = { hitTest };' }), a = game.fighters[0];
+  // Held level, the hand at x 100: the staff runs from 91 to 126
+  a.W = { eF: { x: 90, y: 0 }, hF: { x: 100, y: 0 } };
+  const pts = a.hitPoints({ staff: true, hit: 'hF' });
+  for (let x = 91; x <= 126; x++) {
+    const up = y => ({ x, y }), J = { head: up(-60), sh: up(-20), hip: up(20), kF: up(50), kB: up(50), fF: up(80), fB: up(80) };
+    assert.ok(pts.some(p => window.__in.hitTest(p, p, J) === 'body'), 'a body at x ' + x + ' stands between them');
+  }
+});
+
 // The follow-up forced to id: the source makes it in place of a move picked from TELEPORT_FOLLOW
 const FOLLOW_UP = 'pick(favored(f, moves))';
 const force = id => src => {

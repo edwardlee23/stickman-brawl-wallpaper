@@ -8,6 +8,7 @@
 //   node scripts/mutate.mjs --id reach.js:31:14:turn      one mutant again
 //   ... --list                                            print the mutants and run nothing
 //   ... --jobs 3                                          test processes at once (3)
+//   ... --report <file>                                   add what the tests let through to file, as Markdown
 //
 // The mutants: a number moved by a quarter (a whole one by 1 or more), a comparison turned, <= and >=
 // against a whole number made strict, && and || swapped, an if's condition negated, and a statement
@@ -23,7 +24,9 @@
 //   { "file": "reach.js", "line": "<the line, trimmed>", "change": "<as printed>", "reason": "..." }
 //
 // Exits 0 when the tests notice every mutant, 1 when one survives or no test executes its place, and
-// 2 on bad arguments or when it cannot run.
+// 2 on bad arguments or when it cannot run. With --report, as the weekly workflow runs it, what the tests
+// let through is in the file and no failure: it exits 0, and 2 also when no mutant could be tested, so a
+// failed run means the run itself broke (#970).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -232,17 +235,28 @@ function sourceAt(m) {
 }
 
 // ---------- The command ----------
+// What --report adds to its file: the count, the lines main() printed for what the tests let through, and
+// the test files left out
+function markdown(count, through, failing) {
+  const out = ['## Mutation run', '', count, ''];
+  if (through.length) {
+    out.push('Each of these needs a test, or an entry with its reason in `scripts/mutate-accepted.json`. ' +
+      'One again: `node scripts/mutate.mjs --id <id>`', '', '~~~text', ...through, '~~~', '');
+  }
+  if (failing.length) out.push('Left out, since they fail with no mutant: ' + failing.join(' '), '');
+  return out.join('\n');
+}
 export function parseArgs(argv) {
-  const opt = { changed: false, file: '', lines: null, sample: 0, seed: 1, id: '', list: false, jobs: 3 };
+  const opt = { changed: false, file: '', lines: null, sample: 0, seed: 1, id: '', list: false, jobs: 3, report: '' };
   const whole = (a, v) => { if (!/^[1-9]\d*$/.test(v)) throw new Error(a + ' takes a whole number from 1, not ' + JSON.stringify(v)); return +v; };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--list' || a === '--changed') { opt[a.slice(2)] = true; continue; }
-    if (!['--file', '--lines', '--sample', '--seed', '--id', '--jobs'].includes(a)) throw new Error('Unknown argument: ' + a);
+    if (!['--file', '--lines', '--sample', '--seed', '--id', '--jobs', '--report'].includes(a)) throw new Error('Unknown argument: ' + a);
     const v = argv[++i];
     if (v === undefined || v.startsWith('--')) throw new Error(a + ' needs a value');
     if (a === '--file') opt.file = v.replace(/^wallpaper[\\/]/, '');
-    else if (a === '--id') opt.id = v;
+    else if (a === '--id' || a === '--report') opt[a.slice(2)] = v;
     else if (a === '--lines') {
       const m = /^([1-9]\d*)(?:-(\d+))?$/.exec(v);
       if (!m || +(m[2] ?? m[1]) < +m[1]) throw new Error('--lines takes a line or a range such as 20-60, not ' + JSON.stringify(v));
@@ -270,7 +284,7 @@ async function main() {
   if (opt.sample) list = sample(list, opt.sample, opt.seed);
   const show = m => m.id + '  [' + change(m) + ']  ' + m.code;
   if (opt.list) { for (const m of list) console.log(show(m)); return 0; }
-  if (!list.length) { console.log('no mutants there' + (accepted ? ' but ' + accepted + ' accepted' : '')); return 0; }
+  if (!list.length && !opt.report) { console.log('no mutants there' + (accepted ? ' but ' + accepted + ' accepted' : '')); return 0; }
 
   const map = await coverage(opt.jobs);
   const mapped = performance.now();
@@ -280,8 +294,9 @@ async function main() {
   const blind = files.filter(f => map[f].ran && !map[f].ran.length && !readers.includes(f));
   if (failing.length) console.log('left out, since they fail with no mutant: ' + failing.join(' '));
   let noticed = 0, survived = 0, unrun = 0;
+  const through = [], letThrough = line => { through.push(line); console.log(line); };
   const work = list.map(m => ({ m, tests: filesFor(sourceAt(m), map, readers) }));
-  for (const { m, tests } of work) if (!tests.length) { unrun++; console.log('no test runs   ' + show(m)); }
+  for (const { m, tests } of work) if (!tests.length) { unrun++; letThrough('no test runs   ' + show(m)); }
   await pool(opt.jobs, work.filter(w => w.tests.length), async ({ m, tests }) => {
     const env = { STICKMAN_MUTANT: JSON.stringify({ file: m.file, at: m.at, old: m.old, new: m.new }) };
     let unfit = 0;
@@ -291,14 +306,20 @@ async function main() {
       if (!r.ok) unfit++;
     }
     survived++;
-    console.log('survived       ' + show(m) + '  (' + tests.length + ' test files' + (unfit ? ', ' + unfit + ' of them could not patch the changed text' : '') + ')');
+    letThrough('survived       ' + show(m) + '  (' + tests.length + ' test files' + (unfit ? ', ' + unfit + ' of them could not patch the changed text' : '') + ')');
   });
-  console.log(list.length + ' mutants' + (opt.sample ? ' (--sample ' + opt.sample + ' --seed ' + opt.seed + ')' : '') + ': ' + noticed + ' noticed, ' + survived + ' survived, ' +
+  const count = list.length + ' mutants' + (opt.sample ? ' (--sample ' + opt.sample + ' --seed ' + opt.seed + ')' : '') + ': ' + noticed + ' noticed, ' + survived + ' survived, ' +
     unrun + ' where no test runs' + (accepted ? '; ' + accepted + ' more accepted' : '') +
-    '; coverage ' + ((mapped - t0) / 1000).toFixed(0) + ' s, mutants ' + ((performance.now() - mapped) / 1000).toFixed(0) + ' s');
+    '; coverage ' + ((mapped - t0) / 1000).toFixed(0) + ' s, mutants ' + ((performance.now() - mapped) / 1000).toFixed(0) + ' s';
+  console.log(count);
   if (survived + unrun && blind.length) {
     console.log('Not seen here: a check of the files in wallpaper/ as they are on disk, or of a script\'s copy of them. ' + blind.length +
       ' test files run no module through the loader, so no mutant reaches them: ' + blind.map(f => path.basename(f, '.test.mjs')).join(' '));
+  }
+  if (opt.report) {
+    fs.appendFileSync(opt.report, markdown(count, through, failing));
+    if (!(noticed + survived)) throw new Error('no mutant could be tested');
+    return 0;
   }
   return survived + unrun ? 1 : 0;
 }

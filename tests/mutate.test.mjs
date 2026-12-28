@@ -112,7 +112,7 @@ test('bad arguments are refused', () => {
   assert.deepEqual([o.file, o.lines, o.sample, o.seed, o.jobs, o.list], ['a.js', [2, 5], 3, 9, 2, true]);
   assert.deepEqual(parseArgs(['--file', 'a.js', '--lines', '7']).lines, [7, 7]);
   for (const argv of [[], ['--list'], ['--lines', '1-2'], ['--file', 'a.js', '--lines', '5-2'], ['--file'], ['--sample', '0'], ['--sample', 'x'],
-    ['--changed', '--seed', '1.5'], ['--changed', '--jobs', '0'], ['--id', '--list'], ['--all'], ['a.js']]) {
+    ['--changed', '--seed', '1.5'], ['--changed', '--jobs', '0'], ['--id', '--list'], ['--sample', '3', '--report'], ['--all'], ['a.js']]) {
     assert.throws(() => parseArgs(argv), Error, argv.join(' '));
   }
 });
@@ -194,6 +194,31 @@ test('a test that fails because its patch no longer fits does not count as notic
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /1 mutants: 1 noticed.*1 more accepted/);
   assert.match(r.out, /accepted, but gone: main\.js: gone\(\);/);
+});
+
+test('--report adds what the tests let through to a file and exits 0; with nothing tested it exits 2 (#970)', () => {
+  const file = join(dir, 'summary.md'), report = (...a) => run('--file', 'main.js', ...a, '--report', file);
+  put('scripts/mutate-accepted.json', '[]');
+  put('wallpaper/main.js', RULE);
+  put('tests/low.test.mjs', testOf('low', 'assert.ok(game.low(39)); assert.ok(!game.low(40));'));
+  put('tests/high.test.mjs', testOf('high', 'assert.ok(game.high(100));'));
+  put('tests/red.test.mjs', testOf('red', 'assert.ok(false);'));
+  put('summary.md', 'before\n');
+  let r = report();
+  assert.equal(r.code, 0, r.out);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.match(text, /^before\n/, 'the file is added to');
+  assert.match(text, /^\d+ mutants: \d+ noticed, [1-9]\d* survived, [1-9]\d* where no test runs/m);
+  assert.match(text, /^survived {7}main\.js:5:\d+:number {2}\[70 -> 88\]/m);
+  assert.match(text, /^no test runs {3}main\.js:3:\d+:number {2}\[1 -> 2\]/m);
+  assert.match(text, /fail with no mutant: tests\/red\.test\.mjs/);
+  // A place no test runs, and one no mutant can be made at
+  for (const line of ['3', '4']) {
+    r = report('--lines', line);
+    assert.equal(r.code, 2, 'line ' + line + ': ' + r.out);
+    assert.match(r.out, /no mutant could be tested/);
+  }
+  fs.rmSync(join(dir, 'tests/red.test.mjs'));
 });
 
 test('it exits 2 on bad arguments, an unknown module or an unknown mutant', () => {

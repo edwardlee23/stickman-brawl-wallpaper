@@ -100,6 +100,15 @@ test('a fighter knocked flying into a prop breaks it, with planks and debris', (
   assert.ok(P.fx.some(o => o.type === 'planks'), 'no planks flew');
 });
 
+test('the planks of a broken prop fly the way of the hit, every third one back (#970)', () => {
+  for (const dir of [1, -1]) {
+    const { P } = load();
+    P.breakProp(P.props[0], dir);
+    const { bits } = P.fx.find(o => o.type === 'planks');
+    assert.deepEqual(bits.map(b => Math.sign(b.vx)), bits.map((_, i) => (i % 3 ? dir : -dir)));
+  }
+});
+
 test('a body knocked out into a prop breaks it', () => {
   const { game, P } = load();
   const p = floorProps(game, P)[0], a = game.fighters[0];

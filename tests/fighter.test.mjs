@@ -48,6 +48,16 @@ for (const kind of ['over', 'reap', 'takedown']) {
   });
 }
 
+test('a change of state ends a move left running, whoever makes it, and the start of a move keeps it (#970)', () => {
+  const { a } = load();
+  midSpecial(a);
+  a.setState('attack');
+  assert.ok(a.move, 'the move is gone as its attack starts');
+  a.setState('air');
+  assert.equal(a.move, null, 'move');
+  assertCleared(a);
+});
+
 test('a teleport follows up only with moves from enabled styles', () => {
   const { game, a, e } = load();
   for (const s of Object.keys(game.cfg.styles)) game.cfg.styles[s] = s === 'super';

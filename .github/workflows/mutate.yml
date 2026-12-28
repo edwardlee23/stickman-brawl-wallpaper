@@ -1,9 +1,10 @@
 name: Mutate
 
 # A sample of the mutants of scripts/mutate.mjs (#779), another one each week: the run's number is the
-# seed. The run fails when one survives, so that someone looks; it is no required check, and a
-# survivor needs judgment: a test, or an entry in scripts/mutate-accepted.json. The log names each
-# survivor; run it again with node scripts/mutate.mjs --id <id>.
+# seed. The job's summary lists each survivor with its id, green or not: most weeks have some, and each
+# needs judgment: a test, or an entry in scripts/mutate-accepted.json. Run one again with
+# node scripts/mutate.mjs --id <id>. A red run means the run itself broke: it ran out of time, stopped on
+# an error, or could test no mutant (#970). It is no required check.
 on:
   schedule:
     - cron: '41 4 * * 1'
@@ -16,9 +17,9 @@ jobs:
   mutate:
     name: mutate
     runs-on: ubuntu-latest
-    # 20 mutants are meant to take about 30 minutes, more when many survive, since a survivor runs every
-    # test file that executes its place; a hung run otherwise holds a runner for 6 hours.
-    timeout-minutes: 60
+    # The first run took 39 minutes, with 7 survivors of 20 (#970). A survivor runs every test file that
+    # executes its place, so a week with more takes longer; a hung run otherwise holds a runner for 6 hours.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,4 +28,4 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: node scripts/mutate.mjs --sample 20 --seed "$GITHUB_RUN_NUMBER"
+      - run: node scripts/mutate.mjs --sample 20 --seed "$GITHUB_RUN_NUMBER" --report "$GITHUB_STEP_SUMMARY"

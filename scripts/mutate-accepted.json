@@ -58,5 +58,65 @@
     "line": "const f = fighters.find(o => o.id === id), label = n => (f ? labelOf(f, n) : '#' + (id + 1));",
     "change": "1 -> 2",
     "reason": "Never drawn: a new Fighters count starts a new tournament, so every number in the bracket has a fighter."
+  },
+  {
+    "file": "specials.js",
+    "line": "lerpPose(f.pose, pose, Math.min(1, dt * 12), f.pose);",
+    "change": "1 -> 2",
+    "reason": "Makes no difference: a step is at most 1/60 s, so dt * 12 is at most 0.2 and never meets the cap."
+  },
+  {
+    "file": "render.js",
+    "line": "glowClip(x1, y1, 18, 12);",
+    "change": "18 -> 23",
+    "reason": "A larger clip draws the same picture, only slower; a test holds that it is not too small (#621)."
+  },
+  {
+    "file": "skeleton.js",
+    "line": "const DIVE = P({ t: -0.35, lF: 1.0, kF: 0, lB: -0.4, kB: -1.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.5 });",
+    "change": "0.5 -> 0.625",
+    "reason": "How far an arm bends in a dive, chosen by eye: the dive strikes with its foot."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.subFrom = null; this.subT = 0;   // A substitution readied against this attacker, for subT seconds",
+    "change": "remove this.subT = 0",
+    "reason": "Makes no difference: it is read only while subFrom is set, and the two are set together."
+  },
+  {
+    "file": "replay.js",
+    "line": "ctx.globalAlpha = 1;",
+    "change": "1 -> 2",
+    "reason": "Makes no difference: render() draws nothing after the tag, and sets it to 1 itself."
+  },
+  {
+    "file": "motion.js",
+    "line": "if (r > max) { o.x *= max / r; o.y *= max / r; o.vx *= 0.5; o.vy *= 0.5; }",
+    "change": "0.5 -> 0.625",
+    "reason": "How much speed a lagging head or hand keeps at the end of its reach, chosen by eye; only drawing reads it."
+  },
+  {
+    "file": "reach.js",
+    "line": "blast: { depth: 16, graze: 2, volley: true, pad: 4, spread: 0.12, aims: [[P({ aF: 1.6, eF: 0, t: 0.25 }), 'hF', 0], [P({ aB: 1.6, eB: 0, t: 0.3 }), 'hB', 0]],",
+    "change": "4 -> 5",
+    "reason": "How near a blast must pass to hit, a tuning number: the hit and the reach model read the same one."
+  },
+  {
+    "file": "fighter.js",
+    "line": "if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx - af * lie, 0.5)) break;",
+    "change": "79 -> 99",
+    "reason": "Reached by about one throw in a thousand at 200% figure size, whose body then lands 2 further along the floor, still lying on it."
+  },
+  {
+    "file": "fighter.js",
+    "line": "(r.age >= 5 || Math.hypot(r.pts.hip.x - r.pts.hip.px, r.pts.hip.y - r.pts.hip.py) < 120 * RAG_H)) this.trailOn = false;",
+    "change": "5 -> 6",
+    "reason": "Reached only by a body still flying fast 5 s after its knockout, whose afterimages may as well end a second later."
+  },
+  {
+    "file": "fx.js",
+    "line": "bits.push({ vx, vy, tl: chipLand(x, y, vx, vy, fy), s: fxRand(1.5, 3.5), spin: fxRand(-12, 12) });",
+    "change": "1.5 -> 1.875",
+    "reason": "The size of the smallest chips, chosen by eye."
   }
 ]
