@@ -78,7 +78,8 @@ one of those turned on, and has it pick that style's moves much more often. It
 still uses the other styles, so it is not helpless at a distance. The styles
 are dealt out so that as few fighters as possible share one, and a fighter
 keeps its style from round to round. When a style is turned off, the fighters
-who had it get another. With only one style on, or none, it changes nothing.
+who had it get another. In teams, each team gets as even a share of the styles
+as the numbers allow. With only one style on, or none, it changes nothing.
 Below, each fighter is named after its main style.
 
 ![Four fighters named after their main styles, each fighting in its own](docs/images/signature-styles.gif)

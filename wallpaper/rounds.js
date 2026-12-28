@@ -126,6 +126,31 @@ function dealStyles() {
 }
 
 // ---------- Rounds ----------
+// Puts the fighters in their teams and places for the round. They go to the teams in turn, those of
+// one main style one after another, so each team gets as even a share of every style as the numbers
+// allow (issue #997). Where nobody has a main style, they go in the order of their numbers. Styles dealt
+// again in mid-round, by a settings change, move nobody: the teams are even again from the next round
+function dealTeams(teams) {
+  // The teams that play: with fewer fighters than teams, the first ones have one fighter each. Where
+  // the fighters do not divide, the first in turn are the larger ones: each round starts with the next
+  // team, so that no team is larger more often (issue #996)
+  const n = fighters.length, sides = Math.min(teams, n), first = n % sides ? (roundNo - 1) % sides : 0;
+  const order = fighters.slice().sort((a, b) => deck.indexOf(a.main) - deck.indexOf(b.main));
+  for (const [i, f] of order.entries()) {
+    f.team = (i + first) % sides;
+    if (teams === 2) {
+      // Red and blue pair off one-on-one across the whole screen instead of crowding the middle. With
+      // Blue first the round is the mirror image, so the one left over stands on its team's side
+      const per = Math.ceil(n / 2), pair = Math.floor(i / 2), k = first ? per - 1 - pair : pair;
+      f.x = 40 + (worldW - 80) * (k + 0.5) / per + (f.team ? 30 : -30);
+      f.facing = f.team ? -1 : 1;
+    } else {
+      // Three or four teams take turns, evenly spread, so the neighbors on both sides are enemies (issue #742)
+      f.x = 40 + (worldW - 80) * (i + 0.5) / n;
+      f.facing = i % 2 ? -1 : 1;
+    }
+  }
+}
 // decided: the round before ended with a winner or a draw and its banner ran out. Any other
 // new round (a time-out, a reset from the settings panel, the first) restores everyone.
 function newRound(decided = false) {
@@ -141,33 +166,19 @@ function newRound(decided = false) {
   replayClear();
   const n = clamp(Math.round(cfg.count), 2, 16);
   scoreRound(n);
-  const teams = teamCount(), per = Math.ceil(n / 2);
-  // The teams that play: with fewer fighters than teams, the first ones have one fighter each. The
-  // fighters go to them in turn, so where they do not divide, the first in turn are the larger ones:
-  // each round starts with the next team, so that no team is larger more often (issue #996)
-  const sides = Math.min(teams, n), first = n % sides ? (roundNo - 1) % sides : 0;
+  const teams = teamCount();
   for (let i = 0; i < n; i++) {
-    const team = teams ? (i + first) % sides : 0;
-    let x;
-    if (teams === 2) {
-      // Red and blue pair off one-on-one across the whole screen instead of crowding the middle. With
-      // Blue first the round is the mirror image, so the one left over stands on its team's side
-      const pair = Math.floor(i / 2), k = first ? per - 1 - pair : pair;
-      x = 40 + (worldW - 80) * (k + 0.5) / per + (team ? 30 : -30);
-    } else if (teams) {
-      // Three or four teams take turns, evenly spread, so the neighbors on both sides are enemies (issue
-      // #742). Not moved at random: in a narrow world that could put two teammates side by side
-      x = 40 + (worldW - 80) * (i + 0.5) / n;
-    } else {
-      x = 40 + (worldW - 80) * (i + 0.5) / n + rand(-10, 10);
-    }
+    // Not moved at random in teams: in a narrow world that could put two teammates side by side
+    const x = 40 + (worldW - 80) * (i + 0.5) / n + (teams ? 0 : rand(-10, 10));
     // Hues evenly spread, starting where the three lightness levels (tint in render.js) keep
     // every pair of 2 to 16 fighters apart (issue #727)
-    const f = new Fighter(i, x, rand(0, DEPTH), team, (i * 360 / n + 30) % 360);
-    f.facing = teams === 2 ? (team ? -1 : 1) : teams ? (i % 2 ? -1 : 1) : x < worldW / 2 ? 1 : -1;
+    const z = rand(0, DEPTH), hue = (i * 360 / n + 30) % 360;
+    const f = new Fighter(i, x, z, 0, hue);   // In no team yet: dealTeams puts it in one
+    f.facing = x < worldW / 2 ? 1 : -1;
     fighters.push(f);
   }
   dealStyles();
+  if (teams) dealTeams(teams);
   applyRoundRules(prev, decided);
   pickDrifts();    // Which ledges drift this round (#625)
   layoutProps();   // Broken props come back (#625)
