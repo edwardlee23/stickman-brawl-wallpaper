@@ -71,6 +71,7 @@ function update(dt, real = dt) {
   driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
   roundRulesStep();
   for (const f of fighters) f.update(dt);
+  for (const f of fighters) f.warnStrike();   // A strike begun just now, once all have moved (#965)
   // Avoid overlap. A fighter standing on a ledge is pushed no further than its end: 1-2 px past
   // it, each step it turned to air, its walk brought it back to land and the push moved it off
   // again (#503)

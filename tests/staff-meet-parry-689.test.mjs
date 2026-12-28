@@ -27,7 +27,7 @@ function meet(seed, m, d, staff) {
   if (staff) b.held = { kind: 'staff', n: 3 };
   for (const f of [a, b]) f.W = f.joints();
   once = 0.7;
-  a.startMove(m);
+  a.startMove(m); a.warnStrike();
   once = null;
   return b.state === 'attack' ? b.move : null;
 }

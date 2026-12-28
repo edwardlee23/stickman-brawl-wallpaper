@@ -58,7 +58,7 @@ test('a fighter that meets a strike with one of its own turns on the attacker', 
   game.update(1 / 120);
   b.target = c;
   state.fixed = 0.7;   // In the meeting band, from 0.63 to 0.63 + MEET_CHANCE
-  a.startMove(game.MOVES.find(m => m.id === 'roundhouse'));
+  a.startMove(game.MOVES.find(m => m.id === 'roundhouse')); a.warnStrike();
   assert.equal(b.state, 'attack', 'b did not meet the strike');
   assert.equal(b.facing, -1, 'b does not face the attacker');
   assert.equal(b.target, a, 'b meets the strike but stays after another fighter');

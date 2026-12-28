@@ -46,7 +46,7 @@ test('a strike warns an opponent in front, which turns to block it', () => {
   const jab = byId(game, 'jab');
   place(a, { x: 300, facing: 1 });
   place(e, { x: 300 + jab.range[1], facing: 1 });   // Its back to the attacker
-  a.startMove(jab);
+  a.startMove(jab); a.warnStrike();
   assert.equal(e.state, 'block');
   assert.equal(e.facing, -1, 'the blocker faces the attacker');
 });
@@ -56,7 +56,7 @@ test('a strike does not warn an opponent behind the attacker', () => {
   box.rng = () => 0.1;
   place(a, { x: 300, facing: 1 });
   place(e, { x: 280, facing: 1 });
-  a.startMove(byId(game, 'jab'));
+  a.startMove(byId(game, 'jab')); a.warnStrike();
   assert.equal(e.state, 'idle');
 });
 
@@ -66,7 +66,7 @@ test('a surprise strike (after a teleport or substitution) gives no warning', ()
   const jab = byId(game, 'jab');
   place(a, { x: 300, facing: 1 });
   place(e, { x: 300 + jab.range[1], facing: -1 });
-  a.startMove(jab, true);
+  a.startMove(jab, true); a.warnStrike();
   assert.equal(e.state, 'idle');
 });
 

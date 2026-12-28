@@ -48,7 +48,7 @@ test('a strike that lands on an enemy kicking back is a hit, not a clash: the li
 test('a block parries a strike when the roll is under the chance: no damage, and the blocker strikes back', () => {
   const { game, a, b, state } = duel(48, { styles: ['boxing'] });
   state.fixed = 0.1;   // Under the parry chance; under 0.25 the warning makes b block
-  a.startMove(move(game, 'cross'));
+  a.startMove(move(game, 'cross')); a.warnStrike();
   assert.equal(b.state, 'block');
   for (let i = 0; i < 60 && !game.stats.parries; i++) step(game, 1);
   assert.equal(game.stats.parries, 1);
@@ -72,7 +72,7 @@ test('#506 a counter is a surprise: an idle enemy in front of it does not block,
   Object.assign(c, { x: 390, facing: 1, target: b });
   game.update(1 / 120);
   state.fixed = 0.1;   // Under the parry chance; under 0.25 a warning makes an enemy block
-  a.startMove(move(game, 'cross'));
+  a.startMove(move(game, 'cross')); a.warnStrike();
   for (let i = 0; i < 60 && !game.stats.counters; i++) step(game, 1);
   assert.equal(game.stats.counters, 1);
   assert.ok(Math.abs(c.x - b.x) <= b.move.range[1] + 15, 'c is out of the counter\'s warning reach');
@@ -85,7 +85,7 @@ test('#506 a counter is a surprise: an idle enemy in front of it does not block,
 test('a block over the parry chance takes the hit as before: a little damage, pushed back', () => {
   const { game, a, b, state } = duel(48);
   state.fixed = 0.1;
-  a.startMove(move(game, 'cross'));
+  a.startMove(move(game, 'cross')); a.warnStrike();
   assert.equal(b.state, 'block');
   state.fixed = 0.9;
   for (let i = 0; i < 60 && !game.stats.blocked; i++) step(game, 1);
@@ -98,7 +98,7 @@ test('a warned enemy may meet a strike with one of the same limb, out no later t
   const { game, a, b, state } = duel(48, { styles: ['boxing', 'muaythai', 'taekwondo'] });
   state.fixed = 0.7;   // In the meeting band, past the other reactions
   const m = move(game, 'roundhouse');
-  a.startMove(m);
+  a.startMove(m); a.warnStrike();
   assert.equal(b.state, 'attack');
   assert.equal(b.move.hit[0], m.hit[0]);
   assert.ok(b.move.wind <= m.wind + 0.02);
@@ -109,7 +109,7 @@ test('a warned enemy may meet a strike with one of the same limb, out no later t
 test('a warned enemy does not meet a throw', () => {
   const { game, a, b, state } = duel(20);
   state.fixed = 0.7;
-  a.startMove(move(game, 'osotogari'));
+  a.startMove(move(game, 'osotogari')); a.warnStrike();
   assert.equal(b.state, 'idle');
 });
 
@@ -285,7 +285,7 @@ test('#506 a warned enemy meets MEET_CHANCE of the strikes it sees: the rolls fr
   for (const [roll, meets] of [[0.64, true], [0.86, true], [0.9, false]]) {
     const { game, a, b, state } = duel(48, { styles: ['boxing', 'muaythai', 'taekwondo'] });
     state.fixed = roll;
-    a.startMove(move(game, 'roundhouse'));
+    a.startMove(move(game, 'roundhouse')); a.warnStrike();
     assert.equal(b.state, meets ? 'attack' : 'idle', 'roll ' + roll);
   }
 });

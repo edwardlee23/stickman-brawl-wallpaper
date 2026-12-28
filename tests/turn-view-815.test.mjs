@@ -95,6 +95,7 @@ test('#898: head gear turns round over 0.1 s where an ease mirrors the way a bod
   for (let i = 0; i < 60 * 60; i++) {
     game.update(DT);
     for (const f of game.fighters) {
+      if (!f.W) continue;   // New in a round begun this step, not yet placed
       const p = prev.get(f), now = { gear: f.viewGear(), face: f.viewFacing(), invis: f.invis, x: f.W.hip.x };
       prev.set(f, now);
       if (!p || p.invis || now.invis || Math.abs(now.x - p.x) > 60) continue;   // Out of sight, or teleported

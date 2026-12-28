@@ -7,7 +7,9 @@ import { loadMain } from './load-main.mjs';
 
 const SECONDS = 25;
 
-// What each frame of a fight draws: every fighter in sight with its drawn joints and its shadow's x
+// What each frame of a fight draws: every fighter in sight with its drawn joints and its shadow's x.
+// The joints are copied: in the step it is knocked out a body is drawn from its ragdoll's own points,
+// which move on in place
 function* frames(seed, hz) {
   let ellipses = [], next, now = 1000;
   const { window } = loadMain({
@@ -18,7 +20,7 @@ function* frames(seed, hz) {
     // In the order the shadows are drawn in, and as the fight stands between two steps
     expose: `const drawAll = drawScene;
       drawScene = () => {
-        window.__drawn = fighters.slice().sort((a, b) => (a.alive - b.alive) || (a.z - b.z)).filter(f => !f.invis).map(f => ({ f, state: f.state, st: f.st, J: f.V || f.W }));
+        window.__drawn = fighters.slice().sort((a, b) => (a.alive - b.alive) || (a.z - b.z)).filter(f => !f.invis).map(f => ({ f, state: f.state, st: f.st, J: Object.fromEntries(Object.entries(f.V || f.W).map(([k, p]) => [k, { x: p.x, y: p.y }])) }));
         drawAll();
       };`,
   });

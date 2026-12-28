@@ -26,7 +26,7 @@ function dashing() {
 function warned(r) {
   const s = dashing();
   vm.runInContext('globalThis.__R = Math.random; Math.random = () => ' + r + ';', s.context);
-  s.a.startMove(s.game.MOVES.find(m => m.id === 'jab'));
+  s.a.startMove(s.game.MOVES.find(m => m.id === 'jab')); s.a.warnStrike();
   vm.runInContext('Math.random = globalThis.__R;', s.context);
   return s;
 }

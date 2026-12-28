@@ -199,7 +199,7 @@ test('a strike that meets a strike prefers the main style (#741)', () => {
       const { game, a, b } = pair(main, () => (rolls.length ? rolls.shift() : 0.5), staff);
       b.x = 640; b.W = b.joints(); a.nextMove = null;
       rolls.push(0.64, r);
-      b.startMove(game.MOVE_BY.hook);
+      b.startMove(game.MOVE_BY.hook); b.warnStrike();
       out.add(a.move && a.move.style);
     }
     return out;

@@ -38,7 +38,7 @@ function hitAfterDodge(id, near) {
     Object.assign(e, held, { x: 300 + gap, z: 60, facing: -1, target: a });
     for (const f of game.fighters) f.W = f.joints();
     context.__seed = (n + 1) * 7919;
-    a.startMove(m);
+    a.startMove(m); a.warnStrike();
     let dodged = false, struck = false;
     for (let i = 0; i < 300; i++) {
       game.update(DT);

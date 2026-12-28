@@ -76,7 +76,7 @@ function dodgeAtEnd(seed, pi, side, d) {
   Object.assign(a, { x: x - side * 45, z, alt: ledge, va: 0, vx: 0, vz: 0, facing: side, state: 'idle', hp: 1000, cool: 99, retarget: 99, target: e });
   for (const f of game.fighters) f.W = f.joints();
   forced = 0.3;
-  try { a.startMove(byId(game, 'jab')); } finally { forced = null; }
+  try { a.startMove(byId(game, 'jab')); a.warnStrike(); } finally { forced = null; }
   assert.ok(e.evade > 0 && Math.sign(e.vx) === side, `ledge ${pi}, end ${side}, ${d} in: the jab was not dodged with a back-step toward the end`);
   const bad = [];
   for (let t = 0; t < 1; t += DT) {

@@ -24,7 +24,7 @@ function blocks(id, dx, dz, up = 0) {
   Object.assign(e, { x: 300 + dx, z: 50 + dz, alt: up, facing: -1, state: 'idle', target: a });
   const m = [...game.MOVES, ...game.SUPER].find(m => m.id === id);
   if (m.type) { a.state = 'attack'; a.move = m; a.warn(9999, false); }
-  else a.startMove(m);   // A strike warns as it starts
+  else { a.startMove(m); a.warnStrike(); }   // A strike warns in the step it starts
   return e.state === 'block';
 }
 

@@ -307,7 +307,7 @@ test('a melee strike gets no reaction from an enemy far above or below it', () =
       Object.assign(a, { state: 'idle', facing: 1 });
       Object.assign(e, { state: 'idle', st: 0, evade: 0, subFrom: null, cool: 999 });
       vm.runInContext(`Math.random = () => ${i / 100}`, context);
-      a.startMove(game.MOVES[0]);
+      a.startMove(game.MOVES[0]); a.warnStrike();
       if (e.state !== 'idle' || e.evade > 0 || e.subFrom) n++;
     }
     return n;

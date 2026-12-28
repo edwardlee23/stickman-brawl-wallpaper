@@ -24,7 +24,7 @@ for (const rushing of [false, true]) {
   test('#586 a fighter that dodges a jab mid-dash (rushing ' + rushing + ') stops dashing and steps back with no trail', () => {
     const { game, a, e, state } = dashing(rushing);
     state.fixed = 0.3;   // The warn roll picks a dodge (0.25 to 0.37)
-    a.startMove(move(game, 'jab'));
+    a.startMove(move(game, 'jab')); a.warnStrike();
     state.fixed = null;
     assert.ok(e.evade > 0, 'no dodge');
     assert.ok(e.dash <= 0, 'the dash is still running: ' + e.dash);

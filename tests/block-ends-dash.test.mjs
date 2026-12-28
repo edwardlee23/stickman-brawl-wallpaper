@@ -26,7 +26,7 @@ test('a fighter that blocks mid-dash stops dashing and holds its ground (#169)',
   const { game, context, a, e } = dashing();
   // The warn roll picks a block (Math.random < 0.25) for the attacker's jab
   vm.runInContext('globalThis.__R = Math.random; Math.random = () => 0.1;', context);
-  a.startMove(game.MOVES.find(m => m.id === 'jab'));
+  a.startMove(game.MOVES.find(m => m.id === 'jab')); a.warnStrike();
   vm.runInContext('Math.random = globalThis.__R;', context);
   assert.equal(e.state, 'block');
   assert.ok(e.dash <= 0, 'the dash is still running: ' + e.dash);

@@ -37,8 +37,8 @@ function reactions(id, start) {
 }
 
 test('a throw is dodged as often as a jab and never blocked (#385)', () => {
-  const jab = reactions('jab', (a, m) => a.startMove(m));
-  const thr = reactions('seoinage', (a, m) => a.startMove(m));
+  const jab = reactions('jab', (a, m) => { a.startMove(m); a.warnStrike(); });
+  const thr = reactions('seoinage', (a, m) => { a.startMove(m); a.warnStrike(); });
   assert.ok(jab.block > 150, 'jab blocks ' + jab.block);
   assert.equal(thr.block, 0, 'a throw was blocked');
   assert.ok(Math.abs(thr.dodge - jab.dodge) <= 30, 'dodges: throw ' + thr.dodge + ', jab ' + jab.dodge);
@@ -46,7 +46,7 @@ test('a throw is dodged as often as a jab and never blocked (#385)', () => {
 });
 
 test('an attack that comes round the guard is dodged as often as a jab and never blocked (#385)', () => {
-  const jab = reactions('jab', (a, m) => a.startMove(m));
+  const jab = reactions('jab', (a, m) => { a.startMove(m); a.warnStrike(); });
   const round = reactions('jab', (a, m) => { a.move = m; a.warn(55, false, true); });
   assert.equal(round.block, 0, 'an unguardable attack was blocked');
   assert.ok(Math.abs(round.dodge - jab.dodge) <= 30, 'dodges: unguardable ' + round.dodge + ', jab ' + jab.dodge);
