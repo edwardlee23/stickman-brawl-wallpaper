@@ -286,7 +286,7 @@ function u_dive(f, dt) {
     if (f.W) {
       const H = f.W.fF, P0 = md.prev || H;
       md.prev = { x: H.x, y: H.y };
-      const r = f.sweepHit(P0, H, R.pad, R);
+      const r = f.sweepHit([P0], [H], R.pad, R);
       if (r) {
         const [e, zone] = r;
         // In the air means above the surface it stands on: a target on a ledge is launched up (#417)
@@ -632,7 +632,7 @@ function u_wallrun(f, dt) {
       // Strikes with the foot as it is drawn, still coming round with the body (#881)
       const H = f.W.fF, P0 = md.prev || H;
       md.prev = { x: H.x, y: H.y };
-      const r = f.sweepHit(P0, H, 8, REACH.wallrun);
+      const r = f.sweepHit([P0], [H], 8, REACH.wallrun);
       if (r) {
         const [e, zone] = r;
         // While the body still turns the foot can hit a target behind it: away from the kicker on that side (#907)

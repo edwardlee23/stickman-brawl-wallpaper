@@ -20,7 +20,7 @@ test('a fighter fading in from a substitution cannot be struck until it has fade
   // A strike by another enemy sweeping across the body where it appeared, this same step
   const across = () => {
     const H = e.W.hip, S = e.W.sh;
-    return c.sweepHit({ x: H.x - 40, y: (H.y + S.y) / 2 }, { x: H.x + 40, y: (H.y + S.y) / 2 });
+    return c.sweepHit([{ x: H.x - 40, y: (H.y + S.y) / 2 }], [{ x: H.x + 40, y: (H.y + S.y) / 2 }]);
   };
   assert.equal(e.hittable, false, 'hittable as it appears');
   assert.equal(across(), null, 'struck in the step it appeared');

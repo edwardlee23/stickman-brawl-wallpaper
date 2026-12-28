@@ -158,7 +158,7 @@ test('a strike sweeping across a head between its end points hits it (#270)', ()
   a.W = a.joints(); e.W = e.joints();
   const h = e.W.head;
   // Both ends are 30 from the head, out of its reach; the sweep's middle passes through it
-  const hit = a.sweepHit({ x: h.x - 30, y: h.y - 4 }, { x: h.x + 30, y: h.y - 4 });
+  const hit = a.sweepHit([{ x: h.x - 30, y: h.y - 4 }], [{ x: h.x + 30, y: h.y - 4 }]);
   assert.ok(hit, 'the sweep missed');
   assert.equal(hit[0], e);
   assert.equal(hit[1], 'head');

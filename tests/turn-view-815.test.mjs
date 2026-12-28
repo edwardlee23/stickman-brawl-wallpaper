@@ -96,9 +96,10 @@ test('#898: head gear turns round over 0.1 s where an ease mirrors the way a bod
     game.update(DT);
     for (const f of game.fighters) {
       if (!f.W) continue;   // New in a round begun this step, not yet placed
-      const p = prev.get(f), now = { gear: f.viewGear(), face: f.viewFacing(), invis: f.invis, x: f.W.hip.x };
+      const p = prev.get(f), now = { gear: f.viewGear(), face: f.viewFacing(), invis: f.invis, x: f.W.hip.x, move: f.move };
       prev.set(f, now);
       if (!p || p.invis || now.invis || Math.abs(now.x - p.x) > 60) continue;   // Out of sight, or teleported
+      if (now.move !== p.move && now.move?.type === 'substitute') continue;   // Teleported too, by less than that across a close attacker
       if (Math.abs(now.face - p.face) > 1.5) flips++;
       assert.ok(Math.abs(now.gear - p.gear) < 0.34, 'fighter ' + f.id + ' in ' + f.state + ' turned its gear by ' + (now.gear - p.gear).toFixed(2) + ' in step ' + i);
     }

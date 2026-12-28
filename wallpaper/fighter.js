@@ -26,7 +26,7 @@ import {
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
 import {
-  segDist, hitTest, WARN_PAD, REACH, reachOf, inBand, reachable, inReach
+  segDist, hitOnPath, WARN_PAD, REACH, reachOf, inBand, reachable, inReach
 } from './reach.js';
 import { pickTarget, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
@@ -706,14 +706,20 @@ class Fighter extends DrawnBody {
     this.keepOnLedge(this.standingLedge(), dt);
   }
 
-  // The first enemy the point sweeping from P0 to P1 hits, within R's depth and height band
-  sweepHit(P0, P1, pad = 0, R = REACH.strike) {
+  // Of the enemies within R's depth and height band, the one touched first by the points sweeping
+  // from those in from to those in to, the nearer along x when two are touched at once: the first in
+  // the list took the hit before, through a nearer body (#966). As [enemy, zone, the point that hit it]
+  sweepHit(from, to, pad = 0, R = REACH.strike) {
+    let best = null, first = Infinity, near = Infinity;
     for (const e of fighters) {
       if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - this.alt) || !e.W) continue;
-      const zone = hitTest(P0, P1, e.W, pad);
-      if (zone) return [e, zone];
+      const d = Math.abs(e.x - this.x);
+      to.forEach((P, i) => {
+        const h = hitOnPath(from[i], P, e.W, pad);
+        if (h && (h.u < first || (h.u === first && d < near))) { best = [e, h.zone, P]; first = h.u; near = d; }
+      });
     }
-    return null;
+    return best;
   }
   bodyPoint() { return this.W ? mid(this.W.sh, this.W.hip) : { x: this.x, y: groundY(this.z) - this.alt - 50 }; }
 
@@ -800,14 +806,13 @@ class Fighter extends DrawnBody {
     const pts = this.hitPoints(m);
     const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
     this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
-    let r = null, at = H;
-    for (let i = 0; i < pts.length && !r; i++) { r = this.sweepHit(prev[i], pts[i]); at = pts[i]; }
+    const r = this.sweepHit(prev, pts);
     const c = this.clashWith(P0, H, r && r[0]);
     if (c) { clash(this, c[0], H, c[1]); return; }
     if (r) {
       this.hitDone = true;
       const e = r[0];
-      if (e.takeHit(this, m, r[1], at) === 'sub' || !LANDED.has(e.state)) return;
+      if (e.takeHit(this, m, r[1], r[2]) === 'sub' || !LANDED.has(e.state)) return;
       this.combo++;
       // Only a target still reeling on its feet can be caught by the next strike
       if (e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;

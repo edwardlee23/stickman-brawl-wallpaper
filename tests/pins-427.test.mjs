@@ -95,7 +95,7 @@ test('a strike hits an enemy 16 deep, not 17 deep (#263, #393)', () => {
     e.z = 60 + dz;
     e.W = e.joints();
     const c = e.bodyPoint();
-    assert.equal(!!a.sweepHit({ x: c.x - 20, y: c.y }, { x: c.x + 20, y: c.y }), hit, 'depth gap ' + dz);
+    assert.equal(!!a.sweepHit([{ x: c.x - 20, y: c.y }], [{ x: c.x + 20, y: c.y }]), hit, 'depth gap ' + dz);
   }
 });
 

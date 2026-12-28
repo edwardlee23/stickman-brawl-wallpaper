@@ -112,7 +112,7 @@ function striker() {
   e.W = skeleton();
   assert.ok(e.hittable);
   return (P, pad = 0) => {
-    const r = a.sweepHit(P, P, pad);
+    const r = a.sweepHit([P], [P], pad);
     if (r) assert.equal(r[0], e, 'struck someone else');
     return r ? r[1] : null;
   };

@@ -33,7 +33,7 @@ test('a strike passing just over the head counts as a head hit', () => {
   e.W = e.joints();
   // 10 units above the center of the 8-unit head: outside the head, inside the 3-unit margin
   const P = { x: e.W.head.x, y: e.W.head.y - 10 };
-  const r = a.sweepHit(P, P);
+  const r = a.sweepHit([P], [P]);
   assert.ok(r, 'no hit');
   assert.equal(r[0], e);
   assert.equal(r[1], 'head');
