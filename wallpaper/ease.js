@@ -106,10 +106,16 @@ function startEase(f, J, was) {
   // turn, the other way (#803)
   const over = fac * now < 0 && (LYING.has(f.state) || Math.abs(wrap(a)) > TILT);
   if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; }
+  // The short way round for the torso, whose pose turns it as well: a handstand is a turn of the pose alone
+  // (t near 2.75 in moves.js). By the turn alone, one that landed on its side swung 250 degrees round, legs
+  // down through the ledge, which held its hip up until the last step dropped it, head and all (#984).
+  // The limbs go round with the turn, so they stay bent as the two poses bend them
+  const lean = pose.t - f.pose.t;
+  a = wrap(a - f.rot + lean) - lean;
   // ahead: how far the way the drawn body is seen to face, partway through a turn of its own, is from the
   // game's (#962)
   const e = f.ease = { t: 0, ahead: ((f.face ?? was.fac) - was.fac) * (over ? -1 : 1), secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - rise(f, dt) - J.hip.y,
-    a: wrap(a - f.rot), fac, pose, over };
+    a, fac, pose, over };
   const o = outside(f, shape(f, J, f.pose, e, 1), J);
   // A ledge it comes up through is easy to be under for a while; the floor is not
   e.lift = isFloor(surfaceUnder(f.x, f.z, groundY(f.z) - f.alt)) ? 0 : o.lift; e.dx = o.dx;
