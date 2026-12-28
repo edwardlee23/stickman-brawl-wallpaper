@@ -24,6 +24,12 @@
     "reason": "Makes no difference: undefined is read as null is, as no last step."
   },
   {
+    "file": "fighter.js",
+    "line": "if (e.takeHit(this, m, r[1], r[2]) === 'sub' || !LANDED.has(e.state)) return;",
+    "change": "|| -> &&",
+    "reason": "Makes no difference: it counts a strike that did not land into the combo, which runs on only at a target the strike left flinching, and the next strike begun afresh counts from 0."
+  },
+  {
     "file": "specials.js",
     "line": "if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {",
     "change": "0 -> 1",

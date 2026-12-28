@@ -35,6 +35,20 @@ test('a met strike ends the same way with the two swapped in the list (#965)', (
   }
 });
 
+test('a strike warns an enemy up to 15 past its range, and once', () => {
+  for (const [past, warned] of [[14, true], [16, false]]) {
+    const { game } = loadMain({ random: 0.1, look: false });   // Under 0.25: whoever is warned blocks
+    const [a, b] = game.fighters, m = game.MOVE_BY.roundhouse;
+    for (const f of [a, b]) Object.assign(f, { state: 'idle', z: 60, alt: 0, vx: 0, cool: 99, retarget: 99 });
+    Object.assign(a, { x: 400, facing: 1, target: b });
+    Object.assign(b, { x: 400 + m.range[1] + past, facing: -1, target: a });
+    a.startMove(m); a.warnStrike();
+    assert.equal(b.state, warned ? 'block' : 'idle', past + ' past the range');
+    b.setState('idle'); a.warnStrike();
+    assert.equal(b.state, 'idle', 'warned again');
+  }
+});
+
 test('a strike cut short in the step it starts in warns nobody (#965)', () => {
   const { game } = loadMain({ random: 0.1, look: false });   // Under 0.25: whoever is warned blocks
   const [a, b] = game.fighters;

@@ -31,6 +31,14 @@ test('one fighter is the boss, stronger the more it faces, and everyone goes for
   }
 });
 
+// The numbers the share of rounds it wins was measured with
+test('a boss has 70 health against one other, and each one more adds up to 150 health and its strength once over', () => {
+  for (const [count, hp, might] of [[2, 70, 1], [3, 220, 2], [6, 564, 4.29], [16, 1521, 10.68]]) {
+    const b = bossOf(boss(count));
+    assert.ok(Math.abs(b.hp - hp) < 1 && Math.abs(b.might - might) < 0.01, count + ' fighters: ' + b.hp + ', ' + b.might);
+  }
+});
+
 test('nothing one of the others does takes health from another of them', () => {
   const hits = { boss: 0, rest: 0 };
   for (const [seed, props] of [[1, {}], [2, { platforms: v(true), items: v(true) }], [3, { props: v(true), figurescale: v(200) }], [4, { styleboxing: v(false) }]]) {

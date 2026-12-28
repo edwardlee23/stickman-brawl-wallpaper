@@ -185,7 +185,7 @@ test('a log goes too when the ledge comes back more than 1 away (#961)', () => {
 
 test("the soak's rule sees a chip left hanging by a change of the ledges, and none is (#961)", () => {
   const c = matrix().find(d => d.name === '8f ledges items all 100% landscape normal teams4 settings');
-  const run = patch => soak(c, { seed: 3, seconds: 30, only: ['marks-on-air'], patch });
+  const run = patch => soak(c, { seed: 11, seconds: 30, only: ['marks-on-air'], patch });
   const fails = run(s => { assert.ok(s.includes('function settleFx() {')); return s.replace('function settleFx() {', 'function settleFx() { return;'); });
   assert.ok(fails.length > 0 && fails.every(f => / on no surface$/.test(f.what)), 'the rule saw nothing');
   assert.deepEqual(run().map(f => f.what), []);

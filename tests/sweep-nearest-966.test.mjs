@@ -28,6 +28,16 @@ function struck(id, near, gap, staff) {
   return null;
 }
 
+test('a sweep hits a head within 3 of it, and farther only by the pad given', () => {
+  const { game } = loadMain({ look: false });
+  const [s, e] = game.fighters;
+  for (const f of game.fighters) { Object.assign(f, { state: 'idle', z: 60, alt: 0 }); f.W = f.joints(); }
+  const at = d => [{ x: e.W.head.x, y: e.W.head.y - game.L.head - d }];
+  assert.ok(s.sweepHit(at(2.5), at(2.5)));
+  assert.equal(s.sweepHit(at(3.5), at(3.5)), null);
+  assert.ok(s.sweepHit(at(3.5), at(3.5), 1));
+});
+
 for (const staff of [false, true]) test('a strike ' + (staff ? 'with a staff ' : '') + 'at two bodies hits the same one whichever is first in the list, mostly the nearer (#966)', () => {
   const hits = { near: 0, far: 0 };
   for (const id of ['jab', 'cross', 'hook', 'teep', 'roundhouse', 'sidekick', 'axekick', 'backkick', 'oshidashi', 'tachiai', 'armada', 'meialua']) for (const gap of [6, 10, 14]) {
