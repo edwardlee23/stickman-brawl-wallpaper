@@ -25,7 +25,7 @@
   },
   {
     "file": "fighter.js",
-    "line": "if (e.takeHit(this, m, r[1], r[2]) === 'sub' || !LANDED.has(e.state)) return;",
+    "line": "if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;",
     "change": "|| -> &&",
     "reason": "Makes no difference: it counts a strike that did not land into the combo, which runs on only at a target the strike left flinching, and the next strike begun afresh counts from 0."
   },
@@ -124,5 +124,11 @@
     "line": "bits.push({ vx, vy, tl: chipLand(x, y, vx, vy, fy), s: fxRand(1.5, 3.5), spin: fxRand(-12, 12) });",
     "change": "1.5 -> 1.875",
     "reason": "The size of the smallest chips, chosen by eye."
+  },
+  {
+    "file": "fighter.js",
+    "line": "if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return null; }",
+    "change": "remove this.prevHP = null",
+    "reason": "Makes no difference: past that time the strike looks for no hit, a throw keeps no point, and the next move starts with none (startMove)."
   }
 ]

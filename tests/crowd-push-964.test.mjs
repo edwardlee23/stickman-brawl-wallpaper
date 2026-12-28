@@ -11,7 +11,7 @@ const DT = 1 / 60, APART = 16, MAX = APART / 2 + 1e-9;
 
 // Runs the code between the fighters' own moves and the props' as the fight does, and hands spread
 // the fighters with where each stood before and after they were kept apart
-const BEFORE = '  for (const f of fighters) f.update(dt);\n', AFTER = '  if (props.length) standClear(dt);\n';
+const BEFORE = '  for (const f of moving) f.travel(dt);\n', AFTER = '  if (props.length) standClear(dt);\n';
 function patch(source) {
   for (const at of [BEFORE, AFTER]) assert.equal(source.split(at).length, 2, 'main.js has one ' + JSON.stringify(at));
   return source.replace(BEFORE, () => BEFORE + '  const __from = fighters.map(f => ({ f, x: f.x, z: f.z, alt: f.alt, state: f.state }));\n')

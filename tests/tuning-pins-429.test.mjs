@@ -213,7 +213,7 @@ test('a grab catches only from 35% of its active time, once the arms reach out',
     while (!a.hitDone && a.state === 'attack' && t < 3) {
       a.update(DT); a.W = a.joints(); t += DT;
       Object.assign(e, { x: a.x + 10, z: 60, alt: 0, state: 'hit', st: 0, dur: 999 }); e.W = e.joints();
-      a.checkHit();
+      const h = a.checkHit(); if (h) a.landHit(h);
     }
     assert.ok(a.hitDone, m.id + ' never caught');
     assert.ok(t >= m.wind + m.act * 0.35 - 1e-9, m.id + ' caught at ' + t.toFixed(3) + ' s, before ' + (m.wind + m.act * 0.35).toFixed(3));

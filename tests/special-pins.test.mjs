@@ -92,7 +92,7 @@ test('a throw catches an enemy only within 14 of its depth', () => {
     e.z = 60 + dz;
     const m = strike(game, 'seoinage');
     Object.assign(a, { state: 'attack', move: m, st: m.wind + m.act * 0.5, hitDone: false });
-    a.checkHit();
+    const h = a.checkHit(); if (h) a.landHit(h);
     assert.equal(a.hitDone, caught, 'depth gap ' + dz);
   }
 });

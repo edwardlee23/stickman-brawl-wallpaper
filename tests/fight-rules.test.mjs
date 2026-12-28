@@ -214,7 +214,7 @@ test('a grab does not catch an opponent behind the grabber', () => {
     place(a, { x: 300, facing: 1 });
     place(e, { x: 300 + dx, facing: -1 });
     Object.assign(a, { move: m, state: 'attack', st: m.wind + m.act * 0.5, hitDone: false });
-    a.checkHit();
+    const h = a.checkHit(); if (h) a.landHit(h);
     assert.equal(e.state === 'thrown', caught, `opponent at ${dx}: ${e.state}`);
   }
 });

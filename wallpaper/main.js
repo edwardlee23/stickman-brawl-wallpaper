@@ -112,7 +112,14 @@ function update(dt, real = dt) {
   if (weather) setWeatherT(weatherT + dt);
   driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
   roundRulesStep();
-  for (const f of fighters) f.update(dt);
+  // Whoever is free to choose what to do does so once all the others have taken the step, and none of the
+  // free moves on until all of them have chosen. One after another in the list, the later of two saw the
+  // earlier one step into its reach or get up a step before it was seen itself, struck first, and won
+  // more rounds (#982)
+  const free = fighters.filter(f => f.state === 'idle' || f.state === 'air');
+  for (const f of fighters) if (!free.includes(f)) f.update(dt);
+  const moving = free.filter(f => f.update(dt, true));
+  for (const f of moving) f.travel(dt);
   for (const f of fighters) f.warnStrike();   // A strike begun just now, once all have moved (#965)
   keepApart();
   if (props.length) standClear(dt);
@@ -144,7 +151,8 @@ function update(dt, real = dt) {
     }
   }
   if (props.length) bodiesBreakProps();
-  for (const f of fighters) f.checkHit();
+  const met = fighters.map(f => ({ f, h: f.checkHit() })).filter(o => o.h).sort((a, b) => a.h.order - b.h.order);
+  for (const { f, h } of met) f.landHit(h);
   updateShots(dt);
   updateItems(dt);
   for (let i = sparks.length - 1; i >= 0; i--) {

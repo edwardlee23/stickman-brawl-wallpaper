@@ -176,7 +176,7 @@ test('a strike hits only in the first 85% of its active time', () => {
     const H = a.W[jab.hit];
     e.x += H.x - (e.W.sh.x + e.W.hip.x) / 2; e.W = e.joints();
     a.prevHP = null;
-    a.checkHit();
+    const h = a.checkHit(); if (h) a.landHit(h);
     assert.equal(e.hp < 1000, hits, 'at ' + part + ' of the active time: hp ' + e.hp);
   }
 });

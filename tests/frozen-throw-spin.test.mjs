@@ -47,7 +47,7 @@ for (const id of Object.keys(GAP)) {
     Object.assign(b, { x: a.x + GAP[id], state: 'frozen', st: 0, dur: 1.5 });
     b.W = b.joints();
     a.startMove(move(id));
-    for (let i = 0; i < 60 && b.state === 'frozen'; i++) { a.update(DT); a.checkHit(); }
+    for (let i = 0; i < 60 && b.state === 'frozen'; i++) { a.update(DT); const h = a.checkHit(); if (h) a.landHit(h); }
     assert.notEqual(b.state, 'frozen', 'the throw never caught the frozen fighter');
     assert.ok(b.hp < 1000, 'the throw did no damage');
     assert.equal(game.stats.sfx.freeze ?? 0, 1, 'the freeze sound plays once as the ice shatters');
@@ -58,7 +58,7 @@ test('a throw on a fighter that is not frozen makes no freeze sound (#389)', () 
   const { game, a, b, move } = load();
   Object.assign(b, { state: 'hit', st: 0, dur: 99 });
   a.startMove(move('seoinage'));
-  for (let i = 0; i < 60 && b.state === 'hit'; i++) { a.update(DT); a.checkHit(); }
+  for (let i = 0; i < 60 && b.state === 'hit'; i++) { a.update(DT); const h = a.checkHit(); if (h) a.landHit(h); }
   assert.equal(b.state, 'thrown');
   assert.equal(game.stats.sfx.freeze ?? 0, 0);
 });

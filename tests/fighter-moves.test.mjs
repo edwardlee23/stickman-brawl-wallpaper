@@ -265,7 +265,7 @@ test('a grab takes an enemy just behind, and counts as a throw', () => {
   a.st = m.wind + m.act * 0.5;
   rig.force = 0.5;
   const throws = game.stats.throws;
-  a.checkHit();
+  const h = a.checkHit(); if (h) a.landHit(h);
   assert.equal(a.hitDone, true, 'missed the enemy 5 px behind');
   assert.equal(game.stats.throws, throws + 1);
 });

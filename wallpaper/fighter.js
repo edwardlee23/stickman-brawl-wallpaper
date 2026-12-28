@@ -204,7 +204,16 @@ class Fighter extends DrawnBody {
     return W;
   }
 
-  update(dt) {
+  // A fighter's step. With hold, it stays where it is: true when the caller has to move it with travel()
+  // once the others have chosen what to do as well (update(), main.js)
+  update(dt, hold = false) {
+    const moves = this.act(dt);
+    if (moves && !hold) this.travel(dt);
+    return moves && hold;
+  }
+  // The first half: what it does, and where a tumble, a throw or a ragdoll takes it. Returns
+  // whether the second, travel(), is still to move it
+  act(dt) {
     this.st += dt; this.time += dt;
     stepEase(this, dt);
     if (this.flash > 0) this.flash -= dt;
@@ -278,14 +287,14 @@ class Fighter extends DrawnBody {
           this.th = null; this.setState('down'); this.downDur = rand(0.9, 1.5);
           if (this.hp <= 0) this.koPending = true;
         }
-        return;
+        return false;
       }
-      case 'launched': this.updLaunched(dt); return;
+      case 'launched': this.updLaunched(dt); return false;
       case 'splat':
         lerpPose(this.pose, SPLAT, Math.min(1, dt * 20), this.pose);
         this.offWall();
         if (this.st > 0.4) this.launch(-this.splatSide * 90, 0, true);
-        return;
+        return false;
       case 'ko': {
         const r = this.rag;
         r.age += dt;
@@ -297,13 +306,17 @@ class Fighter extends DrawnBody {
           r.acc = Math.min(r.acc + dt, RAG_H * 12);
           while (r.acc >= RAG_H) { stepRag(r, groundY(this.z)); r.acc -= RAG_H; }
         }
-        return;
+        return false;
       }
     }
     if (this.state !== 'idle' && this.state !== 'attack' && this.state !== 'air') {
       this.vx = approach(this.vx, 0, slideDrag() * dt);
       this.vz = approach(this.vz, 0, 300 * dt);
     }
+    return true;
+  }
+  // The second half: moves it at the speed act() left it
+  travel(dt) {
     const feet = groundY(this.z) - this.alt;
     this.x = placeOn(FLOOR, this.x + this.vx * dt);
     this.z = clamp(this.z + this.vz * dt, 0, DEPTH);
@@ -786,38 +799,55 @@ class Fighter extends DrawnBody {
 
   shieldUp() { return this.state === 'attack' && this.move && this.move.type === 'shield' && this.md.ph === 'up'; }
 
+  // What this fighter's strike or throw meets in this step, or null, for landHit(): its move m, the
+  // enemy e, and when among what the others meet it lands (order). Looked up for every fighter before any of
+  // them lands, so neither of two who strike each other in one step is first (#982)
   checkHit() {
-    if (this.state !== 'attack' || this.hitDone || this.move.type) return;
+    if (this.state !== 'attack' || this.hitDone || this.move.type) return null;
     const m = this.move, T1 = m.wind;
-    if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return; }
+    if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return null; }
     // In the wind-up the strike's point is only followed, so its first sweep starts where the
     // wind-up left it: from where its first step carried it, a body close in was passed unhit (#626)
-    if (this.st < T1) { this.prevHP = this.W ? this.hitPoints(m).map(p => ({ x: p.x, y: p.y })) : null; return; }
+    if (this.st < T1) { this.prevHP = this.W ? this.hitPoints(m).map(p => ({ x: p.x, y: p.y })) : null; return null; }
     if (m.grab) {
-      if (this.st < T1 + m.act * 0.35) return;
+      if (this.st < T1 + m.act * 0.35) return null;
       let best = null, bd = Infinity;
       for (const e of fighters) {
         if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > REACH.grab.depth || !inBand(REACH.grab, e.alt - this.alt)) continue;
         const dx = e.x - this.x, d = Math.abs(dx);
         if (d < m.reach && (sgn(dx) === this.facing || d < 8) && d < bd) { bd = d; best = e; }
       }
-      if (best) { this.hitDone = true; this.applyGrab(best); }
-      return;
+      return best && { m, e: best, order: 3 };
     }
     const pts = this.hitPoints(m);
     const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
     this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
     const r = this.sweepHit(prev, pts);
     const c = this.clashWith(P0, H, r && r[0]);
-    if (c) { clash(this, c[0], H, c[1]); return; }
-    if (r) {
-      this.hitDone = true;
-      const e = r[0];
-      if (e.takeHit(this, m, r[1], r[2]) === 'sub' || !LANDED.has(e.state)) return;
-      this.combo++;
-      // Only a target still reeling on its feet can be caught by the next strike
-      if (e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
+    if (c) return { m, e: c[0], H, E: c[1], order: 0 };
+    return r && { m, e: r[0], zone: r[1], H: r[2], order: r[0].subFrom === this ? 1 : 2 };
+  }
+
+  // Lands what checkHit() found. The clashes come first, as strikes that meet land on nobody, then
+  // the strikes a substitution waits for, as whoever slips away strikes nobody, then the other strikes,
+  // and then the throws of those no strike has shaken off (order). A strike lands even when its thrower
+  // was hit in this step: the two trade blows
+  landHit({ m, e, zone, H, E, order }) {
+    // Clashed already, or away from there by a substitution
+    if (this.hitDone || !e.hittable || (this.move && this.move !== m)) return;
+    if (order === 0) { clash(this, e, H, E); return; }
+    if (order === 3) {
+      if (!this.move) return;
+      // Each has hold of the other: neither throws, and they break apart as strikes that meet do
+      if (e.move?.grab && e.checkHit()?.e === this) { clash(this, e, this.W.hF, e.W.hF); return; }
+      this.hitDone = true; this.applyGrab(e);
+      return;
     }
+    this.hitDone = true;
+    if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;
+    this.combo++;
+    // Only a target still reeling on its feet can be caught by the next strike
+    if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
   }
 
   // The points strike m hits with: its fist, foot, elbow or knee. A staff strikes with its whole

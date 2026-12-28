@@ -21,7 +21,7 @@ function followUp(id) {
   const takeHit = e.takeHit;
   e.takeHit = function (...args) { hits++; return takeHit.apply(this, args); };
   a.startMove(window.__in.MOVE_BY[id], true);
-  for (let t = 0; t < 2 && a.move; t += DT) { a.update(DT); a.W = a.joints(); a.checkHit(); }
+  for (let t = 0; t < 2 && a.move; t += DT) { a.update(DT); a.W = a.joints(); const h = a.checkHit(); if (h) a.landHit(h); }
   return hits;
 }
 
