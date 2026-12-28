@@ -13,7 +13,7 @@ import { burst } from './shots.js';
 import { clearItems } from './items.js';
 import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
-import { colorOf, ink, labelOf, lineClear, lineText } from './render.js';
+import { colorOf, ink, labelOf, TEXT_MIN, lineClear, lineText } from './render.js';
 import { replay, replayClear, startReplay, replayTagLeft } from './replay.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
@@ -36,20 +36,27 @@ function scoreWin(w) { if (w) score.wins[teamCount() ? w.team : w.id]++; }
 // until its knockout replay has ended, so they do not give the end away (issue #867)
 let undecided = null;
 const shownBoard = () => (replay.phase ? undecided : { wins: score.wins, tourney });
-// Sets ctx.font to the text font at size px, or smaller where the text would be wider than max
+// Sets ctx.font to the text font at size px, or smaller where the text would be wider than max.
+// Returns the size set
 function fitFont(weight, px, text, max) {
   const font = n => weight + ' ' + n + 'px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
   ctx.font = font(px);
   const w = ctx.measureText(text).width;   // A test's stub canvas may give no number
-  if (typeof w === 'number' && w > max) ctx.font = font(px * max / w);
+  if (typeof w === 'number' && w > max) ctx.font = font(px *= max / w);
+  return px;
 }
-// Draws the score line at the top center: "RED 5 : 3 BLUE" with two teams, "RED 5  BLUE 3  YELLOW 1"
-// with more (issue #742), the top three fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text
-// stays language-neutral. The top left corner is where Windows puts the desktop icons (issue
-// #728). The line keeps left of where the REPLAY tag is drawn in the top right corner, so it does
-// not move when a replay starts: one too long to be centered clear of the tag moves left, and one
-// too long for that is shrunk. The bracket sits below it, and the win banner lower down.
-function drawScore() {
+// fitFont for a text with names in it, never under TEXT_MIN CSS pixels where a unit is k of them
+// (issue #959): text(n) is the text with each name at most n characters long, and names are
+// shortened until it fits at that size. With two characters a name left, in a tiny window, it is
+// shrunk after all, to stay on the screen. Returns the n to draw.
+function fitNames(px, k, text, max) {
+  const min = TEXT_MIN / k;
+  let n = Infinity;
+  while (fitFont('700', Math.max(px, min), text(n), max) < min && n > 2) n = Math.min(n, 13) - 1;   // A name has 12
+  return n;
+}
+// The score line's parts, each [text, color], with names at most n characters long; a gap has no color
+function scoreParts(n) {
   const parts = [], { wins } = shownBoard();
   if (teamCount() && wins.length > 2) {
     wins.forEach((w, t) => {
@@ -63,16 +70,26 @@ function drawScore() {
     for (const o of top) {
       if (parts.length) parts.push(['  ', null]);
       const f = fighters[o.id];
-      parts.push([(f ? labelOf(f) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f, true) : lineText()]);
+      parts.push([(f ? labelOf(f, n) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f, true) : lineText()]);
     }
   }
-  if (!parts.length) return;
+  return parts;
+}
+// Draws the score line at the top center: "RED 5 : 3 BLUE" with two teams, "RED 5  BLUE 3  YELLOW 1"
+// with more (issue #742), the top three fighters by wins ("#3 ×4  #1 ×2") in free-for-all. Text
+// stays language-neutral. The top left corner is where Windows puts the desktop icons (issue
+// #728). The line keeps left of where the REPLAY tag is drawn in the top right corner, so it does
+// not move when a replay starts: one too long to be centered clear of the tag moves left, and one
+// too long for that is shrunk, and its names shortened (fitNames). The bracket sits below it, and
+// the win banner lower down.
+function drawScore() {
+  if (!scoreParts().length) return;
   ctx.globalAlpha = 0.85;
   const right = replayTagLeft() - 8;   // May set ctx.font (a tag in the font), so before the line's own font
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   // Shrunk to fit between the left margin and the REPLAY tag on a narrow screen with long names
   // (issue #249)
-  fitFont('700', 14, parts.map(p => p[0]).join(''), right - 14);
+  const parts = scoreParts(fitNames(14, S, n => scoreParts(n).map(p => p[0]).join(''), right - 14));
   ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000000';
   let w = 0;
   for (const [text] of parts) { const m = ctx.measureText(text).width; w += typeof m === 'number' ? m : 0; }
@@ -371,8 +388,8 @@ function drawBracket(ox, oy) {
     for (let j = 0; j < n; j++) {
       const id = slot(r, j);
       if (id === null) continue;
-      const f = fighters.find(o => o.id === id), text = f ? labelOf(f) : '#' + (id + 1);
-      fitFont('700', r === R ? 11 : 9.5, text, BR_COL - 6);
+      const f = fighters.find(o => o.id === id), label = n => (f ? labelOf(f, n) : '#' + (id + 1));
+      const text = label(fitNames(r === R ? 11 : 9.5, g.k, label, BR_COL - 6));
       // Faded where this slot's match knocked its fighter out
       const lost = r < R && t.rounds[r][j >> 1].w !== null && t.rounds[r][j >> 1].w !== id;
       ctx.globalAlpha = lost ? 0.35 : inNow(r, j) || r === R ? 1 : 0.85;

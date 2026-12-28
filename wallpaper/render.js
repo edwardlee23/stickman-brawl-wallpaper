@@ -142,7 +142,15 @@ const graphemes = typeof Intl === 'object' && Intl.Segmenter
   : t => Array.from(t);
 const parseNames = s => String(s ?? '').split(/[,，、]/).map(t => graphemes(t.trim()).slice(0, 12).join(''));
 const nameOf = f => cfg.names[f.id] || '';
-const labelOf = f => nameOf(f).toUpperCase() || '#' + (f.id + 1);
+// A fighter's name in capitals, or its number. A name longer than most characters is cut to that many,
+// the last an ellipsis; a number never is, as another fighter may have the digits left of it.
+function labelOf(f, most = Infinity) {
+  const name = nameOf(f).toUpperCase(), cs = graphemes(name);
+  if (!name) return '#' + (f.id + 1);
+  return cs.length <= most ? name : cs.slice(0, most - 1).join('').trimEnd() + '…';
+}
+// The smallest a name or the score is drawn, in CSS pixels
+const TEXT_MIN = 11;
 // The joints a health bar and a name tag are placed from: the drawn ones, which the crown and the
 // head gear are drawn on, so breathing, a taunt or the head's lag lifting the drawn head above the
 // game head does not slide the crown or the bun under the bar (issue #589)
@@ -156,10 +164,9 @@ const HP_BAR_UP = 20.5;
 // The y a health bar's top is HP_BAR_UP above: the head, or 30 above the hip if higher. Never
 // less than HP_BAR_UP, so a drawn head lifted at the jump ceiling keeps the bar on screen
 const hpBarY = f => { const J = tagJoints(f); return Math.max(Math.min(J.head.y, J.hip.y - 30), HP_BAR_UP); };
-// A name tag's text size: 9, as the figures scale, but never under TAG_MIN CSS pixels, which a low
+// A name tag's text size: 9, as the figures scale, but never under TEXT_MIN CSS pixels, which a low
 // Figure size on a small screen would make it (issue #869)
-const TAG_MIN = 11;
-const tagSize = () => Math.max(9, TAG_MIN / S);
+const tagSize = () => Math.max(9, TEXT_MIN / S);
 function drawNameTags(list) {
   const size = tagSize(), gap = size / 3;   // Between the text and the health bar under it
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -747,6 +754,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, woodEdge, lineInk, lineClear, lineText,
-  clearer, render, drawScene
+  glowBlur, colorOf, parseNames, nameOf, labelOf, TEXT_MIN, gearOf, path, glowCore, ink, woodEdge, lineInk, lineClear,
+  lineText, clearer, render, drawScene
 };

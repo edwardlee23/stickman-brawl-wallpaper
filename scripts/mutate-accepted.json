@@ -40,5 +40,23 @@
     "line": "const onSides = () => teamCount() > 0 || cfg.rules === 'boss';",
     "change": "0 -> 1",
     "reason": "Makes no difference: teamCount() is 0, 2, 3 or 4."
+  },
+  {
+    "file": "rounds.js",
+    "line": "while (fitFont('700', Math.max(px, min), text(n), max) < min && n > 2) n = Math.min(n, 13) - 1;   // A name has 12",
+    "change": "13 -> 16",
+    "reason": "Makes no difference: the tries at 13 to 15 characters draw the name whole again, unless its capitals are longer than the 12 it may have (ß is SS)."
+  },
+  {
+    "file": "rounds.js",
+    "line": "parts.push([(f ? labelOf(f, n) : '#' + (o.id + 1)) + ' ×' + o.w, f ? colorOf(f, true) : lineText()]);",
+    "change": "1 -> 2",
+    "reason": "Never drawn: the score has a win for each fighter number, so there is always a fighter to name."
+  },
+  {
+    "file": "rounds.js",
+    "line": "const f = fighters.find(o => o.id === id), label = n => (f ? labelOf(f, n) : '#' + (id + 1));",
+    "change": "1 -> 2",
+    "reason": "Never drawn: a new Fighters count starts a new tournament, so every number in the bracket has a fighter."
   }
 ]
