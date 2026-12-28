@@ -130,7 +130,7 @@ function quake(x, y, r, fy = y) {
 // under its radius R: away from it, harder the closer it is
 function blastThrow(dx, dy, d, R) {
   const k = 1 - d / R, uy = d ? dy / d : 0;
-  return { vx: sgn(dx) * (260 + 540 * k), va: (220 + 480 * k) * clamp(0.5 - uy, 0.3, 1.5) };
+  return { vx: sgn(dx) * (260 + 540 * k), va: (220 + 480 * k) * Math.max(0.5 - uy, 0.3) };
 }
 
 export {

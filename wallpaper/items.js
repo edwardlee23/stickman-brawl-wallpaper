@@ -232,7 +232,7 @@ function seekItem(f, dt) {
   const own = items.find(it => isLit(it) && it.by === f);
   if (own) {
     const dx = own.x - f.x;
-    if (Math.abs(dx) < REACH.bomb.radius + 40 && f.vx * dx > 0) f.vx = approach(f.vx, 0, 1800 * dt);
+    if (Math.abs(dx) < REACH.bomb.radius + 40 && sgn(f.vx) === sgn(dx)) f.vx = approach(f.vx, 0, 1800 * dt);
     return;
   }
   const mine = ledgeOf(f);
