@@ -15,10 +15,12 @@
 // that is only a call or an assignment removed.
 //
 // First every test file runs once with coverage, to learn what each executes; the result is kept in
-// node_modules/.cache/ until wallpaper/, a script or a test changes. A mutant then runs the test files
-// that execute its place, the quickest first, and stops at the first that fails. A test that patches the
-// modules by their text can fail because the text changed ("no longer has ..."), which says nothing
-// about behavior: such a failure does not count, and the next file runs.
+// node_modules/.cache/. A changed test file runs again alone; a change to any other file git does not
+// ignore (wallpaper/, a script, a README, a picture; not the accepted list) empties the cache, since any
+// test may read it (#1019).
+// A mutant then runs the test files that execute its place, the quickest first, and stops at the first
+// that fails. A test that patches the modules by their text can fail because the text changed ("no longer
+// has ..."), which says nothing about behavior: such a failure does not count, and the next file runs.
 //
 // scripts/mutate-accepted.json lists survivors that need no test, each with its reason:
 //   { "file": "reach.js", "line": "<the line, trimmed>", "change": "<as printed>", "reason": "..." }
@@ -143,8 +145,8 @@ export function diffLines(diff) {
   }
   return out;
 }
+const git = (...a) => execFileSync('git', a, { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 28 });
 function changedLines() {
-  const git = (...a) => execFileSync('git', a, { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 28 });
   const out = diffLines(git('diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', git('merge-base', 'origin/main', 'HEAD').trim(), '--', 'wallpaper'));
   // A module git does not track yet is new, every line of it
   for (const f of git('ls-files', '--others', '--exclude-standard', 'wallpaper').split('\n')) {
@@ -193,15 +195,22 @@ async function pool(jobs, list, work) {
 }
 
 const read = f => fs.readFileSync(path.join(REPO, f), 'utf8');
+const sha = data => createHash('sha256').update(data).digest('hex');
+// One hash of every file a test may read, but for the test files: tracked, or new and not ignored. The
+// accepted list is left out too: no test reads it, and an entry added after a run would cost a full one.
+// One that is deleted, or a folder (a repository inside this one), is left out
+function sharedHash(tests) {
+  const files = new Set(git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean));
+  for (const f of [...tests, 'scripts/mutate-accepted.json']) files.delete(f);
+  const there = [...files].sort().filter(f => fs.statSync(path.join(REPO, f), { throwIfNoEntry: false })?.isFile());
+  return sha(JSON.stringify([process.version, ...there.map(f => [f, sha(fs.readFileSync(path.join(REPO, f)))])]));
+}
 // What each test file executes: file -> { seconds, ran } with ran as mutate-hooks.mjs writes it, or
-// { failed: true } for one that fails as it is. Files unchanged since the last run come from the cache
+// { failed: true } for one that fails as it is. A test file comes from the cache while neither it nor the
+// files the tests share have changed
 async function coverage(jobs) {
   const files = testFiles(REPO);
-  const shared = ['wallpaper', 'scripts', 'tests'].flatMap(d => fs.readdirSync(path.join(REPO, d)).sort().map(f => d + '/' + f))
-    .filter(f => /\.m?js$/.test(f) && f !== 'scripts/mutate.mjs' && !files.includes(f));
-  const hash = createHash('sha256').update(process.version);
-  for (const f of shared) hash.update(f + '\0' + read(f) + '\0');
-  const base = hash.digest('hex'), keyOf = f => createHash('sha256').update(base + read(f)).digest('hex');
+  const base = sharedHash(files), keyOf = f => sha(base + read(f));
   let old = {};
   try { old = JSON.parse(fs.readFileSync(CACHE, 'utf8')); } catch { /* none yet */ }
   const map = {}, todo = [];
