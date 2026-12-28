@@ -228,7 +228,7 @@ test("a slam's shockwave reaches 150 px along the floor and misses fighters high
   a.startMove(byId(game, 'slam'));
   Object.assign(a.md, { ph: 'down' });
   a.alt = 0;
-  a.updAttack(DT);
+  a.update(DT);
   assert.equal(far.hp, 1000, '170 px away');
   assert.equal(high.hp, 1000, '60 up');
   assert.ok(near.hp < 1000, '100 px away');

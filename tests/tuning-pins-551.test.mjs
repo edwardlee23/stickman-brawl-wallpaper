@@ -210,8 +210,28 @@ test('a dive kick hits with a pad of 8 around the foot', () => {
     Object.assign(e, { state: 'hit' });
     bodyNear(e, a.W.fF, gap);
     const hp = e.hp;
-    a.updAttack(DT);
+    a.update(DT);
     assert.equal(e.hp < hp, hit, 'a body ' + gap + ' from the foot: hp ' + e.hp);
+  }
+});
+
+test('a dive kick spikes down a target more than 30 up, and launches a lower one', () => {
+  for (const [up, va] of [[27, 300], [34, -650]]) {
+    const w = load(), { a, e, game, state } = w;
+    state.fixed = 0.99;
+    face(w, 300, 100);
+    Object.assign(a, { alt: 200, hover: true, state: 'attack', move: game.MOVE_BY.dive, st: 0.5, vx: 300, va: -300 });
+    a.md = { ph: 'dive', a: 0.8, prev: null };
+    a.W = a.joints();
+    Object.assign(e, { state: 'hit' });
+    bodyNear(e, a.W.fF, 5);
+    // Both moved down by as much, so that the target is up over the floor
+    a.alt += up - e.alt; e.alt = up;
+    for (const f of [a, e]) f.W = f.joints();
+    const calls = spy(e, 'takeHit');
+    a.update(DT);
+    assert.equal(calls.length, 1, up + ' up: missed');
+    assert.equal(calls[0][4].launch.va, va, up + ' up');
   }
 });
 
@@ -226,7 +246,7 @@ test('a wall-run flying kick hits with a pad of 8 around the foot, for 12', () =
     Object.assign(e, { state: 'hit' });
     bodyNear(e, a.W.fF, gap);
     const calls = spy(e, 'takeHit');
-    a.updAttack(DT);
+    a.update(DT);
     assert.equal(calls.length, hit ? 1 : 0, 'a body ' + gap + ' from the foot: ' + calls.length + ' hits');
     if (hit) assert.equal(calls[0][4].dmg, 12, 'kick damage');
   }
@@ -239,8 +259,12 @@ test('shadow clones strike a target within 60 across, no farther', () => {
     face(w, 300, d);
     Object.assign(a, { state: 'attack', move: game.MOVE_BY.clones, st: 1 });
     a.md = { ph: 'strike', t0: 1, hit: false, clones: [{ x: a.x - 40, x0: a.x - 40, alt: 0, a: 1, fac: 1 }, { x: a.x + 40, x0: a.x + 40, alt: 0, a: 1, fac: 1 }] };
-    const hp = e.hp;
-    a.updAttack(DT);
+    const hp = e.hp, calls = spy(e, 'takeHit');
+    a.update(DT);
+    if (hit) {
+      assert.deepEqual(calls.map(c => c[4].dmg), [5, 5, 8], 'damage of the two clones and of the fighter');
+      assert.equal(calls[2][4].launch.va, 360, 'how the last hit throws its target up');
+    }
     assert.equal(e.hp < hp, hit, 'target ' + d + ' away: hp ' + e.hp);
   }
 });

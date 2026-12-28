@@ -123,7 +123,7 @@ function u_beam(f, dt) {
       const dd = Math.min(...R.parts.map(k => segDist(e.W[k].x, e.W[k].y, md.O, md.E)));
       if (dd < md.w + R.margin) {
         md.hit.add(e);
-        e.takeHit(f, m, 'body', e.bodyPoint(), { launch: { vx: d.x * 780, va: -d.y * 780 + 220 }, big: true });
+        f.strike(e, 'body', e.bodyPoint(), { launch: { vx: d.x * 780, va: -d.y * 780 + 220 }, big: true });
       }
     }
     // It breaks every prop along it (#625)
@@ -206,7 +206,7 @@ function u_barrage(f, dt) {
       const e = frontEnemy(f, REACH.barrage.reach, REACH.barrage);
       if (e) {
         const pt = e.bodyPoint();
-        e.takeHit(f, m, 'body', pt, { dmg: m.dmg, hold: true });
+        f.strike(e, 'body', pt, { dmg: m.dmg, hold: true });
         spawnSparks(pt.x, pt.y, '#ffe28a', 4);
       }
     }
@@ -214,7 +214,7 @@ function u_barrage(f, dt) {
     md.fin = true; f.ghost = false;
     f.pose = clonePose(MOVE_BY.cross.A);
     const e = frontEnemy(f, REACH.barrage.fin, REACH.barrage);
-    if (e) e.takeHit(f, m, 'head', e.bodyPoint(), { dmg: m.finDmg, launch: { vx: f.facing * 720, va: 260 }, big: true });
+    if (e) f.strike(e, 'head', e.bodyPoint(), { dmg: m.finDmg, launch: { vx: f.facing * 720, va: 260 }, big: true });
   } else {
     lerpPose(f.pose, GUARD, Math.min(1, dt * 8), f.pose);
     if (f.st > 1.3) f.endMove();
@@ -239,7 +239,7 @@ function u_rising(f, dt) {
       const e = frontEnemy(f, R.reach, R);
       if (e) {
         f.hitDone = true;
-        e.takeHit(f, m, 'head', f.W.hF, { launch: { vx: f.facing * 160, va: 860 }, big: true });
+        f.strike(e, 'head', f.W.hF, { launch: { vx: f.facing * 160, va: 860 }, big: true });
       }
     }
     // A jump that landed has va 0 for good: at large figure sizes on a side ledge at the jump
@@ -291,7 +291,7 @@ function u_dive(f, dt) {
       if (r) {
         const [e, zone] = r;
         // In the air means above the surface it stands on: a target on a ledge is launched up (#417)
-        e.takeHit(f, m, zone, H, { launch: { vx: f.facing * 680, va: e.alt - e.surfaceAlt() > 30 ? -650 : 300 }, big: true });
+        f.strike(e, zone, H, { launch: { vx: f.facing * 680, va: e.alt - e.surfaceAlt() > 30 ? -650 : 300 }, big: true });
         f.hover = false; f.va = 400; f.vx = -f.facing * 160;
         f.hitDone = true; f.endMove();
         return;
@@ -349,8 +349,8 @@ function u_slam(f, dt) {
         const d = Math.abs(e.x - gx);
         if (d > R.radius) continue;
         // The shockwave spreads both ways: each target is hit from the impact's side, not the slammer's front
-        e.takeHit({ facing: sgn(e.x - gx), owner: f }, m, 'leg', { x: e.x, y: groundY(e.z) - e.alt - 10 },
-          { dmg: m.dmg * (1 - d / 200), launch: { vx: sgn(e.x - gx) * 330, va: 540 } });
+        f.strike(e, 'leg', { x: e.x, y: groundY(e.z) - e.alt - 10 },
+          { dmg: m.dmg * (1 - d / 200), launch: { vx: sgn(e.x - gx) * 330, va: 540 } }, sgn(e.x - gx));
       }
       md.ph = 'rec'; md.t0 = f.st;
     }
@@ -480,14 +480,10 @@ function u_clones(f, dt) {
       if (near) {
         // Both clones land a hit, then the real fighter's launches the target. A substitution
         // readied against this fighter takes the first hit, and the rest go to the log: fading in
-        // behind this fighter, the target is not hittable (#643), so the loop stops there.
-        let log = false;
-        for (const c of md.clones) {
-          if (!t.hittable) break;
-          const pt = t.bodyPoint();
-          if (t.takeHit({ facing: c.fac * f.facing, owner: f }, m, 'body', pt, { dmg: m.dmg, hold: true }) === 'sub') log = true;
-        }
-        if (!log && t.hittable) t.takeHit(f, m, 'head', t.bodyPoint(), { dmg: m.dmg * 1.6, launch: { vx: f.facing * 520, va: 360 }, big: true });
+        // behind this fighter, the target is not hittable (#643), so they do not land.
+        const pt = t.bodyPoint();
+        for (const c of md.clones) f.strike(t, 'body', pt, { dmg: m.dmg, hold: true }, c.fac * f.facing);
+        f.strike(t, 'head', pt, { dmg: m.dmg * 1.6, launch: { vx: f.facing * 520, va: 360 }, big: true });
       } else sfx('whiff', f.x);
     }
     if (f.st - md.t0 > 0.2) {
@@ -801,7 +797,7 @@ function u_wallrun(f, dt) {
         const [e, zone] = r;
         // While the body still turns the foot can hit a target behind it: away from the kicker on that side (#907)
         const side = sgn(e.bodyPoint().x - f.W.hip.x) || f.facing;
-        e.takeHit({ facing: side, owner: f }, m, zone, H, { dmg: m.dmg, launch: { vx: side * 720, va: 320 }, big: true });
+        f.strike(e, zone, H, { dmg: m.dmg, launch: { vx: side * 720, va: 320 }, big: true }, side);
         f.hitDone = true; f.hover = false; f.vz = 0; f.va = 320; f.vx = -side * 120;
         f.endMove();
       }
@@ -897,7 +893,7 @@ function u_lightning(f, dt) {
       for (const e of fighters) {
         if (!isEnemy(f, e) || !e.hittable || !e.W || Math.abs(e.x - md.x) > R.radius || Math.abs(e.z - md.z) > R.depth) continue;
         if (md.ledge && groundY(e.z) - e.alt > gy + 0.5) continue;   // Under the platform that stopped it
-        e.takeHit(f, m, 'head', e.bodyPoint(),
+        f.strike(e, 'head', e.bodyPoint(),
           { launch: { vx: (e.x >= md.x ? 1 : -1) * 150, va: 420 }, big: true, unblockable: true });
       }
     }
@@ -931,5 +927,9 @@ const SPECIAL_RUN = {
   shield: u_shield, shuriken: u_shuriken, clones: u_clones, smoke: u_smoke, substitute: u_substitute,
   boomerang: u_boomerang
 };
+// The specials that go by what the others do in the step: those that strike a body themselves, not with a
+// shot, and the shield, which waits for the fan that broke it. They take the step after the others who are
+// not free to choose, so whom they find does not go by who in the list had moved (update(), main.js)
+const LATE = new Set(['beam', 'barrage', 'rising', 'dive', 'slam', 'wallrun', 'lightning', 'clones', 'shield']);
 
-export { INIT_PHASE, SPECIAL_RUN, wallrunFits, wallrunReady, newLeapSteps };
+export { INIT_PHASE, SPECIAL_RUN, LATE, wallrunFits, wallrunReady, newLeapSteps };

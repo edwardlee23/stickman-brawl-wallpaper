@@ -132,6 +132,7 @@ class Fighter extends DrawnBody {
     this.target = null; this.retarget = 0; this.cool = rand(0.4, 1.4); this.evade = 0; this.dash = 0;
     this.rot = 0; this.rotV = 0; this.fallSign = -1; this.walk = 0; this.spin = false; this.hover = false;
     this.flash = 0; this.hitDone = false; this.prevHP = null; this.juggle = 0; this.dashed = false; this.dj = false;
+    this.struck = [];                     // What its special hit in this step, until it lands (strike)
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
     this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.ease = null; this.drawn = null;  // The ease of its joints under way, and how the last step left it (ease.js)
@@ -205,10 +206,12 @@ class Fighter extends DrawnBody {
   }
 
   // A fighter's step. With hold, it stays where it is: true when the caller has to move it with travel()
-  // once the others have chosen what to do as well (update(), main.js)
+  // once the others have chosen what to do as well, and what its special struck waits for the caller
+  // too (update(), main.js)
   update(dt, hold = false) {
     const moves = this.act(dt);
     if (moves && !hold) this.travel(dt);
+    if (!hold) for (const h of this.struck.splice(0)) this.landHit(h);
     return moves && hold;
   }
   // The first half: what it does, and where a tumble, a throw or a ragdoll takes it. Returns
@@ -799,6 +802,15 @@ class Fighter extends DrawnBody {
 
   shieldUp() { return this.state === 'attack' && this.move && this.move.type === 'shield' && this.md.ph === 'up'; }
 
+  // The special under way hits e at H, from the side dir faces: kept for landHit(), which lands it once
+  // every fighter has taken the step. Landed at once, of two who hit each other in one step the first
+  // in the list cut the other's special short, and won up to 56% of the rounds (#993)
+  strike(e, zone, H, o, dir = this.facing) {
+    this.struck.push({ m: this.move, e, zone, H, o, dir, order: this.hitOrder(e) });
+  }
+  // When among the hits of a step one on e lands: before the others where a substitution waits for it
+  hitOrder(e) { return e.subFrom === this ? 1 : 2; }
+
   // What this fighter's strike or throw meets in this step, or null, for landHit(): its move m, the
   // enemy e, and when among what the others meet it lands (order). Looked up for every fighter before any of
   // them lands, so neither of two who strike each other in one step is first (#982)
@@ -825,16 +837,18 @@ class Fighter extends DrawnBody {
     const r = this.sweepHit(prev, pts);
     const c = this.clashWith(P0, H, r && r[0]);
     if (c) return { m, e: c[0], H, E: c[1], order: 0 };
-    return r && { m, e: r[0], zone: r[1], H: r[2], order: r[0].subFrom === this ? 1 : 2 };
+    return r && { m, e: r[0], zone: r[1], H: r[2], order: this.hitOrder(r[0]) };
   }
 
-  // Lands what checkHit() found. The clashes come first, as strikes that meet land on nobody, then
-  // the strikes a substitution waits for, as whoever slips away strikes nobody, then the other strikes,
-  // and then the throws of those no strike has shaken off (order). A strike lands even when its thrower
+  // Lands what checkHit() or a special (strike()) found. The clashes come first, as strikes that meet land
+  // on nobody, then the hits a substitution waits for, as whoever slips away strikes nobody, then the other
+  // hits, and then the throws of those no strike has shaken off (order). A strike lands even when its thrower
   // was hit in this step: the two trade blows
-  landHit({ m, e, zone, H, E, order }) {
-    // Clashed already, or away from there by a substitution
-    if (this.hitDone || !e.hittable || (this.move && this.move !== m)) return;
+  landHit({ m, e, zone, H, E, order, o, dir }) {
+    // Away from there by a substitution
+    if (!e.hittable || this.move?.type === 'substitute') return;
+    if (m.type) { e.takeHit({ facing: dir, owner: this }, m, zone, H, o); return; }
+    if (this.hitDone) return;   // Clashed already
     if (order === 0) { clash(this, e, H, E); return; }
     if (order === 3) {
       if (!this.move) return;

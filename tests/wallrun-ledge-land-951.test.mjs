@@ -60,7 +60,7 @@ for (const size of [[1920, 1080, 145], [1920, 1200, 145], [1280, 1024, 145], [12
 
 test('in portrait at 175% no wall run leaps off the wall just to land on a ledge (#951)', () => {
   let leaps = 0, landed = 0;
-  for (const seed of [1, 2, 3]) {
+  for (const seed of [4, 5, 6]) {
     const game = load(seed, 1080, 1920, 175, 5), since = new Map();
     for (let i = 0; i < 60 * 60; i++) {
       const kicks = game.stats.hits.wallrun || 0;

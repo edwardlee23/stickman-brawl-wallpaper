@@ -5,17 +5,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
-// Every wall-run kick that lands in a fight: how far the drawn foot is from where it hits, and
+// Every wall-run kick that hits in a fight, as it does (it lands at the end of the step, #993): how far the drawn foot is from where it hits, and
 // whether it sends its target away from the kicker
 function kicks(search, properties, seed, secs) {
   const { game, window } = loadMain({ search, properties, seed,
-    expose: "const took = Fighter.prototype.takeHit; Fighter.prototype.takeHit = function (...a) { window.__hit(a[0], this, ...a.slice(1)); return took.apply(this, a); };" });
+    expose: "const struck = Fighter.prototype.strike; Fighter.prototype.strike = function (...a) { window.__hit(this, ...a); return struck.apply(this, a); };" });
   const off = [];
-  window.__hit = (at, e, m, zone, H, o) => {
-    const by = at.owner ?? at;
-    if (m.id !== 'wallrun' || !by.V) return;
+  window.__hit = (by, e, zone, H, o, dir) => {
+    if (by.move.id !== 'wallrun' || !by.V) return;
     const side = e.bodyPoint().x - by.W.hip.x;
-    off.push({ foot: Math.hypot(H.x - by.V.fF.x, H.y - by.V.fF.y), back: side * o.launch.vx < 0 || side * at.facing < 0 });
+    off.push({ foot: Math.hypot(H.x - by.V.fF.x, H.y - by.V.fF.y), back: side * o.launch.vx < 0 || side * dir < 0 });
   };
   for (let i = 0; i < 60 * secs; i++) game.update(1 / 60);
   return off;
