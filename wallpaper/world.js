@@ -84,7 +84,7 @@ function resize() {
   // The joints drawn are taken once a step; a frame drawn before the next one (paused, or
   // in a hit stop) would show the bodies where they stood before the resize (issue #388)
   // An ease under way (ease.js) is over: its joints are in the world as it was before the resize
-  for (const f of fighters) if (f.W) { f.ease = f.drawn = null; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
+  for (const f of fighters) if (f.W) { f.ease = f.drawn = null; f.tag = undefined; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
   // Items on the floor too, or one left past the edge could never be picked up
   for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
   // The props slide along their surfaces once the bodies and the items are where the resize puts

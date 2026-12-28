@@ -38,7 +38,7 @@ import {
   props, propsLaid, layoutProps, placeProps, breakProp, standClear, bodiesBreakProps
 } from './props.js';
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
-import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
+import { parseNames, nameOf, gearOf, colorOf, stepTag, render } from './render.js';
 import { bg, loadPicture, repaint, crowd, crowdStep } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
 import { newLeapSteps, LATE } from './specials.js';
@@ -135,6 +135,7 @@ function update(dt, real = dt) {
     f.W = f.rag ? f.rag.pts : takeJoints(f);
     f.stepLook(dt);   // After the joints: the drawn body's facing follows an ease that starts
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();
+    stepTag(f, dt);
     updSmear(f);
     if (f.koPending) { f.koPending = false; f.ko(0, -40); f.W = f.rag.pts; }
     // Afterimages
@@ -205,7 +206,7 @@ function takeBefore() {
   before.length = 0; beforeOf = fighters;
   const keep = (o, ...keys) => { for (const k of keys) before.push(o, k, o[k]); };
   for (const f of fighters) {
-    keep(f, 'x', 'z', 'alt', 'gear');   // gear: the head gear turns with the body (#879)
+    keep(f, 'x', 'z', 'alt', 'gear', 'tag');   // gear: the head gear turns with the body (#879); tag: its name tag's place (#990)
     // The path of a throw, which its shadow follows, a beam's ends and width, and the clones (#851)
     if (f.th) keep(f.th, 'hx', 'hy');
     if (f.md) keep(f.md, 'O', 'E', 'w');

@@ -65,7 +65,7 @@ test('the READMEs give main.js\'s survival threshold and name length', () => {
   const [ratio] = source(/o\.alive && r >= ([\d.]+)\)/, 'the survival threshold');
   agree('the survival threshold', [Math.round(ratio * 100)], {
     en: /unless it is below (\d+)%/, tw: /低於 (\d+)%/, cn: /低于 (\d+)%/, ja: /(\d+)% 未満/ });
-  agree('how long a name can be', source(/graphemes\(t\.trim\(\)\)\.slice\(0, (\d+)\)/, 'the name length'), {
+  agree('how long a name can be', source(/NAME_MAX = (\d+)/, 'NAME_MAX'), {
     en: /cut to (\d+) characters/, tw: /最多 (\d+) 個字元/, cn: /最多 (\d+) 个字符/, ja: /最大 (\d+) 文字/ });
 });
 
