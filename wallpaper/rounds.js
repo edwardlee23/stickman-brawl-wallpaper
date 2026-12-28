@@ -163,6 +163,7 @@ function inBout() {
   const on = fighters.filter(f => f.alive && !ladderQueue.includes(f));   // Those waiting at the sides are not in it
   return on.some(f => f.hp > 0) ? on : [];
 }
+function winSound() { sfx('win', worldW / 2); }
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
 // a stalled round ends after 150 real seconds at any Speed (issue #533). Every hit that takes
@@ -181,7 +182,7 @@ function checkRound(dt, real = dt) {
   const bout = inBout();
   const sides = new Set(bout.map(f => (onSides() ? f.team : f.id)));
   if (sides.size <= 1) {
-    roundOver = true; roundTimer = 4.5; stats.rounds++; sfx('win', worldW / 2);
+    roundOver = true; roundTimer = 4.5; stats.rounds++;
     let w = bout.find(f => f.hp > 0) ?? null;
     const boss = fighters.find(f => f.boss);
     // Whoever took the boss down wins a Boss round, standing or not, and is the next boss (#936)
@@ -199,6 +200,7 @@ function checkRound(dt, real = dt) {
     shots.length = 0;
     startSlowmo();
     startReplay();
+    if (!replay.phase) winSound();   // Else replayClear() plays it, with the banner, so it does not give the end away (#957)
   } else if (roundTime > 150) {
     newRound();
   }
@@ -461,6 +463,6 @@ function drawHorns(J, alpha) {
 
 export {
   roundOver, roundTimer, roundTime, setRoundTime, score, fitFont, drawScore, newRound, winnerText,
-  winnerColor, checkRound, dealStyles, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting,
+  winnerColor, winSound, checkRound, dealStyles, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting,
   ruleTarget, roundRulesStep, drawCrown, drawHorns
 };

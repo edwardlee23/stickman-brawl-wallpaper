@@ -8,6 +8,7 @@ import {
 import { ledgeSnap, ledgePut } from './platforms.js';
 import { Fighter } from './fighter.js';
 import { drawTitle, titleWidth } from './letters.js';
+import { winSound } from './rounds.js';
 import { items } from './items.js';
 import { props } from './props.js';
 import { weatherT, setWeatherT } from './weather.js';
@@ -38,7 +39,11 @@ const REPLAY_MARGIN = 60, REPLAY_PAN = 40;
 // at: where the body knocked out lay as the round ended, and id: its number; way: the world point
 // the view zooms toward at each step
 const replay = { buf: [], phase: null, tail: 0, pos: 0, at: null, id: null, way: null };
-function replayClear() { replay.buf.length = 0; replay.phase = null; replay.tail = 0; replay.pos = 0; replay.at = null; replay.way = null; }
+// Every end of a replay comes through here, its last step or a cut, so the round it held back is announced here
+function replayClear() {
+  if (replay.phase) winSound();
+  replay.buf.length = 0; replay.phase = null;   // A replay sets the rest as it starts
+}
 // Called by checkRound() as a round ends: a replay follows if one is on and there was a knockout
 function startReplay() {
   if (!cfg.koReplay || !lastKO || !replay.buf.length) return;
