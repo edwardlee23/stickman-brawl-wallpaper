@@ -279,10 +279,10 @@ function loadPicture() {
 // The theme to draw: Picture is Plain while its file loads, and when none is chosen or it cannot be
 // read (an Image that failed is complete too, with no width)
 const shownTheme = () => (cfg.bgTheme === 'picture' && !(bg.picture?.complete && bg.picture.naturalWidth > 0) ? 'plain' : cfg.bgTheme);
-// The picture over w x h, as CSS cover does: its own shape, centered, what does not fit cut off
+// The picture over w x h, as CSS cover does: its own shape, centered, what does not fit cut off.
+// Behind a see-through one is bg.BASE.picture, which drawScene() fills the screen with
 function paintPicture(c, w, h) {
   const { naturalWidth: iw, naturalHeight: ih } = bg.picture, k = Math.max(w / iw, h / ih);
-  c.fillStyle = bg.BASE.picture; c.fillRect(0, 0, w, h);   // Behind a see-through picture
   c.imageSmoothingQuality = 'high';   // A photo is often far larger than the screen
   c.drawImage(bg.picture, (w - iw * k) / 2, (h - ih * k) / 2, iw * k, ih * k);
   c.fillStyle = `rgba(0,0,0,${1 - pictureLight() / 255})`; c.fillRect(0, 0, w, h);
@@ -342,7 +342,7 @@ function drawBackground(ox, oy) {
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
   if (bg.canvas) ctx.drawImage(bg.canvas, 0 - over, 0 - over, w, h);
-  else { ctx.translate(-over, -over); paint(ctx); ctx.translate(over, over); }   // No offscreen canvas: paint every frame
+  else { ctx.translate(-over, -over); paint(ctx); }   // No offscreen canvas: paint every frame
   if (theme === 'arena') drawCrowd();
 }
 

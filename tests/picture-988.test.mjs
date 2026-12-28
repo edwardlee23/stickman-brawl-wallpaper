@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadMain } from './load-main.mjs';
+import { loadMain, source } from './load-main.mjs';
 import { logCanvas } from './draw-log.mjs';
 import { parse, contrast, over } from './color-math.mjs';
 
@@ -121,7 +121,7 @@ test('a paused wallpaper draws once when its picture has loaded (#988)', () => {
 });
 
 test('the picture keeps its shape and covers a wide, a tall and a 4K window, centered (#988)', () => {
-  for (const [width, height, dpr] of [[3440, 1440, 1], [1080, 1920, 1], [3840, 2160, 1], [1536, 864, 1.25]]) for (const [iw, ih] of [[1600, 900], [900, 1600], [64, 64], [8000, 1000]]) {
+  for (const [width, height, dpr] of [[3440, 1440, 1], [1080, 1920, 1], [3840, 2160, 1], [1536, 864, 1.25]]) for (const [iw, ih] of [[1600, 900], [900, 1600], [1, 1], [8000, 1000]]) {
     const w = load({ width, height, dpr }), tag = [width, height, dpr, iw, ih].join(' ');
     w.arrive(undefined, iw, ih); w.frame();
     const d = painted(w), W = w.game.bg.canvas.width / dpr, H = w.game.bg.canvas.height / dpr;
@@ -150,12 +150,19 @@ test('no edge shows beside the picture during the strongest shake, zoomed in or 
   }
 });
 
+test('the picture reaches as far past the screen as the strongest shake in the fight goes (#988)', () => {
+  const asked = [...source.matchAll(/setShake\(Math\.max\(shake, (?:big \? )?(\d+)/g)].map(m => +m[1]);
+  assert.ok(asked.length > 8, 'the shakes are not found');
+  assert.equal(Number(/const SHAKE_MOST = (\d+);/.exec(source)[1]), Math.max(...asked));
+});
+
 test('the cached picture is copied pixel for pixel while nothing shakes (#988)', () => {
   for (const [width, height, dpr] of [[1280, 720, 1], [1920, 1080, 1], [3840, 2160, 1], [1536, 864, 1.25]]) {
     const w = load({ width, height, dpr });
     w.arrive();
     const { img, x, y, w: dw, h: dh } = drawn(w.frame())[0];
     for (const at of [x * dpr, y * dpr]) assert.ok(Math.abs(at - Math.round(at)) < 1e-6, 'it starts between two pixels: ' + at);
+    assert.ok(Math.abs(x + dw / 2 - width / 2) < 1e-6 && Math.abs(y + dh / 2 - height / 2) < 1e-6, 'it reaches farther past one edge than past the other');
     assert.ok(Math.abs(dw * dpr - img.width) < 1e-6 && Math.abs(dh * dpr - img.height) < 1e-6, 'it is scaled');
   }
 });
@@ -188,11 +195,14 @@ test('nothing in a picture ends lighter than the tone the Line color stands out 
   assert.ok(black(under(w, [0, 0, 0])), 'the veil is not black');
   // A see-through picture has black behind it, whatever the Background color
   w.set({ backgroundcolor: v('1 1 1') });
-  w.frame();
-  const log = w.game.bg.canvas.log, at = log.findIndex(e => e.k === 'drawImage'), base = log[at - 1];
+  const [base] = w.frame();
   assert.equal(base.k, 'fillRect');
   assert.ok(black(parse(base.fillStyle)));
-  assert.deepEqual(base.a, [0, 0, w.game.bg.canvas.width, w.game.bg.canvas.height]);
+  assert.deepEqual(base.a, [0, 0, 1280, 720]);
+  // The veil lies over all of the picture
+  const { width, height, log } = w.game.bg.canvas;
+  assert.deepEqual(log.at(-1).a, [0, 0, width, height]);
+  assert.equal(log.at(-2).imageSmoothingQuality, 'high', 'a large photo is scaled down roughly');
 });
 
 test('Picture brightness only darkens: 100 is the veil\'s limit, 0 black (#988)', () => {
