@@ -61,6 +61,24 @@
   },
   {
     "file": "rounds.js",
+    "line": "const x = 40 + (worldW - 80) * (i + 0.5) / n + (teams ? 0 : rand(-10, 10));",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: dealTeams places every fighter in teams after this."
+  },
+  {
+    "file": "rounds.js",
+    "line": "const f = new Fighter(i, x, z, 0, hue);   // In no team yet: dealTeams puts it in one",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: the team is read only where there are sides, and is set there after this."
+  },
+  {
+    "file": "rounds.js",
+    "line": "const z = rand(0, DEPTH), hue = (i * 360 / n + 30) % 360;",
+    "change": "360 -> 450",
+    "reason": "Makes no difference: the hue only goes into hsl(), which takes 367 as 7. The 360 the fighters share out is pinned in tuning.test.mjs."
+  },
+  {
+    "file": "rounds.js",
     "line": "const f = fighters.find(o => o.id === id), label = n => (f ? labelOf(f, n) : '#' + (id + 1));",
     "change": "1 -> 2",
     "reason": "Never drawn: a new Fighters count starts a new tournament, so every number in the bracket has a fighter."
