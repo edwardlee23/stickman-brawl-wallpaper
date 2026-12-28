@@ -22,7 +22,7 @@ export const TOLERANCE = {
   axekick: [0.01, STRIKE], tsuppari: [0.02, STRIKE], oshidashi: [0.02, STRIKE],
   doubleleg: [0.07, STRIKE],       // Reaches for a body 12 deeper, drawn lower, or one held up in the air, past its legs
   fireball: [0.02, SHOT], ice: [0.02, SHOT], shuriken: [0.02, SHOT], blast: [0.02, SHOT], boomerang: [0.02, SHOT],
-  dive: [0.05, /depth (12|19|25)/],  // Its flight is followed as at the target's depth, which it homes in on as it dives
+  dive: [0.015, /depth 25/],        // Its kick's leg is followed as it is first held out, though it turns with the flight (#1017)
   // It appears at the target and strikes with a strike picked at random, which may pass under a
   // target held up in the air; on a surface it lands every time
   teleport: [0.2, AIR],
@@ -54,7 +54,7 @@ test('in the air, a special starts where its reach model says it hits, and lands
       if (c.started !== c.pred) bad.push(`${id}: ${c.at}: ${c.started ? 'started' : 'not started'}, ${c.pred ? 'in reach' : 'out of reach'}`);
       if (c.hit !== c.pred) bad.push(`${id}: ${c.at}: ${c.pred ? 'predicted, missed' : 'not predicted, landed'}`);
     }
-    // Each lands in some cells and misses in others, but the dive, which homes in on any depth
+    // Each lands in some cells and misses in others, but the dive, which closes all of these depths
     if (!cells.some(c => c.hit) || (id !== 'dive' && !cells.some(c => !c.hit))) bad.push(`${id}: lands in ${cells.filter(c => c.hit).length} of ${cells.length} cells`);
   }
   assert.ok(grid.fireball.some(c => /depth 18/.test(c.at)), 'no cell at depth 18');

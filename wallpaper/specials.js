@@ -53,6 +53,8 @@ function frontEnemy(f, reach, R = REACH.barrage) {
   }
   return best;
 }
+// How fast a homing flight closes a gap of dz in depth; a dive's reach (diveHits) follows it too
+const homeDepth = dz => clamp(dz * 6, -120, 120);
 // Steer the flight toward the target (comic homing); turn is the max turn rate in radians per second
 function homeTo(f, t, speed, turn, dt, from) {
   if (!t || !t.alive || !t.W) return;
@@ -65,7 +67,7 @@ function homeTo(f, t, speed, turn, dt, from) {
   while (d < -Math.PI) d += Math.PI * 2;
   cur += clamp(d, -turn * dt, turn * dt);
   f.vx = Math.cos(cur) * speed; f.va = -Math.sin(cur) * speed;
-  f.vz = clamp((t.z - f.z) * 6, -120, 120);
+  f.vz = homeDepth(t.z - f.z);
 }
 
 // ---- Energy and flight ----
@@ -932,4 +934,4 @@ const SPECIAL_RUN = {
 // not free to choose, so whom they find does not go by who in the list had moved (update(), main.js)
 const LATE = new Set(['beam', 'barrage', 'rising', 'dive', 'slam', 'wallrun', 'lightning', 'clones', 'shield']);
 
-export { INIT_PHASE, SPECIAL_RUN, LATE, wallrunFits, wallrunReady, newLeapSteps };
+export { INIT_PHASE, SPECIAL_RUN, LATE, wallrunFits, wallrunReady, newLeapSteps, homeDepth };

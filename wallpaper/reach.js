@@ -8,7 +8,7 @@ import {
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG } from './items.js';
-import { wallrunFits, wallrunReady } from './specials.js';
+import { wallrunFits, wallrunReady, homeDepth } from './specials.js';
 import { reelSlide } from './fx.js';
 
 // ---------- Hit detection ----------
@@ -80,7 +80,8 @@ function pathHits(O, E, J, pad = 0) {
 // Each entry of REACH: depth, how far in depth it hits (a homing move steers its depth, a teleport
 // appears at the target's); alt, the band above and below its own height it hits in, for moves
 // that hit at their own height; fits(me, t), what else it needs; ready(me, t), what is looked into only
-// when it is about to start, over a few steps (inReach alone); parts, the joints warn() measures
+// when it is about to start (inReach alone): a wall run's leap, over a few steps, and a dive's flight from
+// the depth it starts at (#1017); parts, the joints warn() measures
 // its line or flight against; soonest(me, t, R, m), the soonest a move that takes a while can hit t,
 // in seconds, before which t must not have come down lying from a tumble (#668); and the numbers
 // of its hit code. tests/reach-grid.test.mjs runs every
@@ -113,7 +114,7 @@ const REACH = {
   // slower than turn or cap above where it started; then dives at speed, aimed aimUp above the
   // target's feet at minA to maxA down, turning at most turnRate toward its body, its foot hitting with pad
   dive: { homing: true, depth: 16, jump: 660, turn: 120, cap: 230, speed: 860, drift: 260, carry: 0.6, aimUp: 30,
-    minA: 0.3, maxA: 1.25, turnRate: 2.5, pad: 8, fits: diveFits, soonest: diveSoonest },
+    minA: 0.3, maxA: 1.25, turnRate: 2.5, pad: 8, fits: diveFits, ready: diveReady, soonest: diveSoonest },
   // Jumps at jump, carried forward at carry times the distance (at most maxVx), turns down at the
   // top (after at least up seconds, or after airDelay in the air) and comes down at fall, keeping
   // keep of its speed; the shockwave runs radius along the surface it lands on, up to height above it
@@ -213,7 +214,7 @@ function wallrunSoonest(me, t, R) {
 function inReach(me, m, t) {
   const R = reachOf(m), dist = Math.abs(t.x - me.x);
   return dist >= m.range[0] && dist <= m.range[1] && (R.homing || Math.abs(t.z - me.z) <= R.depth) &&
-    inBand(R, t.alt - me.alt) && reachable(me, m, t) && (!R.ready || R.ready(me, t));
+    inBand(R, t.alt - me.alt) && reachable(me, m, t) && (!R.ready || R.ready(me, t, R));
 }
 // The rising uppercut: from band below it up to its rise plus band above, not so high that its drift
 // carries it past the target before it rises there. Its rise stops at the jump ceiling.
@@ -225,18 +226,30 @@ function risingFits(me, t, R) {
 }
 // The dive: from a ledge at the jump ceiling (large figure sizes) there is no room to jump, and it
 // lands at once (#498). It dives down at the target and stops when it would steer upward (#215),
-// so the target's body must be below where the jump tops out (#339).
-function diveFits(me, t, R) {
-  if (!me.aloft() && me.surfaceAlt() >= maxAlt(me.z) - 1) return false;
+// so the target's body must be below where the jump tops out (#339). Asked twice: fits, for reachable, as
+// if me had walked to t's depth, and ready, for inReach, from the depth me is at now, gliding on in depth
+// through the jump at the speed it has. Flown from t's depth alone, a dive at a target 60 deeper counted as
+// a hit, and at large figure sizes one at a target a step nearer the viewer started below the ledge that
+// caught the real one (#1017).
+function diveFits(me, t, R) { return diveHits(me, t, R, t.z, 0); }
+function diveReady(me, t, R) { return diveHits(me, t, R, me.z, me.vz); }
+// Whether a dive that starts at depth z, gliding at vz, hits t
+function diveHits(me, t, R, z, vz) {
+  // A ledge's top is at one screen height at every depth, so its altitude is the one at z
+  const air = me.aloft(), base = air ? me.alt : groundY(z) - topY(surfaceOf(me), z);
+  if (!air && base >= maxAlt(z) - 1) return false;
   if (!t.W) return true;
-  const air = me.aloft(), va = air ? Math.max(me.va, R.turn) : R.jump, base = air ? me.alt : me.surfaceAlt();
-  const top = Math.min(base + (va * va - R.turn * R.turn) / (2 * G), base + R.cap, maxAlt(me.z));
-  // Where the dive starts, seen at t's depth, which it homes in on: the jump drifts toward t
-  const f = sgn(t.x - me.x) || me.facing, rise = air ? 0 : (va - R.turn) / G;
-  let P = { x: me.x + f * Math.min(R.drift, Math.abs(t.x - me.x) * R.carry) * rise, y: groundY(t.z) - top };
+  const va = air ? Math.max(me.va, R.turn) : R.jump;
+  const top = Math.min(base + (va * va - R.turn * R.turn) / (2 * G), base + R.cap, maxAlt(z));
+  // Where the dive starts: the jump drifts toward t
+  const f = sgn(t.x - me.x), rise = (va - R.turn) / G;
+  const drift = air ? 0 : Math.min(R.drift, Math.abs(t.x - me.x) * R.carry) * rise;
+  z += vz * rise;
+  let P = { x: me.x + f * drift, y: groundY(z) - top };
   // Its flight, as u_dive steers it: aimed at a point above t's feet, then turning at most turnRate
-  // toward t's body. It misses once it would steer upward (#215), and lands on the first surface it
-  // comes down onto. Its foot, held out ahead, sweeps through t with pad, as sweepHit does.
+  // toward t's body, and toward t's depth as homeTo does, which moves it on the screen too. It misses once
+  // it would steer upward (#215), and lands on the first surface it comes down onto. Its foot, held out
+  // ahead, sweeps through t with pad, once within R.depth of it, as sweepHit does.
   const c = mid(t.W.sh, t.W.hip), dt = 1 / 60;
   let a = clamp(Math.atan2(groundY(t.z) - t.alt - R.aimUp - P.y, Math.abs(t.x - P.x)), R.minA, R.maxA);
   const pose = clonePose(DIVE);
@@ -248,14 +261,17 @@ function diveFits(me, t, R) {
     const want = Math.atan2(c.y - P.y, Math.abs(c.x - P.x));
     a += clamp(want - a, -R.turnRate * dt, R.turnRate * dt);
     if (a < 0) return false;
-    const Q = { x: P.x + f * Math.cos(a) * R.speed * dt, y: P.y + Math.sin(a) * R.speed * dt };
-    // Its feet come down on a ledge top or the floor
+    z += vz * dt;
+    const Q = { x: P.x + f * Math.cos(a) * R.speed * dt, y: P.y + (Math.sin(a) * R.speed + vz) * dt };
+    // Its feet come down on a ledge top, or on the floor, in a step in which it still hits: one that turns
+    // down level with a ledge stands on it before its kick is out
     const feet = p => ({ x: p.x - f * from.x, y: p.y - from.y });
-    if (firstHitDown(feet(P), feet(Q)) || feet(Q).y >= groundY(t.z)) return false;
-    P = Q;
-    const F = { x: P.x + f * foot.x, y: P.y + foot.y };
-    if (pathHits(F0 || F, F, t.W, R.pad)) return true;
-    F0 = F;
+    if (firstHitDown(feet(P), feet(Q))) return false;
+    const F = { x: Q.x + f * foot.x, y: Q.y + foot.y };
+    if (Math.abs(t.z - z) <= R.depth && pathHits(F0 || F, F, t.W, R.pad)) return true;
+    if (feet(Q).y >= groundY(z)) return false;
+    P = Q; F0 = F;
+    vz = homeDepth(t.z - z);   // From its second step on: the first still glides as the jump did
   }
   return false;
 }
