@@ -30,12 +30,14 @@ test('no slow special is picked at a target tumbling down from 40, which lies be
   assert.deepEqual(SLOW.filter(id => picked[id]), []);
 });
 
-// From 120 it bounces once and lies 0.75 s on: the bolt falls in time, the beam fires a step late
-test('no beam is picked at a target tumbling down from 120, which lies as the beam fires (#668)', () => {
-  const { picked, reach } = picks(120, 0);
+// It bounces once and lies a step after 0.75 s: the bolt falls in time, the beam fires a step late.
+// From 120 it lies at 0.75 s, in the step the bolt falls, and takes that step before the caster does (#993)
+test('no beam is picked at a target tumbling down from 130, which lies as the beam fires (#668)', () => {
+  const { picked, reach } = picks(130, -20);
   assert.equal(reach.beam, false);
   assert.equal(picked.beam, undefined);
   assert.equal(reach.lightning, true);
+  assert.equal(picks(120, 0).reach.lightning, false);
 });
 
 test('slow specials are still picked at a target thrown up high, which is still up when they hit (#668)', () => {

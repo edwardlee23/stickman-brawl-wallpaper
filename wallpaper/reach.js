@@ -174,12 +174,13 @@ function reachable(me, m, t) {
 // updLaunched has it fall: it lands lying on the first surface it comes down onto slower than a
 // bounce, and lying it cannot be hit until it is up again (#668). A body that is not tumbling, or that
 // splats against a side wall (which can be hit), does not. Counted in steps: a body that lands in
-// the step the move hits in can still be hit, as the attacker may move first.
+// the step the move hits in lies already, as one in a special looks for whom it hits after the others have
+// taken the step (update(), main.js, #993).
 function liesBy(t, T) {
   if (t.state !== 'launched') return false;
   const dt = 1 / 60, top = maxAlt(t.z), n = Math.round(T / dt);
   let { x, alt, va, vx } = t;
-  for (let k = 1; k < n; k++) {
+  for (let k = 1; k <= n; k++) {
     const feet = groundY(t.z) - alt;
     va -= G * dt; x += vx * dt; alt += va * dt;
     if (!fits(FLOOR, x)) { if (Math.abs(vx) > 380) return false; x = placeOn(FLOOR, x); vx = -vx * 0.5; }

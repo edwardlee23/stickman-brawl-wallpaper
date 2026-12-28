@@ -67,10 +67,10 @@ test('in the air, a special starts where its reach model says it hits, and lands
 const TUMBLE_ALLOWED = {
   // Its climb runs a random time from 0.35 s, and the model takes the shortest: a longer one leaps
   // at a target already lying
-  wallrun: [/at 700 up/, null],
+  wallrun: [/at 700 up|from 60 at 450 up, 150 away/, null],
   // Its model skips a body more than 40 above the floor as the slam starts (#539); one falling
-  // from 120 bounces down into its shockwave
-  slam: [null, /from 120 at 0 up/],
+  // from 120 bounces down into its shockwave, and one going up from 60 has just come down to it
+  slam: [null, /from (120 at 0|60 at 450) up/],
 };
 test('a move that takes a while to hit is picked at a tumbling target only when the target will still be up (#668)', () => {
   const grid = runTumbleGrid(), bad = [];

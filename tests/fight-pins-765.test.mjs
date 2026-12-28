@@ -170,7 +170,7 @@ function lies(e, start, T) {
   hold(e, start.x);
   e.launch(start.vx, start.va); e.alt = start.alt;
   const seen = { lies: false, splat: false, bounced: false };
-  for (let k = 1; k < Math.round(T / DT); k++) {
+  for (let k = 1; k <= Math.round(T / DT); k++) {
     const { vx, va } = e;
     e.update(DT);
     if (e.state === 'splat') { seen.splat = true; break; }

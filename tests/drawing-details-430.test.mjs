@@ -265,7 +265,7 @@ test('each barrage punch that lands adds 4 sparks to the hit (#430)', () => {
   const e = f.target;
   Object.assign(e, { x: f.x + f.facing * 30, z: f.z, alt: 0, state: 'idle' });
   w.render();
-  f.updAttack(0.016);
+  f.update(0.016);
   assert.ok(e.hp < e.maxHp, 'the punch missed');
   assert.equal(sparksOf(w, '#ffe28a').length, 10 + 4, 'the impact makes 10, the punch 4');
 });

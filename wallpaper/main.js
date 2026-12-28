@@ -41,7 +41,7 @@ import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './we
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
 import { bg, repaint, crowd, crowdStep } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
-import { newLeapSteps } from './specials.js';
+import { newLeapSteps, LATE } from './specials.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
@@ -117,7 +117,11 @@ function update(dt, real = dt) {
   // earlier one step into its reach or get up a step before it was seen itself, struck first, and won
   // more rounds (#982)
   const free = fighters.filter(f => f.state === 'idle' || f.state === 'air');
-  for (const f of fighters) if (!free.includes(f)) f.update(dt);
+  // Those in a special that goes by the others come between the two, by the same rule: each finds whom it
+  // hits before any of them moves. The hits land at the end of the step, with the strikes (#993)
+  const late = fighters.filter(f => f.state === 'attack' && LATE.has(f.move.type));
+  for (const f of fighters) if (!free.includes(f) && !late.includes(f)) f.update(dt);
+  for (const f of late.filter(l => l.update(dt, true))) f.travel(dt);
   const moving = free.filter(f => f.update(dt, true));
   for (const f of moving) f.travel(dt);
   for (const f of fighters) f.warnStrike();   // A strike begun just now, once all have moved (#965)
@@ -151,7 +155,8 @@ function update(dt, real = dt) {
     }
   }
   if (props.length) bodiesBreakProps();
-  const met = fighters.map(f => ({ f, h: f.checkHit() })).filter(o => o.h).sort((a, b) => a.h.order - b.h.order);
+  const met = fighters.flatMap(f => [...f.struck.splice(0), f.checkHit()].map(h => ({ f, h })))
+    .filter(o => o.h).sort((a, b) => a.h.order - b.h.order);
   for (const { f, h } of met) f.landHit(h);
   updateShots(dt);
   updateItems(dt);
