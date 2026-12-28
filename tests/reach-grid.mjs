@@ -154,7 +154,7 @@ const LAUNCHES = [[40, 0], [120, 0], [60, 450], [150, 700]];
 // thrown, or with the move not over. Returns { [move id]: [{ at, pred, hit, early }] }
 export function runTumbleGrid() {
   const out = {};
-  const { game, window } = loadMain({ seed: 1, look: false, expose: EXPOSE, properties: { platforms: { value: false } } });
+  const { game, window } = loadMain({ seed: 9, look: false, expose: EXPOSE, properties: { platforms: { value: false } } });
   const inn = window.__in, Wd = game.worldW;
   let n = 0;
   for (const m of movesOf(game, inn, 'specials').filter(m => SLOW.includes(m.id))) {

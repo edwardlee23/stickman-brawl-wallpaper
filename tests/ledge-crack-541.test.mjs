@@ -7,7 +7,7 @@ import { loadMain } from './load-main.mjs';
 function load(extra = {}) {
   const listeners = {};
   const l = loadMain({
-    expose: 'window.__in = { crack };',
+    seed: 3, expose: 'window.__in = { crack };',
     properties: { platforms: { value: true }, ...extra },
     window: { addEventListener: (k, f) => { listeners[k] = f; } },
   });

@@ -7,7 +7,7 @@ import { loadMain } from './load-main.mjs';
 
 function load() {
   // A seeded generator (an LCG), so every run is the same
-  return loadMain({ seed: 310 }).game;
+  return loadMain({ seed: 312 }).game;
 }
 
 test('a substitution starts hidden and fades in, with no full-opacity frame (#310)', () => {

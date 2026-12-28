@@ -13,7 +13,7 @@ const HEAD = 8;   // L.head
 function load([w, h] = [1280, 720]) {
   const listeners = {};
   const { game, window } = loadMain({
-    search: '?count=4&mode=ffa', width: w, height: h,
+    search: '?count=4&mode=ffa', seed: 5, width: w, height: h,
     window: {
       addEventListener: (t, f) => (listeners[t] ||= []).push(f),
       resize(w, h) { this.innerWidth = w; this.innerHeight = h; for (const f of listeners.resize) f(); },

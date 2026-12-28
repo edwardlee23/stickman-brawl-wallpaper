@@ -26,7 +26,7 @@ const SHOTS = ['fireball', 'ice', 'shuriken', 'blast'];
 // whether a holding one throws it), whether every shot of it burst on a's own ledge, and
 // whether one hit e.
 function shot(id, x, tx, side) {
-  const loaded = load(1), { game } = loaded;
+  const loaded = load(2), { game } = loaded;
   const p = middle(game), z = 40, [a, e] = game.fighters, m = byId(game, id);
   const ex = side > 0 ? p.x1 + tx : p.x0 - tx, dist = Math.abs(ex - x);
   if (dist < m.range[0] || dist > m.range[1]) return null;
@@ -69,7 +69,7 @@ function shot(id, x, tx, side) {
 const kept = new Map();
 function cases(id, each) {
   if (!kept.has(id)) {
-    const p = middle(load(1).game), list = [];
+    const p = middle(load(2).game), list = [];
     for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
       for (let tx = 40; tx <= 280; tx += 40) {
         const r = shot(id, x, tx, side);

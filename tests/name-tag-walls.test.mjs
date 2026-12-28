@@ -65,7 +65,7 @@ function tagAtHeight(x, hy, name = 'Alexander') {
   const { game, we, texts } = load();
   we.applyUserProperties({ fighternames: { value: name + ',Bo' } });
   const [f] = game.fighters;
-  Object.assign(f, { x, state: 'air', alt: game.groundY(f.z) - 110, va: 0 });
+  Object.assign(f, { x, facing: 1, state: 'air', alt: game.groundY(f.z) - 110, va: 0 });
   const hyOf = () => { f.W = f.joints(); return Math.min(f.W.head.y, f.W.hip.y - 30); };
   // The joints move up one for one with the altitude
   f.alt += hyOf() - hy;

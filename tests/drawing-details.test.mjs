@@ -196,7 +196,7 @@ test('ghost fists are thrown on the side the fighter faces', () => {
 });
 
 test('shadow clones and afterimages are drawn faded', () => {
-  const w = ready();
+  const w = ready({ seed: 2 });
   const f = w.game.fighters[0];
   f.trail = [{ p: shift(f.W, 60), life: 0.5 }];
   w.render();

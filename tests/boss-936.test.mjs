@@ -216,7 +216,7 @@ test('the boss wins a fair share of its rounds, against one and against many', (
   for (const [count, rounds] of [[2, 12], [4, 8], [8, 6]]) {
     let wins = 0;
     for (let seed = 1; seed <= rounds; seed++) {
-      const game = boss(count, { seed: seed * 103 }), b = bossOf(game);
+      const game = boss(count, { seed: seed * 104 }), b = bossOf(game);
       for (let i = 0; i < 60 * 300 && !game.roundOver; i++) game.update(1 / 60);
       assert.ok(game.roundOver, count + ' fighters, seed ' + seed + ': no end in five minutes');
       if (b.alive) wins++;

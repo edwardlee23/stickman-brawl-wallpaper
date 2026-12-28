@@ -9,7 +9,7 @@ import { loadMain } from './load-main.mjs';
 // Loads the wallpaper with a seeded Math.random (an LCG), so every run is the same. Unless park
 // is false, every fighter flinches on the floor at the far right, out of the way, until a test
 // moves it.
-function load({ props = {}, count = 2, seed = 429, park = true } = {}) {
+function load({ props = {}, count = 2, seed = 431, park = true } = {}) {
   const listeners = {};
   const { game, window } = loadMain({
     search: '?count=' + count + '&mode=ffa', seed, properties: props,

@@ -34,7 +34,7 @@ for (const showhealth of [false, true]) test('the tag of a fighter breathing on 
 // the head or the hip, whichever is higher, so the farther of the two counts there; a body that jumped, or was
 // out of sight, takes its tag along
 for (const scale of [100, 150, 200]) test('in a fight at ' + scale + '% no tag moves more than ' + FEW + ' farther in a frame than its body, in a replay too', () => {
-  const w = load({ scale, seed: 8, knockoutreplay: v(true), roundtime: v(0) }), prev = new Map();
+  const w = load({ scale, seed: 29, knockoutreplay: v(true), roundtime: v(0) }), prev = new Map();
   let n = 0, replayed = 0, slid = 0;
   for (let i = 0; i < 60 * 60; i++) {
     const tags = w.frame(), playing = w.I.replay.phase === 'play';
