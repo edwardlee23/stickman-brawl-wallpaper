@@ -340,11 +340,21 @@ function ragCorners(r) {
     }
   }
 }
+// How a ledge is drawn: a bright top over a dim underside, whose ends are a little in from the top's
+const TOP_H = 2.5, UNDER_H = 4, UNDER_IN = 3;
+// What a crack in the ground at x, y may cover, as { left, right, top, bottom }: the ledge
+// there as it is drawn, or the floor from its back edge down (a side wall is the screen's edge, so x is free
+// there). Null on air (#989)
+function crackRoom(x, y) {
+  const p = platformAt(x, y);
+  if (p) return { left: p.x0 + UNDER_IN, right: p.x1 - UNDER_IN, top: p.y, bottom: p.y + TOP_H + UNDER_H };
+  return y >= floorTop - 0.5 ? { left: -Infinity, right: Infinity, top: floorTop, bottom: Infinity } : null;
+}
 function drawPlatforms() {
   const top = lineInk(0.85), under = lineInk(0.15);
   for (const p of platforms) {
-    ctx.fillStyle = top; ctx.globalAlpha = 0.85; ctx.fillRect(p.x0, p.y, p.x1 - p.x0, 2.5);
-    ctx.fillStyle = under; ctx.globalAlpha = 0.15; ctx.fillRect(p.x0 + 3, p.y + 2.5, p.x1 - p.x0 - 6, 4);
+    ctx.fillStyle = top; ctx.globalAlpha = 0.85; ctx.fillRect(p.x0, p.y, p.x1 - p.x0, TOP_H);
+    ctx.fillStyle = under; ctx.globalAlpha = 0.15; ctx.fillRect(p.x0 + UNDER_IN, p.y + TOP_H, p.x1 - p.x0 - 2 * UNDER_IN, UNDER_H);
   }
   ctx.globalAlpha = 1;
 }
@@ -550,6 +560,6 @@ function chipRests(o, b, on) {
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, settleFx, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
   platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
-  chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, drawPlatforms, ledges, pickDrifts,
+  chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, crackRoom, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

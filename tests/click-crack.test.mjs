@@ -25,7 +25,9 @@ function load(theme) {
     t += 1000;
     for (const fn of listeners.pointerdown ?? []) fn({ clientX: 480 * S, clientY: y * S, button: 0, timeStamp: t });
     const c = game.fx.filter(o => o.type === 'crack').pop();
-    assert.ok(c && Math.abs(c.y - y) < 1e-9, `no crack at y ${y}`);
+    // One just above the floor's back edge cracks the floor at that edge (#989)
+    const at = c && c.kind === 'ground' ? Math.max(y, FLOOR_TOP) : y;
+    assert.ok(c && Math.abs(c.y - at) < 1e-9, `no crack at y ${at}`);
     return c.kind;
   });
 }

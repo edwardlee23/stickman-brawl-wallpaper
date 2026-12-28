@@ -416,7 +416,8 @@ function clickBlast(e) {
   // bottom of the screen, so there a click anywhere below that edge cracks the floor (issue #257)
   const paintedFloor = ['dojo', 'rooftop', 'daynight', 'arena'].includes(cfg.bgTheme);
   const onFloor = y >= floorTop - 6 && (paintedFloor || y <= floorTop + DEPTH + 6);
-  crack(x, y, onFloor ? 'ground' : 'wall', 60);
+  // A click a little above the back edge counts as on it, so the crack starts there (#989)
+  if (onFloor) crack(x, Math.max(y, floorTop), 'ground', 60); else crack(x, y, 'wall', 60);
   for (const f of fighters) {
     if (f.rag) {
       for (const o of Object.values(f.rag.pts)) {

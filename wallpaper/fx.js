@@ -1,8 +1,8 @@
 // Effects: sparks, cracks, impacts, clashes, dust and debris (issue #620)
-import { fxRand, mid } from './util.js';
+import { clamp, fxRand, mid } from './util.js';
 import { ELEMENT } from './moves.js';
 import { groundY, sparks, fx, shake, setShake, hitStop, stats } from './world.js';
-import { chipLand } from './platforms.js';
+import { chipLand, crackRoom } from './platforms.js';
 import { sfx } from './sound.js';
 import { weather } from './weather.js';
 
@@ -19,17 +19,25 @@ function shatterIce(H) { spawnSparks(H.x, H.y, ELEMENT.ice, 12); sfx('freeze', H
 const addFx = o => { o.t = 0; fx.push(o); return o; };
 function crack(x, y, kind, size) {
   // kind: 'ground' floor crack (squashed for perspective) | 'wall' radial wall crack
+  // A ground crack keeps to its surface (#989): a line stops at a ledge's end and turns back at the
+  // surface's top edge, and in a ledge, seen from its edge, the lines are squashed until the longest
+  // fits its thickness. On air there is nothing to crack.
+  const room = kind === 'ground' ? crackRoom(x, y) : null;
+  if (kind === 'ground' && !room) return;
+  const STEPS = 4, LONGEST = 0.45;
+  const flat = room ? Math.min(0.3, (room.bottom - room.top) / (STEPS * LONGEST * size)) : 1;
+  const inRoom = (px, py) => (room ? [clamp(px, room.left, room.right), room.top + Math.abs(py - room.top)] : [px, py]);
   const lines = [];
   const n = kind === 'ground' ? 7 : 8;
   for (let b = 0; b < n; b++) {
     let a = kind === 'ground' ? (b % 2 ? 0 : Math.PI) + fxRand(-0.9, 0.9) : fxRand(0, Math.PI * 2);
     let px = x, py = y;
-    const pts = [[px, py]];
-    for (let s = 0; s < 4; s++) {
+    const pts = [inRoom(px, py)];
+    for (let s = 0; s < STEPS; s++) {
       a += fxRand(-0.6, 0.6);
-      const l = size * fxRand(0.2, 0.45);
-      px += Math.cos(a) * l; py += Math.sin(a) * l * (kind === 'ground' ? 0.3 : 1);
-      pts.push([px, py]);
+      const l = size * fxRand(0.2, LONGEST);
+      px += Math.cos(a) * l; py += Math.sin(a) * l * flat;
+      pts.push(inRoom(px, py));
     }
     lines.push(pts);
   }

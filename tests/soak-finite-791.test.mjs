@@ -87,6 +87,8 @@ const crated = (o) => view(body(o), { state: o.state }, { S: { ...S, props: [{ k
 // A ragdoll upright in the air or, from 520 down, in the floor, its feet out of the picture
 const ragAt = (y) => view(body({ state: 'ko', rag: { v: 9, bones: [], pts: { hip: { x: 100, y }, sh: { x: 100, y }, head: { x: 100, y: y - 8 } } } }), { state: 'ko', rag: true });
 const dodging = (o) => view(body({ alt: 220, va: -50, evade: 0.2, ...o }), { state: 'idle', evade: 0.3, alt: 220, aloft: false });
+const cracked = (x, y, px = x, py = y) => view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x, y, lines: [[[x, y], [px, py]]] }] });
+const ringed = (x, y) => view(null, null, { fresh: [{ type: 'ring', flat: true, x, y, r0: 6, r1: 40, w: 3 }] });
 const planks = (x, y) => view(null, null, { fresh: [{ type: 'planks', x, y, bits: [{ vx: 100, vy: -900, tl: 1 }] }] });
 // Bodies the fight lifts onto the floor, ice held by the hip among them
 const LIFTED = [{ state: 'getup' }, { state: 'fall' }, { state: 'frozen', iceHip: true }];
@@ -127,8 +129,9 @@ const VIEWS = {
   'bone-through-ledge': { breaks: [shin(330)], clean: [shin(298)], run: halfSecond },
   'shot-through-ledge': { breaks: [thing({ shots: [{ x: 450, y: 290 }] })], clean: [thing({ shots: [{ x: 700, y: 290 }] })], run: falling },
   'marks-on-air': {
-    breaks: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 400 }] }), view(null, null, { fresh: [{ type: 'debris', x: 450, y: 290, bits: [{ vx: 200, vy: 0, tl: 1 }] }] }), planks(450, 290)],
-    clean: [view(null, null, { fresh: [{ type: 'crack', kind: 'ground', x: 450, y: 300 }, { type: 'debris', x: 450, y: 300, bits: [{ vx: 100, vy: -900, tl: 1 }] }] }), planks(450, 300)],
+    // A crack on air; past a ledge's end, under and over the ledge, and over the floor's back edge (#989)
+    breaks: [cracked(450, 400), cracked(590, 300, 610, 303), cracked(310, 300, 290, 303), cracked(450, 300, 460, 308), cracked(450, 300, 460, 299), cracked(450, 505, 460, 499), ringed(450, 400), view(null, null, { fresh: [{ type: 'debris', x: 450, y: 290, bits: [{ vx: 200, vy: 0, tl: 1 }] }] }), planks(450, 290)],
+    clean: [cracked(590, 300, 600, 306), cracked(310, 300, 300, 306), cracked(450, 505, 700, 500), ringed(450, 300), view(null, null, { fresh: [{ type: 'debris', x: 450, y: 300, bits: [{ vx: 100, vy: -900, tl: 1 }] }] }), planks(450, 300)],
   },
   // A body thrown into a crate, and a fighter standing in one
   'in-prop': {

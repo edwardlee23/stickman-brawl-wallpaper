@@ -28,7 +28,7 @@ Weather, each style, figure size, window shape, round rules, teams,
 Signature styles, a resize and a settings change mid-fight), with a stressor
 that adds the fight's own hits, grabs and launches, and checks physical rules
 after every step: no body lying on air or past a ledge's end, no move walking
-off a ledge, no joint sunk into a surface, no crack on air, no chip, log, flame or dust left where a ledge was (#961), no body off screen, no jump or flinch moving a body
+off a ledge, no joint sunk into a surface, no crack on air or past its ledge (#989), no chip, log, flame or dust left where a ledge was (#961), no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), no lying body turned head for feet in one step
 (#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out too (#962), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), the round's weather the Weather setting's, every position, speed and joint

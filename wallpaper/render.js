@@ -7,7 +7,7 @@ import {
   ctx, SW, SH, dpr, S, worldW, worldH, floorTop, DEPTH, groundY, setRedraw, TEAM_COLOR, fighters,
   sparks, fx, shots, shake, view, setView, slowmoView
 } from './world.js';
-import { platformAlt, drawPlatforms } from './platforms.js';
+import { platformAlt, crackRoom, drawPlatforms } from './platforms.js';
 import { DEBRIS_G } from './fx.js';
 import { musicGlow } from './music.js';
 import {
@@ -489,9 +489,14 @@ function drawFighter(f) {
 // Each type of effect has a function that draws effect o, u (0 to 1) of the way through its time
 function fx_crack(o, u) {
   const a = u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3;
-  if (o.kind === 'ground') {
+  const room = o.kind === 'ground' ? crackRoom(o.x, o.y) : null;
+  if (room) {
+    // The dark oval fills what its box has in common with the surface (#989)
+    const rx = o.size * 0.35, ry = o.size * 0.08;
+    const l = Math.max(o.x - rx, room.left), r = Math.min(o.x + rx, room.right);
+    const t = Math.max(o.y - ry, room.top), b = Math.min(o.y + ry, room.bottom);
     ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#000000';
-    ctx.beginPath(); ctx.ellipse(o.x, o.y, o.size * 0.35, o.size * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse((l + r) / 2, (t + b) / 2, (r - l) / 2, (b - t) / 2, 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 0.55 * a; ctx.strokeStyle = lineInk(0.55); ctx.lineWidth = 0.9;
   for (const pts of o.lines) {

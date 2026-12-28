@@ -25,6 +25,7 @@ export const DT = 1 / 60;
 export const TOL = {
   surface: 0.5,     // A fighter lying or getting up is on a surface: aloft() allows half a unit
   mark: 1,          // A landing ring, a floor crack or a chip is on a surface
+  crack: 0.01,      // A point of a floor crack's lines is within its surface
   ledgeEnd: 2,      // A lying body's hip and head are over its ledge
   sink: 4,          // A joint of a body the fight lifts onto the floor is no deeper below it: a lying head rests 3 into it
   ledgeSink: 8,     // A joint over a ledge is no deeper below its top: the lying pose rests a hand 6.6 below it
@@ -372,9 +373,10 @@ export function hotspots(game, rnd) {
 
 // ---------- Invariants ----------
 // Each takes the step's view and returns a list of failures, as strings
-const onSurface = (S, platforms, x, y, tol) =>
-  (y >= S.floorTop - tol && y <= S.floorTop + S.DEPTH + tol) ||
-  platforms.some((p) => Math.abs(y - p.y) <= tol && x >= p.x0 - tol && x <= p.x1 + tol);
+const LEDGE_H = 6.5;   // How thick a ledge is drawn (drawPlatforms)
+const onFloor = (S, y, tol) => y >= S.floorTop - tol && y <= S.floorTop + S.DEPTH + tol;
+const onLedgeTop = (p, x, y, tol) => Math.abs(y - p.y) <= tol && x >= p.x0 - tol && x <= p.x1 + tol;
+const onSurface = (S, platforms, x, y, tol) => onFloor(S, y, tol) || platforms.some((p) => onLedgeTop(p, x, y, tol));
 
 // Adds to bad each number of o that is not finite, those in its lists too (a crack's lines, the
 // chips of debris, a bolt's points), but not of the other things it names (a shot's owner, a prop's ledge)
@@ -601,17 +603,21 @@ export const INVARIANTS = [
   },
   {
     id: 'marks-on-air',
-    about: 'A floor crack and a chip that comes to rest are on the floor or a ledge top, and a resize or Floating platforms leaves no chip, log, flame or dust where a ledge was (#961)',
-    check({ fresh, game, S, still, moved, displaced }) {
+    about: 'Every point of a floor crack is on the floor or in the ledge under it (#989), a quake is on one, a chip that comes to rest is on the floor or a ledge top, and a resize or Floating platforms leaves no chip, log, flame or dust where a ledge was (#961)',
+    check({ fresh, game, S, still, moved }) {
       const out = [];
-      // A body thrown or falling as a resize or Floating platforms moved the ledges lands where they
-      // were, or where the resize put it
-      const on = (x, y) => onSurface(S, game.platforms, x, y, TOL.mark) || (moved && onSurface(S, moved, x, y, TOL.mark)) ||
-        [...displaced.keys()].some((f) => Math.abs(f.x - x) < 2 || Math.abs(displaced.get(f) - x) < 2);
       for (const o of fresh) {
-        if (o.type === 'crack' && o.kind === 'ground') {
-          if (!on(o.x, o.y)) out.push('a floor crack at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' on no surface');
-        }
+        // A quake's ring too (3 wide; a double jump's is thinner): the wallpaper makes no crack where
+        // there is no surface, so a landing on air shows in its ring
+        const crack = o.type === 'crack' && o.kind === 'ground';
+        if (!crack && !(o.type === 'ring' && o.flat && o.w === 3)) continue;
+        const at = 'a ' + (crack ? 'floor crack' : 'quake') + ' at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1);
+        const p = game.platforms.find((q) => onLedgeTop(q, o.x, o.y, TOL.mark));
+        if (!p && !onFloor(S, o.y, TOL.mark)) { out.push(at + ' on no surface'); continue; }
+        const off = crack && o.lines.flat().find(([x, y]) => (p
+          ? x < p.x0 - TOL.crack || x > p.x1 + TOL.crack || y < p.y - TOL.crack || y > p.y + LEDGE_H + TOL.crack
+          : y < S.floorTop - TOL.crack));
+        if (off) out.push(at + ' reaches ' + off[0].toFixed(1) + ', ' + off[1].toFixed(1) + ', off its surface');
       }
       // A chip lands by the ledges there are now, so the ones before a change are no excuse. In the step
       // of a change the effects from before it are looked at too, a drift's carry (dx, dy) included
