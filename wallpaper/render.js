@@ -269,6 +269,10 @@ const glowRim = col => (glowOpFor(col) === 'lighter' ? 'rgba(0,0,0,0)' : `rgba($
 // ask every frame.
 const ink = (col, alpha = 1) => (cfg.bgTheme !== 'plain' ? col
   : kept(cfg.bg + '|' + col + '|' + alpha, () => inkOn(col, cfg.bg, alpha)));
+// The outline of what is made of wood (a prop, its planks, the substitution's log): dark, as the
+// lines on the wood are, wherever the wood itself stands out from the backdrop, as on the dark
+// default; else moved until it stands out in the wood's place (issue #960)
+const woodEdge = () => (ink(WOOD) === WOOD ? PROP_DARK : ink(PROP_DARK));
 const inkCache = new Map();
 function kept(key, make) {
   let c = inkCache.get(key);
@@ -510,7 +514,7 @@ function fx_debris(o, u) {
 function fx_planks(o, u) {
   // A broken prop's planks tumble, land flat as debris chips do, and fade (#625)
   ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
-  ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 0.8;
+  ctx.fillStyle = WOOD; ctx.strokeStyle = woodEdge(); ctx.lineWidth = 0.8;
   for (const b of o.bits) {
     const t = Math.min(o.t, b.tl);
     const x = clamp(o.x + b.vx * t, 0, worldW) + (b.dx || 0), y = o.y + b.vy * t + DEBRIS_G * t * t + (b.dy || 0);
@@ -533,9 +537,12 @@ function fx_log(o, u) {
   ctx.save();
   ctx.translate(o.x, o.y); ctx.rotate(a);
   ctx.globalAlpha = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
-  ctx.fillStyle = WOOD; ctx.strokeStyle = '#5a3d22'; ctx.lineWidth = 1.2;
+  const edge = woodEdge();
+  ctx.fillStyle = WOOD; ctx.strokeStyle = edge; ctx.lineWidth = 1.2;
   ctx.fillRect(-R, -H, R * 2, H); ctx.strokeRect(-R, -H, R * 2, H);
+  ctx.strokeStyle = PROP_DARK;
   ctx.beginPath(); ctx.moveTo(-R, -H * 0.6); ctx.lineTo(0, -H * 0.55); ctx.stroke();
+  ctx.strokeStyle = edge;
   ctx.beginPath(); ctx.ellipse(0, -H, R, 2.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#c99a63'; ctx.fill(); ctx.stroke();
   ctx.restore();
 }
@@ -740,6 +747,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, lineInk, lineClear, lineText,
+  glowBlur, colorOf, parseNames, nameOf, labelOf, gearOf, path, glowCore, ink, woodEdge, lineInk, lineClear, lineText,
   clearer, render, drawScene
 };

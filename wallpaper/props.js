@@ -8,7 +8,7 @@ import { FLOOR, isFloor, surfaceOf, surfaceUnder, topY, span, fits, placeOn, chi
 import { spawnSparks, addFx, dust, debris } from './fx.js';
 import { sfx } from './sound.js';
 import { items, itemHalf } from './items.js';
-import { path, lineInk } from './render.js';
+import { path, lineInk, woodEdge } from './render.js';
 
 // ---------- Props (issue #625) ----------
 // Optional breakable scenery (the Props setting, off by default): crates and barrels that stand
@@ -29,7 +29,7 @@ const PROP_D = 9;                 // Half a prop's depth
 const PROP_STAND = PROP_D + 7;    // How near in depth to a prop's middle a standing fighter comes
 const PROP_PUSH = 180;            // How fast, in depth, a fighter inside a prop is moved out
 const PROP_SIZE = { crate: { w: 30, h: 28 }, barrel: { w: 24, h: 32 } };
-const PROP_DARK = '#5a3d22';      // The outline, as the substitution's log has
+const PROP_DARK = '#5a3d22';      // The lines on the wood and, where woodEdge keeps it, the outline; the substitution's log has the same
 // States a body breaks a prop in: held by the hip, falling, lying, getting up, knocked out
 const BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
 // How far from a body that would break it a prop is laid out or slid to, so the body's next step,
@@ -230,15 +230,16 @@ function moveClear(it) {
   if (it.alt > 0) it.alt = Math.max(0, it.alt + it.z - z);
 }
 // A crate (a frame of planks and a brace) or a barrel (bulging staves and two hoops), in wood with
-// a dark outline, which reads on a dark or a light backdrop and on every theme; a cracked one shows it
+// an outline that reads on every backdrop (woodEdge); the lines on the wood stay dark, which reads on
+// it whatever the backdrop; a cracked one shows it
 function drawProp(p) {
   const b = propBase(p), l = p.x - p.w / 2, t = b - p.h;
   ctx.globalAlpha = 0.12; ctx.fillStyle = lineInk(0.12);
   ctx.beginPath(); ctx.ellipse(p.x, b, p.w * 0.6, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 1; ctx.fillStyle = WOOD; ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 1.4; ctx.lineJoin = 'round';
+  ctx.globalAlpha = 1; ctx.fillStyle = WOOD; ctx.strokeStyle = woodEdge(); ctx.lineWidth = 1.4; ctx.lineJoin = 'round';
   if (p.kind === 'crate') {
     ctx.fillRect(l, t, p.w, p.h); ctx.strokeRect(l, t, p.w, p.h);
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 1;
     ctx.strokeRect(l + 3, t + 3, p.w - 6, p.h - 6);
     path({ x: l + 3, y: b - 3 }, { x: l + p.w - 3, y: t + 3 });
   } else {
@@ -247,7 +248,7 @@ function drawProp(p) {
     ctx.quadraticCurveTo(l + p.w + k, t + p.h / 2, l + p.w - k, b);
     ctx.lineTo(l + k, b); ctx.quadraticCurveTo(l - k, t + p.h / 2, l + k, t); ctx.closePath();
     ctx.fill(); ctx.stroke();
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = PROP_DARK; ctx.lineWidth = 1.6;
     for (const v of [0.25, 0.75]) path({ x: l + 1, y: t + p.h * v }, { x: l + p.w - 1, y: t + p.h * v });
   }
   if (p.hp < 2) {
