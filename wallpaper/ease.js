@@ -20,6 +20,9 @@ const EASE = { down: 0.15, fall: 0.15, hit: 0.1 }, EASE_ELSE = 0.08, EASE_ROUND 
 // eased at its own pace moves one 14 at most. A body that comes to lie, or over another surface, is slid
 // or lifted, which its hip shows sooner (#630, #818); a hit in the middle of a step moves nothing (#819)
 const JUMP = 16, SLIDE = 8, STILL = 1;
+// A foot is looked at in a flinch only, which sets its pose at once: a leg up in a kick was put down in one
+// step (#963). A leg swings farther in a step at its own pace than the rest of a body
+const FOOT = 30;
 // A hip moved a body length is a body put elsewhere, unless it lies: it is slid that far along a ledge as it lands
 const FAR = 99;
 // A body turned farther than this from upright (radians) that faces the other way is seen as the same
@@ -48,8 +51,9 @@ function jumped(f, J, was, c, over) {
   const far = (K, k) => Math.hypot(K[k].x - was.J[k].x - f.vx * dt, K[k].y - was.J[k].y + up);
   if (!c) return LYING.has(f.state) && far(J, 'hip') > JUMP;
   const moved = (K) => far(K, 'hip') > (!dt ? STILL : slid ? SLIDE : JUMP) || Math.max(far(K, 'head'), far(K, 'sh')) > (dt ? JUMP : STILL);
+  const foot = f.state === 'hit' && Math.max(far(J, 'fF'), far(J, 'fB')) > FOOT;
   const side = was.spin ? -was.facing : was.facing;
-  return moved(J) || (side !== f.drawFacing() && moved(f.place(fk(f.pose), side)));
+  return foot || moved(J) || (side !== f.drawFacing() && moved(f.place(fk(f.pose), side)));
 }
 
 // The joints of f, whose own are J in pose, with the share v of ease e still to go: its hip keeps its
@@ -137,7 +141,7 @@ function takeJoints(f) {
     else if (f.st === 0) starts = was.starts;
   }
   const at = { a: f.rot, fac: f.drawFacing(), pose: f.pose }, S = eased(f, J, f.pose, undefined, at);
-  f.drawn = { x: S.hip.x, y: S.hip.y, a: at.a, fac: at.fac, pose: clonePose(at.pose), J: { hip: J.hip, head: J.head, sh: J.sh },
+  f.drawn = { x: S.hip.x, y: S.hip.y, a: at.a, fac: at.fac, pose: clonePose(at.pose), J,
     time: f.time, starts, move: f.move, ph: f.md ? f.md.ph : undefined, facing: f.facing, side: f.fallSign, spin: f.spin, over };
   return S;
 }
