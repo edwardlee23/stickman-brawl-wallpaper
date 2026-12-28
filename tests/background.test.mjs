@@ -63,7 +63,7 @@ test('the Background setting offers every theme, and Plain is the default', () =
   assert.equal(p.order, 13);
   assert.equal(p.type, 'combo');
   assert.equal(p.value, 'plain');
-  assert.deepEqual(p.options.map(o => o.value), THEMES);
+  assert.deepEqual(p.options.map(o => o.value), [...THEMES, 'picture']);   // Picture: tests/picture-988.test.mjs
 });
 
 // The arena's crowd has canvases of its own besides (tests/arena-954.test.mjs)

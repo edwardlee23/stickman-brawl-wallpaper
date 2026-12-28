@@ -39,7 +39,7 @@ import {
 } from './props.js';
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
-import { bg, repaint, crowd, crowdStep } from './background.js';
+import { bg, loadPicture, repaint, crowd, crowdStep } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
 import { newLeapSteps, LATE } from './specials.js';
 
@@ -347,6 +347,9 @@ window.wallpaperPropertyListener = Object.assign(window.wallpaperPropertyListene
     if (p.backgroundcolor) { cfg.bg = weColor(p.backgroundcolor.value); document.body.style.background = cfg.bg; }
     if (p.linecolor) cfg.line = weColor(p.linecolor.value);
     if (p.backgroundtheme) cfg.bgTheme = p.backgroundtheme.value;
+    if (p.picturefile) cfg.picture = p.picturefile.value;
+    if (p.backgroundtheme || p.picturefile) loadPicture();
+    if (p.picturebrightness) cfg.pictureLight = p.picturebrightness.value / 100;
     if (p.reducemotion) cfg.reduceMotion = p.reducemotion.value;
     if (p.soundeffects) { cfg.sound = p.soundeffects.value; soundSetPaused(paused); }
     if (p.fighternames) cfg.names = parseNames(p.fighternames.value);

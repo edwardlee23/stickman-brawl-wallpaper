@@ -1,8 +1,8 @@
-// Background themes: the dojo, rooftop, comic, day-and-night and arena backdrops, and the arena's
-// crowd, which answers the fight (issue #620)
+// Background themes: the dojo, rooftop, comic, day-and-night and arena backdrops, the arena's
+// crowd, which answers the fight, and the owner's own picture (issue #620)
 import { cfg } from './config.js';
 import { clamp } from './util.js';
-import { ctx, SW, SH, dpr, S, floorTop, fighters, setRedraw } from './world.js';
+import { ctx, SW, SH, dpr, S, floorTop, fighters, setRedraw, SHAKE_MOST } from './world.js';
 import { viewZoom } from './replay.js';
 
 // ---------- Background themes ----------
@@ -13,11 +13,15 @@ import { viewZoom } from './replay.js';
 // no canvas.
 const bg = {
   // The color each theme is painted over
-  BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12', arena: '#0c0d12' },
+  BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12', arena: '#0c0d12', picture: '#000000' },
   now: () => new Date(),   // Replaced in tests to set the clock
   builds: 0,               // Times the cache was painted, for tests
   canvas: null, key: '',
   crowd: [],               // The arena's crowd, one canvas a group, back to front; empty under any other theme
+  picture: null,           // The Image chosen last for Picture, loaded or not; null under any other theme
+  // What a white pixel of a picture is darkened to, and so the lightest any picture gets. As light
+  // as leaves the faintest fighter's color and a crate's wood 3:1 over it, the floor's band included
+  LIGHTEST: '#2a2a2a',
   // Sky gradient, top to bottom, for each time of day
   SKY: {
     night: ['#04060d', '#0b1020', '#121830'],
@@ -42,6 +46,8 @@ const bg = {
     if (theme === 'rooftop') return bg.SKY.night[1];
     if (theme === 'comic') return '#16141d';
     if (theme === 'arena') return '#0b0f1e';
+    // What is behind a head is not known, so it takes the middle of what a picture can be
+    if (theme === 'picture') { const x = Math.round(pictureLight() / 2); return `rgb(${x},${x},${x})`; }
     return cfg.bg;
   },
   // The color bgPaint gives Day and night at the world point (x, y) under the sky stops given:
@@ -254,6 +260,38 @@ function drawCrowd() {
   }
 }
 
+// ---------- Your own picture (issue #988) ----------
+// It is drawn once into the cache under a black veil of one strength for every picture, so that a
+// white one gets no lighter than bg.LIGHTEST: the colors of the fight stand out from that tone, and
+// from all that is darker. A picture is not measured (one may be light and dark at once, and a
+// canvas holding a file:/// image cannot be read back). Picture brightness only makes the veil stronger.
+// The lightest a picture gets at the brightness chosen, 0 to 255
+const pictureLight = () => parseInt(bg.LIGHTEST.slice(1, 3), 16) * cfg.pictureLight;
+// Called when the theme or the file is set. Only the Image asked for last is kept, so one that
+// arrives after another was chosen is drawn nowhere; and none is held under another theme
+function loadPicture() {
+  bg.picture = null;
+  if (cfg.bgTheme !== 'picture' || !cfg.picture) return;
+  bg.picture = new Image();
+  bg.picture.onload = repaint;
+  bg.picture.src = 'file:///' + cfg.picture;   // Wallpaper Engine gives an absolute path, URL-encoded
+}
+// The theme to draw: Picture is Plain while its file loads, and when none is chosen or it cannot be
+// read (an Image that failed is complete too, with no width)
+const shownTheme = () => (cfg.bgTheme === 'picture' && !(bg.picture?.complete && bg.picture.naturalWidth > 0) ? 'plain' : cfg.bgTheme);
+// The picture over w x h, as CSS cover does: its own shape, centered, what does not fit cut off
+function paintPicture(c, w, h) {
+  const { naturalWidth: iw, naturalHeight: ih } = bg.picture, k = Math.max(w / iw, h / ih);
+  c.fillStyle = bg.BASE.picture; c.fillRect(0, 0, w, h);   // Behind a see-through picture
+  c.imageSmoothingQuality = 'high';   // A photo is often far larger than the screen
+  c.drawImage(bg.picture, (w - iw * k) / 2, (h - ih * k) / 2, iw * k, ih * k);
+  c.fillStyle = `rgba(0,0,0,${1 - pictureLight() / 255})`; c.fillRect(0, 0, w, h);
+}
+// How far the backdrop reaches past the screen on every side. A drawn theme does not: the strip a
+// shake uncovers has its base color. A picture's edge has no one color, so it reaches as far as the
+// strongest shake goes, in whole device pixels, so that the copy is not blended
+const overhang = theme => (theme === 'picture' ? Math.ceil(SHAKE_MOST * SH / 1080 * dpr) / dpr : 0);
+
 // ---------- The cache ----------
 // A browser that loses its graphics process (a driver reset) empties every canvas, then fires
 // contextrestored on each: the cache is painted again, and a paused frame draws once (issue #822)
@@ -280,16 +318,18 @@ function dropBackground() {
 function drawBackground(ox, oy) {
   // Before the window has a real size the cache would be 0 x 0, which drawImage refuses
   if (!(SW > 0 && SH > 0)) return;
-  const date = bg.now();
+  const date = bg.now(), theme = shownTheme();
   // Day and night's picture depends only on the phase, so the cache is rebuilt when the phase
   // changes, not each minute (issue #266)
-  const phase = cfg.bgTheme === 'daynight' ? bg.skyPhase(date) : '';
+  const look = theme === 'daynight' ? bg.skyPhase(date) : theme === 'picture' ? cfg.pictureLight : '';
   // No cfg.bg: every theme paints over the whole backdrop, so the color never shows in it
-  const key = [cfg.bgTheme, SW, SH, dpr, S, phase].join();
+  const key = [theme, SW, SH, dpr, S, look].join();
+  const over = overhang(theme), w = SW + 2 * over, h = SH + 2 * over;
+  const paint = c => (theme === 'picture' ? paintPicture(c, w, h) : bgPaint(c, theme, date));
   if (key !== bg.key && typeof document.createElement === 'function') {
     bg.key = key; bg.builds++;
-    bg.canvas = bgLayer(bg.canvas, SW, SH, c => bgPaint(c, cfg.bgTheme, date));
-    if (cfg.bgTheme !== 'arena') bg.crowd.splice(0).forEach(freeLayer);
+    bg.canvas = bgLayer(bg.canvas, w, h, paint);
+    if (theme !== 'arena') bg.crowd.splice(0).forEach(freeLayer);
     else for (let g = 0; g < 2 * TIERS; g++) bg.crowd[g] = bgLayer(bg.crowd[g], groupWidth(), TIER * bgUnit(), c => paintGroup(c, g));
   }
   // The slow-motion finish zooms the backdrop with the world, about the same point, so its
@@ -297,13 +337,13 @@ function drawBackground(ox, oy) {
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
   // as it does the world, so the painted floor does not slide under the fighters (issue #254);
   // for the few frames a shake lasts, it can uncover a strip as wide as the shake at an edge,
-  // which has the theme's base color (#899).
+  // which has the theme's base color (#899), or a picture's own overhang (#988).
   const zm = viewZoom(), z = zm ? zm.z : 1;
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
-  if (bg.canvas) ctx.drawImage(bg.canvas, 0, 0, SW, SH);
-  else bgPaint(ctx, cfg.bgTheme, date);   // No offscreen canvas: paint every frame
-  if (cfg.bgTheme === 'arena') drawCrowd();
+  if (bg.canvas) ctx.drawImage(bg.canvas, 0 - over, 0 - over, w, h);
+  else { ctx.translate(-over, -over); paint(ctx); ctx.translate(over, over); }   // No offscreen canvas: paint every frame
+  if (theme === 'arena') drawCrowd();
 }
 
-export { bg, bgHash, drawRand, dojoPanes, drawBackground, dropBackground, repaint, crowd, crowdStep };
+export { bg, bgHash, drawRand, dojoPanes, loadPicture, shownTheme, drawBackground, dropBackground, repaint, crowd, crowdStep };

@@ -14,7 +14,7 @@ const byOrder = Object.keys(props).sort((a, b) => props[a].order - props[b].orde
 const PANEL = [
   'fightercount', 'gamemode', 'colorful', 'roundrules', 'gamespeed', 'figurescale', 'signaturestyles',
   'platforms', 'movingplatforms', 'props', 'items', 'weather',
-  'backgroundtheme', 'backgroundcolor', 'linecolor', 'fighternames', 'headgear',
+  'backgroundtheme', 'backgroundcolor', 'picturefile', 'picturebrightness', 'linecolor', 'fighternames', 'headgear',
   'showhealth', 'showscore', 'slowmofinish', 'knockoutreplay', 'reducemotion',
   'soundeffects', 'soundvolume', 'audioreactive', 'audiostrength', 'clickblast',
   'styleboxing', 'stylemuaythai', 'styletaekwondo', 'stylejudo', 'stylewrestling',

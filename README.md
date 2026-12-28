@@ -126,8 +126,9 @@ round. Both are off by default.
 
 "Background" draws a dark scene behind the fight in place of the flat
 background color: a dojo, a rooftop at night, comic halftone dots, a sky
-that follows the local clock from dawn to night, or an open-air arena. All of them are drawn in
-code. The default, "Plain (background color)", keeps the flat color.
+that follows the local clock from dawn to night, or an open-air arena. All of these are drawn in
+code. "Picture" shows a picture of your own instead. The default, "Plain
+(background color)", keeps the flat color.
 
 ![Dojo, rooftop, comic and day and night backgrounds](docs/images/backgrounds.png)
 
@@ -140,6 +141,13 @@ stirs at a launch or a wall slam, and goes on cheering under the win text.
 With "Reduce flashing and screen shake" on, as it is by default, it jumps lower and slower.
 
 ![The arena's crowd jumping up at a knockout](docs/images/arena.gif)
+
+"Picture" shows a picture of your own: choose it with "Picture file". It fills the screen,
+cut at the edges where its shape differs, and is darkened so that the fighters stand out over any
+picture. "Picture brightness (%)" darkens it further. With no picture chosen, or one that cannot be
+read, the flat background color is shown.
+
+![A picture as the background, at full brightness on the left and at 40% on the right](docs/images/picture.png)
 
 ### Background and line colors
 

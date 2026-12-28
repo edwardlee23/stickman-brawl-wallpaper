@@ -20,7 +20,7 @@
 //   node scripts/bench.mjs --main old/main.js     # time a single-file main.js from before the modules
 //   node scripts/bench.mjs --main old/wallpaper   # time another copy of the wallpaper folder
 //   node scripts/bench.mjs --weather rain         # with Weather on too: rain, snow or random (#625)
-//   node scripts/bench.mjs --theme arena          # another Background: plain, dojo, rooftop, comic or arena (#954)
+//   node scripts/bench.mjs --theme arena          # another Background: plain, dojo, rooftop, comic, arena (#954) or picture (#988)
 //
 // Chrome records what a canvas draws and paints it later, so each frame reads one pixel back to
 // have it painted inside the frame's time. By default the canvas is drawn in software, as the
@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openPage, launchOptions } from './record-demo.mjs';
-import { fixedDate, musicHook, musicFrame } from './record-settings.mjs';
+import { fixedDate, musicHook, musicFrame, pictureHook } from './record-settings.mjs';
 
 export const RES = { '1080p': { width: 1920, height: 1080 }, '4k': { width: 3840, height: 2160 } };
 export const COUNTS = [2, 8, 16];
@@ -64,10 +64,11 @@ export function instrument(src, { partial = false } = {}) {
 }
 
 // Run before main.js, after the recorders' clock: the real clock (the clock replaces only
-// performance's own now, not Performance.prototype's), the night hour, the music hook
+// performance's own now, not Performance.prototype's), the night hour, the music hook, and
+// the recorders' landscape for the Picture background
 export const benchInit = () => `window.__benchNow = Performance.prototype.now.bind(performance);
 window.__bench = { update: 0, render: 0 };
-` + fixedDate(21) + musicHook;
+` + fixedDate(21) + musicHook + pictureHook;
 
 // Runs inside the page: frames of 1/60 s, the first warm of them untimed; returns
 // [frame ms, update ms, render ms, paint ms] for each timed frame. It uses only its argument and window.
@@ -131,7 +132,7 @@ export function parseArgs(argv) {
       opt.weather = v;
     }
     else if (a === '--theme') {
-      if (!['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena'].includes(v)) throw new Error('--theme takes plain, dojo, rooftop, comic, daynight or arena');
+      if (!['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena', 'picture'].includes(v)) throw new Error('--theme takes plain, dojo, rooftop, comic, daynight, arena or picture');
       opt.theme = v;
     }
     else throw new Error('Unknown argument: ' + a);
@@ -158,7 +159,7 @@ async function runCase(browser, opt, res, count, seed) {
     source: (src, name) => instrument(src, { partial: !(opt.main && !dir && name === 'main.js') }) });
   try {
     await page.evaluate(`window.__musicFrame = ${musicFrame}`);
-    await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), { ...HEAVY, ...(opt.weather && { weather: v(opt.weather) }), ...(opt.theme && { backgroundtheme: v(opt.theme) }) });
+    await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), { ...HEAVY, ...(opt.weather && { weather: v(opt.weather) }), ...(opt.theme && { backgroundtheme: v(opt.theme) }), ...(opt.theme === 'picture' && { picturefile: v('landscape.png') }) });
     // The fight's first seconds, untimed, so rounds, items and effects have started
     await page.evaluate(runFrames, [0, WARM * FPS]);
     let cdp = null;

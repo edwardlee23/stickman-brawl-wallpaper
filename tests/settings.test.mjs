@@ -94,6 +94,8 @@ const EXPECT = {
   slowmofinish: [true, (g, v) => assert.equal(g.cfg.slowmo, v)],
   knockoutreplay: [true, (g, v) => assert.equal(g.cfg.koReplay, v)],
   backgroundtheme: ['dojo', (g, v) => assert.equal(g.cfg.bgTheme, v)],
+  picturefile: ['C%3A/a.png', (g, v) => assert.equal(g.cfg.picture, v)],
+  picturebrightness: [30, (g, v) => assert.equal(g.cfg.pictureLight, v / 100)],
   ...Object.fromEntries(STYLES.map(s => ['style' + s, [false, (g, v) => assert.equal(g.cfg.styles[s], v)]])),
 };
 
