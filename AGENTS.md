@@ -20,6 +20,7 @@ npm ci            # installs nothing today, but keeps CI and local runs alike
 npm run check     # syntax check of every module in wallpaper/, then the tests in tests/
 node scripts/soak.mjs   # the soak test's full matrix (about 20 minutes)
 node scripts/mutate.mjs --changed   # which lines of this branch no test would notice breaking
+node scripts/balance.mjs   # who wins: a fair chance for every number, team and main style (about 50 minutes with 4 threads)
 ```
 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
@@ -66,6 +67,24 @@ node scripts/mutate.mjs --changed                       # this branch's lines ag
 node scripts/mutate.mjs --file reach.js --lines 20-60   # one place
 node scripts/mutate.mjs --sample 20 --seed 7            # the weekly run's sample of that seed
 node scripts/mutate.mjs --id reach.js:31:14:turn        # one mutant again (--list prints them)
+```
+
+The balance run (`scripts/balance.mjs`, #1013) plays thousands of rounds without drawing and counts
+who wins: by main style (ten fighters, one of each), by fighter number (duels with every style and with
+each special style alone, free-for-all with 3 and 6) and by team (2, 3 and 4 teams of even and uneven
+size). It prints a table for each case and exits 1 when a share of the wins is further from even than
+chance explains; the script's header has the statistics. Run the cases it concerns before a pull request
+that changes who hits first, where fighters start, the teams, a move's numbers or the main styles'
+weights (`SIGNATURE` in `wallpaper/ai.js`). The seeds are fixed, so a failure is no bad luck to run
+again: a change to the fight since the last pass gave the side marked `NOT FAIR` a better or worse
+chance. Check it with other seeds (`--seed 5001`), then find the change or, for a main style, tune its
+weight, with seeds other than those that confirm it. A pass says only that no lead is larger than the
+share each table says it can see. The weekly workflow `.github/workflows/balance.yml` runs every case;
+it is no required check.
+
+```bash
+node scripts/balance.mjs --case "main styles"            # one case (--list prints them)
+node scripts/balance.mjs --case duel --rounds 6000       # more rounds, to see a smaller lead
 ```
 
 To see the wallpaper in a browser, run `node scripts/serve.mjs` and open the
@@ -271,6 +290,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `scripts/publish.mjs` | Builds the Workshop upload from `origin/main`, and sends it with SteamCMD. |
 | `scripts/check-syntax.mjs` | Syntax check of every module, the first step of `npm run check`. |
 | `scripts/soak.mjs` | Runs the soak test's matrix (`tests/soak.mjs`), whole or one case. |
+| `scripts/balance.mjs` | Counts who wins by main style, fighter number and team, and fails when it is not fair. |
 | `scripts/mutate.mjs`, `scripts/mutate-hooks.mjs`, `scripts/mutate-accepted.json` | The mutation runner; its test reporter and coverage; the survivors that need no test, with the reason for each. |
 | `scripts/shard.mjs`, `scripts/shard-times.json` | Split the test files into CI's two shards by how long each takes; `--measure` times them again. |
 | `tests/` | `node:test` tests: behavior simulations of fights, frames and sound, plus checks that the files agree with each other. |

@@ -104,6 +104,20 @@ test('the weekly mutation run reads the repository and nothing more, and has a t
   assert.doesNotMatch(ci, /mutate/);
 });
 
+test('the weekly balance run reads the repository and nothing more, and has a time limit (#1013)', () => {
+  const balance = read('balance.yml');
+  const perms = topBlock(balance, 'permissions');
+  assert.equal(perms.inline, '');
+  assert.equal(perms.body, 'contents: read');
+  assert.doesNotMatch(balance, /write/);
+  for (const m of balance.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, m[1] + ' is not pinned to a commit');
+  assert.match(balance, /^ {4}- cron: '\d+ \d+ \* \* \d'$/m, 'it runs once a week');
+  assert.match(balance, /^ {4}timeout-minutes: \d+$/m);
+  // Every case, with the seeds of every week
+  assert.match(balance, /^ {6}- run: node scripts\/balance\.mjs$/m);
+  assert.doesNotMatch(ci, /balance/);
+});
+
 test('every checkout leaves no credentials behind (#133, #428)', () => {
   let checkouts = 0;
   for (const [name, text] of workflows) {
