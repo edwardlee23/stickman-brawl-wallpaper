@@ -39,7 +39,7 @@ import {
 } from './props.js';
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
-import { bg, repaint } from './background.js';
+import { bg, repaint, crowd, crowdStep } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
@@ -141,6 +141,7 @@ function update(dt, real = dt) {
     if (fx[i].t >= fx[i].dur) fx.splice(i, 1);
   }
   checkRound(dt, real);
+  crowdStep(dt, roundOver);
 }
 
 // ---------- Main loop ----------
@@ -189,6 +190,7 @@ function takeBefore() {
   // What moves, turns or fades a shot, a spark, an item or an effect (#866). One made during the
   // step is not here, so it is drawn as it is (#851)
   for (const list of [shots, sparks, items, fx]) for (const o of list) keep(o, ...GLIDE_KEYS.filter(k => k in o));
+  keep(crowd, 'heat', 't');   // The arena's crowd sways and jumps on the way too (#954)
   driftKeep(keep);   // A drifting ledge, and a prop on it, are drawn on the way too (#625)
   weatherBefore = weatherT;
 }
@@ -386,9 +388,9 @@ function clickBlast(e) {
   blastAt = now;
   const x = (e.clientX - view.x) / (S * view.z), y = (e.clientY - view.y) / (S * view.z);   // Screen to world, as render() last drew it
   impact(x, y, true);
-  // The dojo, rooftop and day-and-night themes paint floor from the floor's back edge to the
+  // The dojo, rooftop, day-and-night and arena themes paint floor from the floor's back edge to the
   // bottom of the screen, so there a click anywhere below that edge cracks the floor (issue #257)
-  const paintedFloor = cfg.bgTheme === 'dojo' || cfg.bgTheme === 'rooftop' || cfg.bgTheme === 'daynight';
+  const paintedFloor = ['dojo', 'rooftop', 'daynight', 'arena'].includes(cfg.bgTheme);
   const onFloor = y >= floorTop - 6 && (paintedFloor || y <= floorTop + DEPTH + 6);
   crack(x, y, onFloor ? 'ground' : 'wall', 60);
   for (const f of fighters) {

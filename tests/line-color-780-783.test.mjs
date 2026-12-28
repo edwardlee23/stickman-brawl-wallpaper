@@ -92,7 +92,7 @@ test('on every backdrop the faint parts take the light or the dark side that sho
 });
 
 test('on the dark default and the drawn Backgrounds the default Line color is drawn as it is (#780, #783)', () => {
-  for (const theme of ['plain', 'dojo', 'rooftop', 'comic', 'daynight']) {
+  for (const theme of ['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena']) {
     const props = { backgroundtheme: v(theme), colorful: v(false) }, w = load(null, props);
     for (const e of w.draw().filter(e => isTop(e, w))) assert.equal(e.fillStyle, LINE, theme);
     for (const f of w.game.fighters) assert.equal(w.inner.colorOf(f), LINE, theme);
@@ -153,7 +153,7 @@ test('where neither black nor white reaches 3:1 a line takes the one that stands
 
 // ---------- #783 ----------
 // Each drawn Background's dark tone, and the sky Day and night has at each hour, at its lightest
-const TONES = { dojo: ['#1a1510'], rooftop: ['#0b1020', '#121830'], comic: ['#16141d'], daynight: ['#0c0d12', '#0a0c14', '#121830', '#4a3040', '#2e4458', '#4c2a26'] };
+const TONES = { dojo: ['#1a1510'], rooftop: ['#0b1020', '#121830'], comic: ['#16141d'], daynight: ['#0c0d12', '#0a0c14', '#121830', '#4a3040', '#2e4458', '#4c2a26'], arena: ['#0b0f1e', '#121830', '#0c0d12', '#2c3654'] };
 test('on each drawn Background a dark Line color gives bodies and ledges 3:1 or more (#783)', () => {
   const dim = [];
   for (const [theme, tones] of Object.entries(TONES)) {

@@ -102,7 +102,7 @@ test('in a screen shake the Dojo\'s rain stays clipped to the windows where they
   });
 });
 
-for (const theme of ['plain', 'rooftop', 'comic', 'daynight']) {
+for (const theme of ['plain', 'rooftop', 'comic', 'daynight', 'arena']) {
   test(`rain on the ${theme} background is drawn over the whole backdrop, as before (#730)`, () => {
     const { weather } = render(theme, 'rain');
     assert.equal(weather.length, 1);

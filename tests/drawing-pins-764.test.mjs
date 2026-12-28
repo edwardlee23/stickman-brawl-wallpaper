@@ -94,7 +94,7 @@ test('a background color changed for another draws the colors a fresh start on i
 });
 
 // ---------- save() and restore() ----------
-const THEMES = ['plain', 'dojo', 'rooftop', 'comic', 'daynight'];
+const THEMES = ['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena'];
 for (const theme of THEMES) {
   test('after render() every save() has its restore() on ' + theme + ', in every weather', () => {
     for (const weather of ['off', 'rain', 'snow']) {

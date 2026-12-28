@@ -132,7 +132,8 @@
 					{ "label" : "ui_backgroundtheme_dojo", "value" : "dojo" },
 					{ "label" : "ui_backgroundtheme_rooftop", "value" : "rooftop" },
 					{ "label" : "ui_backgroundtheme_comic", "value" : "comic" },
-					{ "label" : "ui_backgroundtheme_daynight", "value" : "daynight" }
+					{ "label" : "ui_backgroundtheme_daynight", "value" : "daynight" },
+					{ "label" : "ui_backgroundtheme_arena", "value" : "arena" }
 				]
 			}
 		},
@@ -195,7 +196,8 @@
 				"ui_backgroundtheme_dojo" : "Dojo",
 				"ui_backgroundtheme_rooftop" : "Rooftop at night",
 				"ui_backgroundtheme_comic" : "Comic",
-				"ui_backgroundtheme_daynight" : "Day and night (follows the clock)"
+				"ui_backgroundtheme_daynight" : "Day and night (follows the clock)",
+				"ui_backgroundtheme_arena" : "Arena"
 			},
 			"zh-cht" :
 			{
@@ -254,7 +256,8 @@
 				"ui_backgroundtheme_dojo" : "道場",
 				"ui_backgroundtheme_rooftop" : "夜晚屋頂",
 				"ui_backgroundtheme_comic" : "漫畫",
-				"ui_backgroundtheme_daynight" : "日夜變化（依照時鐘）"
+				"ui_backgroundtheme_daynight" : "日夜變化（依照時鐘）",
+				"ui_backgroundtheme_arena" : "競技場"
 			},
 			"zh-chs" :
 			{
@@ -313,7 +316,8 @@
 				"ui_backgroundtheme_dojo" : "道场",
 				"ui_backgroundtheme_rooftop" : "夜晚屋顶",
 				"ui_backgroundtheme_comic" : "漫画",
-				"ui_backgroundtheme_daynight" : "日夜变化（依照时钟）"
+				"ui_backgroundtheme_daynight" : "日夜变化（依照时钟）",
+				"ui_backgroundtheme_arena" : "竞技场"
 			},
 			"ja-jp" :
 			{
@@ -372,7 +376,8 @@
 				"ui_backgroundtheme_dojo" : "道場",
 				"ui_backgroundtheme_rooftop" : "夜の屋上",
 				"ui_backgroundtheme_comic" : "コミック",
-				"ui_backgroundtheme_daynight" : "昼と夜（時計に合わせる）"
+				"ui_backgroundtheme_daynight" : "昼と夜（時計に合わせる）",
+				"ui_backgroundtheme_arena" : "闘技場"
 			}
 		}
 	}

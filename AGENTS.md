@@ -143,6 +143,7 @@ node scripts/bench.mjs --res 4k --count 16 --profile   # one case, and what cost
 node scripts/bench.mjs --main <old main.js>     # time a single-file main.js from before #620
 node scripts/bench.mjs --main <old wallpaper/>  # time another copy of the modules
 node scripts/bench.mjs --weather rain           # with Weather on as well (rain, snow or random)
+node scripts/bench.mjs --theme arena            # over another Background than Day and night
 ```
 
 A change made only for speed must leave the picture as it was: `demo.gif`
@@ -248,7 +249,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
 | `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; staff, boomerang and heart; crates and barrels; rain and snow. |
 | `wallpaper/fx.js`, `ragdoll.js`, `sound.js`, `music.js` | Effects; the knockout ragdoll; sound effects; React to music. |
-| `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes; knockout replay. |
+| `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes and the arena's crowd (#954); knockout replay. |
 | `wallpaper/letters.js` | The win banner's and REPLAY's lettering, drawn as strokes in code (#731). |
 | `wallpaper/project.json` | Wallpaper Engine manifest: title, settings panel, translations. |
 | `wallpaper/preview.jpg` | Workshop preview image. Keep it square: the editor crops it to a square on upload. |

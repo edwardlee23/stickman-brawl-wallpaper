@@ -59,6 +59,8 @@ export const SHOTS = [
       { props: { backgroundtheme: v('comic') } }, { props: { backgroundtheme: v('daynight') } }] },
   { name: 'day-and-night', seed: 1, query: '?count=4&mode=ffa', skip: 3, props: { backgroundtheme: v('daynight') },
     tiles: [{ hour: 6 }, { hour: 12 }, { hour: 18 }, { hour: 23 }] },
+  { name: 'arena', seed: 1, query: '?count=4&mode=ffa', ko: 1, secs: 4, props: { backgroundtheme: v('arena'), reducemotion: v(false) },
+    shows: { ko: true } },
   { name: 'colors', seed: 1, query: '?count=4&mode=ffa', skip: 3,
     props: { colorful: v(false) },
     tiles: [{ props: { backgroundcolor: v('0.94 0.92 0.86'), linecolor: v('0.1 0.1 0.12') } },

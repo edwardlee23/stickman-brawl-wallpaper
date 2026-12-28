@@ -95,7 +95,7 @@ test('the edge a shake uncovers has the drawn background\'s own base color, not 
   w.we.applyUserProperties({ backgroundcolor: { value: '1 1 1' }, reducemotion: { value: false } });
   const under = () => { w.frame(); const i = w.screen.findIndex(([k]) => k === 'fillRect'); return [w.screen[i - 1], w.screen[i]]; };
   assert.deepEqual(under(), [['=fillStyle', 'rgb(255,255,255)'], ['fillRect', 0, 0, 1280, 720]]);
-  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) {
+  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight', 'arena']) {
     w.we.applyUserProperties({ backgroundtheme: { value: theme } });
     const [[, col], rect] = under();
     assert.deepEqual(rect, ['fillRect', 0, 0, 1280, 720]);

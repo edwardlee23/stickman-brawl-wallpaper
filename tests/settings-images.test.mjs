@@ -172,6 +172,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     props: { fx: ['planks'] },
     weather: { moves: ['fireball'] },
     tournament: { ko: true },
+    arena: { ko: true },
     'knockout-replay': { ko: true, replay: true },
   };
   // GIFs whose caption names nothing shows can check: no move, effect, item, launch, knockout or hop

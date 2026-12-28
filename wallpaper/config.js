@@ -11,7 +11,7 @@ const cfg = {
   colorful: true,
   showScore: false,    // running score board at the top center (#728)
   bg: '#111318',
-  bgTheme: 'plain',     // 'plain' | 'dojo' | 'rooftop' | 'comic' | 'daynight'
+  bgTheme: 'plain',     // 'plain' | 'dojo' | 'rooftop' | 'comic' | 'daynight' | 'arena'
   line: '#ececec',
   fps: 0,               // 0 = uncapped
   reduceMotion: true,   // skip full-screen flashes and speed lines, no screen shake

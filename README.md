@@ -124,8 +124,8 @@ round. Both are off by default.
 ### Background
 
 "Background" draws a dark scene behind the fight in place of the flat
-background color: a dojo, a rooftop at night, comic halftone dots, or a sky
-that follows the local clock from dawn to night. All of them are drawn in
+background color: a dojo, a rooftop at night, comic halftone dots, a sky
+that follows the local clock from dawn to night, or an open-air arena. All of them are drawn in
 code. The default, "Plain (background color)", keeps the flat color.
 
 ![Dojo, rooftop, comic and day and night backgrounds](docs/images/backgrounds.png)
@@ -133,6 +133,12 @@ code. The default, "Plain (background color)", keeps the flat color.
 The day and night sky at 6:00, 12:00, 18:00 and 23:00:
 
 ![The day and night background at dawn, noon, dusk and night](docs/images/day-and-night.png)
+
+In the "Arena" a crowd watches from three tiers: it jumps up at a knockout,
+stirs at a launch or a wall slam, and goes on cheering under the win text.
+With "Reduce flashing and screen shake" on, as it is by default, it jumps lower and slower.
+
+![The arena's crowd jumping up at a knockout](docs/images/arena.gif)
 
 ### Background and line colors
 

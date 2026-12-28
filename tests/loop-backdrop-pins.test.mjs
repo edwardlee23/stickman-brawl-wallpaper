@@ -43,7 +43,7 @@ function load({ query = '?count=2', dpr = 1 } = {}) {
 const S = 720 / 540;   // World to screen scale at 1280 x 720 and figure size 100%
 
 // ---------- Backdrop ----------
-for (const [theme, ground] of [['dojo', '#17120c'], ['rooftop', '#0c0d12'], ['daynight', '#0c0d12']]) {
+for (const [theme, ground] of [['dojo', '#17120c'], ['rooftop', '#0c0d12'], ['daynight', '#0c0d12'], ['arena', '#0c0d12']]) {
   test(`the ${theme} backdrop paints its floor from the world floor line`, () => {
     const w = load();
     w.game.bg.now = () => new Date(2026, 0, 1, 12, 0);

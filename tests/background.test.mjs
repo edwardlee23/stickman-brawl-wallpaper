@@ -54,7 +54,7 @@ function load({ offscreen = true, width = 1280, height = 720 } = {}) {
   };
 }
 
-const THEMES = ['plain', 'dojo', 'rooftop', 'comic', 'daynight'];
+const THEMES = ['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena'];
 
 test('the Background setting offers every theme, and Plain is the default', () => {
   const project = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8'));
@@ -66,6 +66,7 @@ test('the Background setting offers every theme, and Plain is the default', () =
   assert.deepEqual(p.options.map(o => o.value), THEMES);
 });
 
+// The arena's crowd has canvases of its own besides (tests/arena-954.test.mjs)
 for (const theme of THEMES.slice(1)) {
   test(`the ${theme} theme draws from an offscreen cache, built once and kept between frames`, () => {
     const w = load();
@@ -73,7 +74,7 @@ for (const theme of THEMES.slice(1)) {
     w.frame();
     w.frame();
     const caches = w.made.filter(c => c.log.length);
-    assert.equal(caches.length, 1, 'one offscreen canvas holds the background');
+    assert.equal(caches.length, theme === 'arena' ? 7 : 1, 'one offscreen canvas holds the background');
     const [cache] = caches;
     assert.equal(cache.width, 1280);
     assert.equal(cache.height, 720);
@@ -208,7 +209,7 @@ function headFills(w) {
 }
 
 test('heads are filled with a color close to each theme\'s backdrop (#128)', () => {
-  const want = { plain: '#111318', dojo: '#1a1510', rooftop: '#0b1020', comic: '#16141d' };
+  const want = { plain: '#111318', dojo: '#1a1510', rooftop: '#0b1020', comic: '#16141d', arena: '#0b0f1e' };
   for (const [theme, col] of Object.entries(want)) {
     const w = load();
     w.we.applyUserProperties({ backgroundtheme: { value: theme } });

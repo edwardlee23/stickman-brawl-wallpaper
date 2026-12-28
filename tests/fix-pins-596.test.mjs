@@ -25,7 +25,7 @@ test('on a light Background color a painted theme keeps the glows adding light (
   const plain = load({ properties: LIGHT });
   plain.game.render();
   assert.equal(plain.h.glowOp(), 'multiply', 'the light Plain backdrop no longer darkens its glows');
-  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) {
+  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight', 'arena']) {
     const { game, h } = load({ properties: { ...LIGHT, backgroundtheme: { value: theme } } });
     game.render();
     assert.equal(h.glowOp(), 'lighter', theme + ' draws its glows under ' + h.glowOp());

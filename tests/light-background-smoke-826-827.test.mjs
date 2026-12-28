@@ -65,7 +65,7 @@ test('on every backdrop from dark to light the smoke stands out about as on the 
 
 test('on the default background and on every painted theme the smoke keeps its color (#826)', () => {
   assert.equal(smoke(null), SMOKE);
-  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) assert.equal(smoke([245, 240, 225], theme), SMOKE, theme);
+  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight', 'arena']) assert.equal(smoke([245, 240, 225], theme), SMOKE, theme);
 });
 
 // ---------- #827 ----------

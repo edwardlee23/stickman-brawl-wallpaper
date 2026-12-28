@@ -1,7 +1,8 @@
-// Background themes: the dojo, rooftop, comic and day-and-night backdrops (issue #620)
+// Background themes: the dojo, rooftop, comic, day-and-night and arena backdrops, and the arena's
+// crowd, which answers the fight (issue #620)
 import { cfg } from './config.js';
 import { clamp } from './util.js';
-import { ctx, SW, SH, dpr, S, floorTop, setRedraw } from './world.js';
+import { ctx, SW, SH, dpr, S, floorTop, fighters, setRedraw } from './world.js';
 import { viewZoom } from './replay.js';
 
 // ---------- Background themes ----------
@@ -12,10 +13,11 @@ import { viewZoom } from './replay.js';
 // no canvas.
 const bg = {
   // The color each theme is painted over
-  BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12' },
+  BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12', arena: '#0c0d12' },
   now: () => new Date(),   // Replaced in tests to set the clock
   builds: 0,               // Times the cache was painted, for tests
   canvas: null, key: '',
+  crowd: [],               // The arena's crowd, one canvas a group, back to front; empty under any other theme
   // Sky gradient, top to bottom, for each time of day
   SKY: {
     night: ['#04060d', '#0b1020', '#121830'],
@@ -23,6 +25,10 @@ const bg = {
     day: ['#18283e', '#22364e', '#2e4458'],
     dusk: ['#1a1430', '#3a2034', '#4c2a26'],
   },
+  // The arena's rows of heads, back to front, and the dark between them. Each row is about 1.5:1 or
+  // more over that dark, so a head shows at a glance, and dark enough for the fighters' lines
+  ROWS: ['#2c3654', '#2b3552', '#2a3450', '#29324e', '#28314c', '#27304a'],
+  STAND: '#05070d',
   skyPhase(d) {
     const h = d.getHours() + d.getMinutes() / 60;
     return h < 5 || h >= 20.5 ? 'night' : h < 7.5 ? 'dawn' : h < 18 ? 'day' : 'dusk';
@@ -35,6 +41,7 @@ const bg = {
     if (theme === 'dojo') return '#1a1510';
     if (theme === 'rooftop') return bg.SKY.night[1];
     if (theme === 'comic') return '#16141d';
+    if (theme === 'arena') return '#0b0f1e';
     return cfg.bg;
   },
   // The color bgPaint gives Day and night at the world point (x, y) under the sky stops given:
@@ -154,11 +161,121 @@ function bgPaint(c, theme, date) {
     }
     bgSkyline(c, floorY, phase === 'day' ? 0 : phase === 'night' ? 0.22 : 0.1);
     c.fillStyle = bg.BASE.daynight; c.fillRect(0, floorY, SW, SH - floorY);
+  } else if (theme === 'arena') {
+    bgSky(c, 0, floorY, bg.SKY.night);
+    for (const x of [SW * 0.1, SW * 0.9]) floodlight(c, x, SH * 0.1, floorY);
+    // The stands, with a rail at each tier's foot
+    for (let i = 0; i < TIERS; i++) {
+      const y = tierTop(i);
+      c.fillStyle = bg.STAND; c.fillRect(0, y, SW, TIER * u);
+      c.fillStyle = '#16171e'; c.fillRect(0, y + (TIER - 2) * u, SW, 2 * u);
+    }
+    // The boards between the front tier and the floor
+    c.fillStyle = '#0a0c14'; c.fillRect(0, floorY - BOARDS * u, SW, BOARDS * u);
+    c.fillStyle = '#16171e'; c.fillRect(0, floorY - BOARDS * u, SW, 2 * u);
+    for (let x = 60 * u, k = 0; x < SW; x = (60 + 120 * ++k) * u) c.fillRect(x, floorY - BOARDS * u, 1.5 * u, BOARDS * u);
+    c.fillStyle = bg.BASE.arena; c.fillRect(0, floorY, SW, SH - floorY);
+    c.fillStyle = '#16171e'; c.fillRect(0, floorY, SW, 3 * u);
+    c.strokeStyle = '#16171e'; c.lineWidth = 2 * u;
+    c.beginPath(); c.ellipse(SW / 2, (floorY + SH) / 2, 300 * u, 60 * u, 0, 0, Math.PI * 2); c.stroke();
   }
 }
+// A mast from the stands up to a panel of lamps around (x, y), with a dim glow about it
+function floodlight(c, x, y, foot) {
+  const u = bgUnit(), g = c.createRadialGradient(x, y, 0, x, y, 110 * u);
+  g.addColorStop(0, 'rgba(53,58,76,0.6)'); g.addColorStop(1, 'rgba(53,58,76,0)');
+  c.fillStyle = g; c.fillRect(x - 110 * u, y - 110 * u, 220 * u, 220 * u);
+  c.fillStyle = '#0a0c14'; c.fillRect(x - 2 * u, y, 4 * u, foot - y); c.fillRect(x - 30 * u, y - 16 * u, 60 * u, 32 * u);
+  c.fillStyle = '#353a4c'; c.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const lx = x + (k % 4 - 1.5) * 14 * u, ly = y + (k < 4 ? -7 : 7) * u;
+    c.moveTo(lx + 5 * u, ly); c.arc(lx, ly, 5 * u, 0, Math.PI * 2);
+  }
+  c.fill();
+}
+
+// ---------- The arena's crowd (issue #954) ----------
+// Three tiers of two rows of heads and shoulders. Every other column of a tier is one group, painted
+// once into a canvas of its own and copied each frame with an offset, so neighbors jump out of step
+// and the crowd costs a frame six more copies and no more paths. heat is the excitement, 0 to 1,
+// and t the game seconds the groups move by. crowdStep() alone changes them,
+// from what it sees of the fight, and it draws no random number, so a seed gives the same fight
+// with any theme on. The drawing only reads them, so a paused redraw draws the same picture; a
+// knockout replay draws the crowd of its own moment, as it does the weather, and runs no step.
+const crowd = { heat: 0, t: 0 };
+// A sight excites the crowd for CROWD_SEES seconds, long enough to rise all the way at CROWD_RISE
+// seconds from 0 to 1, so it jumps up without a jump in the picture; it calms down in CROWD_CALM
+const CROWD_SEES = 0.15, CROWD_RISE = 0.12, CROWD_CALM = 2;
+const CROWD_HIT = 0.5, CROWD_WIN = 0.6;   // What a launch or a wall slam, and the win banner, raise it to
+// Called at the end of each step of the fight; won: whether the round is over, the win banner up
+function crowdStep(dt, won) {
+  let want = won ? CROWD_WIN : 0;
+  for (const f of fighters) {
+    if (f.rag && f.rag.age < CROWD_SEES) want = 1;
+    else if ((f.state === 'launched' || f.state === 'splat') && f.st < CROWD_SEES) want = Math.max(want, CROWD_HIT);
+  }
+  crowd.t += dt;
+  crowd.heat = want > crowd.heat ? Math.min(want, crowd.heat + dt / CROWD_RISE) : Math.max(want, crowd.heat - dt / CROWD_CALM);
+}
+// Sizes in the scenery's unit: a tier's height and a row's, the boards under the front tier, from one
+// column of heads to the next, the dark rim around each, and how far a group sways to each side
+const TIERS = 3, ROW = 32, TIER = 2 * ROW, BOARDS = 26, COLUMN = 24, RIM = 1.5, SWAY = 1;
+// How high a group jumps at full excitement and how fast, in radians a second. Reduce flashing and
+// screen shake is about flashes and the shaking screen, so with it on the crowd jumps too, but low and slow
+const CHEER = { high: 12, rate: 6.5 }, SOFT_CHEER = { high: 4.8, rate: 3.25 };
+const tierTop = i => floorTop * S - (BOARDS + (TIERS - i) * TIER) * bgUnit();
+// A group is wider than the screen by its sway on both sides, and by a little for the rounding in drawCrowd()
+const groupWidth = () => SW + (2 * SWAY + 2) * bgUnit();
+// Group g, from its tier's top left corner at (0, 0). A head stands right in front of one of its own
+// group, so a jump never takes it behind the other group's shoulders; the rim keeps it apart from
+// whatever it jumps in front of
+function paintGroup(c, g) {
+  const u = bgUnit(), tier = g >> 1, columns = Math.ceil(groupWidth() / (COLUMN * u));
+  for (const row of [2 * tier, 2 * tier + 1]) for (const rim of [RIM * u, 0]) {
+    c.fillStyle = rim ? bg.STAND : bg.ROWS[row]; c.beginPath();
+    for (let k = g % 2; k <= columns; k += 2) {
+      const s = row * 1000 + k, r = (6 + bgHash(s) * 1.5) * u;
+      const hx = ((k + tier / 2) * COLUMN + (bgHash(s + 300) - 0.5) * 5) * u, hy = (10 + ROW * (row % 2) + bgHash(s + 600) * 3) * u, sy = hy + 2.2 * r;
+      c.moveTo(hx + r + rim, hy); c.arc(hx, hy, r + rim, 0, Math.PI * 2);
+      c.moveTo(hx - 1.7 * r - rim, sy); c.ellipse(hx, sy, 1.7 * r + rim, 1.3 * r + rim, 0, Math.PI, Math.PI * 2);
+    }
+    c.fill();
+  }
+}
+// Each group is placed on a whole pixel: between two, a copy is blended from its neighbors, which
+// cost five times as much at 4K with the canvas drawn in software
+function drawCrowd() {
+  const u = bgUnit(), jump = cfg.reduceMotion ? SOFT_CHEER : CHEER, whole = v => Math.round(v * dpr) / dpr;
+  for (let g = 0; g < 2 * TIERS; g++) {
+    const x = whole((Math.sin(crowd.t * 0.9 + g * 2.1) - 1) * SWAY * u), group = bg.crowd[g];
+    const y = whole(tierTop(g >> 1) - crowd.heat * jump.high * Math.abs(Math.sin(crowd.t * jump.rate + g * 1.3)) * u);
+    if (group) { ctx.drawImage(group, x, y, group.width / dpr, group.height / dpr); continue; }
+    ctx.translate(x, y); paintGroup(ctx, g); ctx.translate(-x, -y);   // No offscreen canvas
+  }
+}
+
+// ---------- The cache ----------
 // A browser that loses its graphics process (a driver reset) empties every canvas, then fires
 // contextrestored on each: the cache is painted again, and a paused frame draws once (issue #822)
 function repaint() { bg.key = ''; setRedraw(true); }
+// Canvas, or a new one where there is none yet, made w x h CSS pixels large and painted by paint
+function bgLayer(canvas, w, h, paint) {
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.addEventListener?.('contextrestored', repaint);
+  }
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(c);
+  return canvas;
+}
+// Frees a canvas's pixels (about 33 MB for the backdrop at 4K) instead of holding them
+const freeLayer = canvas => { canvas.width = canvas.height = 0; };
+function dropBackground() {
+  [bg.canvas, ...bg.crowd].forEach(freeLayer);
+  bg.canvas = null; bg.crowd.length = 0; bg.key = '';
+}
 // Called from render() for any theme but Plain, after the flat fill; (ox, oy) is the screen shake
 function drawBackground(ox, oy) {
   // Before the window has a real size the cache would be 0 x 0, which drawImage refuses
@@ -169,9 +286,11 @@ function drawBackground(ox, oy) {
   const phase = cfg.bgTheme === 'daynight' ? bg.skyPhase(date) : '';
   // No cfg.bg: every theme paints over the whole backdrop, so the color never shows in it
   const key = [cfg.bgTheme, SW, SH, dpr, S, phase].join();
-  if (!bg.canvas && typeof document.createElement === 'function') {
-    bg.canvas = document.createElement('canvas');
-    bg.canvas.addEventListener?.('contextrestored', repaint);
+  if (key !== bg.key && typeof document.createElement === 'function') {
+    bg.key = key; bg.builds++;
+    bg.canvas = bgLayer(bg.canvas, SW, SH, c => bgPaint(c, cfg.bgTheme, date));
+    if (cfg.bgTheme !== 'arena') bg.crowd.splice(0).forEach(freeLayer);
+    else for (let g = 0; g < 2 * TIERS; g++) bg.crowd[g] = bgLayer(bg.crowd[g], groupWidth(), TIER * bgUnit(), c => paintGroup(c, g));
   }
   // The slow-motion finish zooms the backdrop with the world, about the same point, so its
   // painted floor line stays on the world floor (issue #219). Zoomed in about a point on the
@@ -182,15 +301,9 @@ function drawBackground(ox, oy) {
   const zm = viewZoom(), z = zm ? zm.z : 1;
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
-  if (!bg.canvas) { bgPaint(ctx, cfg.bgTheme, date); return; }   // No offscreen canvas: paint every frame
-  if (key !== bg.key) {
-    bg.key = key; bg.builds++;
-    bg.canvas.width = Math.round(SW * dpr); bg.canvas.height = Math.round(SH * dpr);
-    const c = bg.canvas.getContext('2d');
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    bgPaint(c, cfg.bgTheme, date);
-  }
-  ctx.drawImage(bg.canvas, 0, 0, SW, SH);
+  if (bg.canvas) ctx.drawImage(bg.canvas, 0, 0, SW, SH);
+  else bgPaint(ctx, cfg.bgTheme, date);   // No offscreen canvas: paint every frame
+  if (cfg.bgTheme === 'arena') drawCrowd();
 }
 
-export { bg, bgHash, drawRand, dojoPanes, drawBackground, repaint };
+export { bg, bgHash, drawRand, dojoPanes, drawBackground, dropBackground, repaint, crowd, crowdStep };

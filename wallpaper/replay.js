@@ -12,6 +12,7 @@ import { winSound } from './rounds.js';
 import { items } from './items.js';
 import { props } from './props.js';
 import { weatherT, setWeatherT } from './weather.js';
+import { crowd } from './background.js';
 import { drawScene } from './render.js';
 import { STEP, copyJoints, LERP_JUMP } from './main.js';
 
@@ -72,7 +73,7 @@ function snapFighter(f) {
 const snapList = list => list.map(o => ({ ...o, of: o }));
 function recordReplay() {
   replay.buf.push({ fighters: fighters.map(snapFighter), shots: snapList(shots), sparks: snapList(sparks),
-    fx: snapList(fx), items: snapList(items), props: snapList(props), shake, wt: weatherT,
+    fx: snapList(fx), items: snapList(items), props: snapList(props), shake, wt: weatherT, crowd: { ...crowd },
     // Where the ledges were, once one has drifted (#625)
     ledges: ledgeSnap() });
   if (replay.buf.length > REPLAY_STEPS) replay.buf.shift();
@@ -174,13 +175,15 @@ function renderReplay() {
   const mid = u > 1e-9 && B !== A;   // Between two records: all that moves is drawn on the way (#825)
   const bodies = mid ? A.fighters.map((f, k) => lerpSnap(f, B.fighters[k], u)) : A.fighters;
   const lists = Object.entries({ shots, sparks, fx, items, props }).map(([k, live]) => [live, live.splice(0, live.length, ...(mid ? lerpList(A[k], B[k], u) : A[k]))]);
-  const liveFighters = fighters, liveShake = shake, liveWT = weatherT;
+  const liveFighters = fighters, liveShake = shake, liveWT = weatherT, liveCrowd = { ...crowd };
   setFighters(bodies); setShake(A.shake); setWeatherT(between(A.wt, B.wt, u));   // The rain falls again with the replay
+  Object.assign(crowd, between(A.crowd, B.crowd, u));   // And the arena's crowd jumps up as it did (#954)
   const ledgesNow = ledgePut(between(A.ledges, B.ledges, u));
   try { drawScene(); }
   finally {
     ledgePut(ledgesNow);
     setFighters(liveFighters); setShake(liveShake); setWeatherT(liveWT);
+    Object.assign(crowd, liveCrowd);
     for (const [live, keep] of lists) live.splice(0, live.length, ...keep);
   }
 }

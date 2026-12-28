@@ -17,7 +17,7 @@ import { drawShot } from './shots.js';
 import { drawItems, drawHeld } from './items.js';
 import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
-import { bg, bgHash, drawRand, drawBackground } from './background.js';
+import { bg, bgHash, drawRand, drawBackground, dropBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
 import { bannerSpot, drawTitle } from './letters.js';
 import { paused } from './main.js';
@@ -65,9 +65,10 @@ const lineText = () => kept('text|' + cfg.line, () => inkOn(cfg.line, '#000000',
 const TAG_ALPHA = 0.85;
 // What the Line color must stand out from: the Plain Background color, or a painted theme's dark
 // tone, its head fill. Under a sky it is the lightest that sky gets, the rooftop's at night and Day
-// and night's by day: what stands out from that stands out from all its darker parts too.
+// and night's by day, and over the arena the lightest row of its crowd: what stands out from that
+// stands out from all its darker parts too.
 const lineBackdrop = () => (cfg.bgTheme === 'plain' ? cfg.bg : cfg.bgTheme === 'daynight' ? bg.SKY.day[2] :
-  cfg.bgTheme === 'rooftop' ? bg.SKY.night[2] : bg.headFill(cfg.bgTheme));
+  cfg.bgTheme === 'rooftop' ? bg.SKY.night[2] : cfg.bgTheme === 'arena' ? bg.ROWS[0] : bg.headFill(cfg.bgTheme));
 // The Line color for what is drawn in it at alpha, a ledge or a shadow. It is drawn as it is where
 // it stands 3:1 at TAG_ALPHA, as the default does on the dark default and on every painted theme.
 // Else it is darkened or lightened until it stands 3:1 at alpha (issues #780, #783). A part drawn
@@ -655,10 +656,7 @@ function drawScene() {
   const sk = cfg.reduceMotion || paused ? 0 : shake * SH / 1080;
   const ox = sk ? shakeRand(-sk, sk) : 0, oy = sk ? shakeRand(-sk, sk) : 0;
   if (cfg.bgTheme !== 'plain') drawBackground(ox, oy);
-  else if (bg.canvas) {
-    // Back to Plain: free the cache's pixels (about 33 MB at 4K) instead of holding them
-    bg.canvas.width = bg.canvas.height = 0; bg.canvas = null; bg.key = '';
-  }
+  else if (bg.canvas) dropBackground();   // Back to Plain
   headCol = bg.headFill(cfg.bgTheme, bg.now());
   headSky = cfg.bgTheme === 'daynight' ? bg.SKY[bg.skyPhase(bg.now())] : null;
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);

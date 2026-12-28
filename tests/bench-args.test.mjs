@@ -6,14 +6,15 @@ import { parseArgs, instrument, summarize, RES, COUNTS } from '../scripts/bench.
 import { loadMain, source } from './load-main.mjs';
 
 test('the whole matrix by default, and each option narrows or changes it', () => {
-  assert.deepEqual(parseArgs([]), { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null });
+  assert.deepEqual(parseArgs([]), { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null, theme: null });
   const o = parseArgs(['--res', '4k', '--count', '2,16', '--seeds', '2-4', '--seconds', '3', '--gpu', '--profile']);
   assert.deepEqual([o.res, o.count, o.seeds, o.seconds, o.gpu, o.profile], [['4k'], [2, 16], [2, 3, 4], 3, true, true]);
   assert.equal(parseArgs(['--weather', 'snow']).weather, 'snow');
+  assert.equal(parseArgs(['--theme', 'arena']).theme, 'arena');
 });
 
 test('a bad value or an unknown argument is refused', () => {
-  for (const argv of [['--res', '8k'], ['--count', '1'], ['--count', '17'], ['--seeds', '3-1'], ['--seconds', '0'], ['--fast'], ['--res'], ['--weather', 'hail']]) {
+  for (const argv of [['--res', '8k'], ['--count', '1'], ['--count', '17'], ['--seeds', '3-1'], ['--seconds', '0'], ['--fast'], ['--res'], ['--weather', 'hail'], ['--theme', 'beach']]) {
     assert.throws(() => parseArgs(argv), undefined, argv.join(' '));
   }
 });
@@ -23,7 +24,7 @@ test('a seed ?seed= does not take, a flag given twice, a run of no frame and a n
   assert.deepEqual(parseArgs(['--seeds', '4294967295']).seeds, [4294967295]);
   for (const v of ['4294967296', '4294967297', '4294967295-4294967297']) assert.throws(() => parseArgs(['--seeds', v]), /--seeds takes .* from 0 to 4294967295/, v);
   for (const [a, v, w] of [['--count', '2', '16'], ['--res', '4k', '1080p'], ['--seeds', '1', '2'], ['--seconds', '1', '2'],
-    ['--json', 'a.json', 'b.json'], ['--main', 'a', 'b'], ['--weather', 'rain', 'snow']]) {
+    ['--json', 'a.json', 'b.json'], ['--main', 'a', 'b'], ['--weather', 'rain', 'snow'], ['--theme', 'arena', 'rooftop']]) {
     assert.throws(() => parseArgs([a, v, a, w]), new RegExp(a + ' is given twice'), a);
   }
   for (const a of ['--gpu', '--profile']) assert.throws(() => parseArgs([a, a]), new RegExp(a + ' is given twice'), a);

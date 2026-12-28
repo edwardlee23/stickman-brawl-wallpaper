@@ -1,5 +1,5 @@
 // Click to blast leaves a floor crack anywhere a theme paints floor (issue #257): the dojo,
-// rooftop and day-and-night themes paint floor from the floor's back edge to the bottom of
+// rooftop, day-and-night and arena themes paint floor from the floor's back edge to the bottom of
 // the screen, so a click low on the screen cracks the floor, not the wall.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,7 +34,7 @@ const BAND = [FLOOR_TOP - 6, FLOOR_TOP + 60, FLOOR_TOP + DEPTH + 6];   // On the
 const BELOW = [FLOOR_TOP + DEPTH + 7, FLOOR_TOP + DEPTH + 20, 520, 539];  // Below it, to the screen's bottom
 const ABOVE = [0, 200, FLOOR_TOP - 7];
 
-for (const theme of ['dojo', 'rooftop', 'daynight']) {
+for (const theme of ['dojo', 'rooftop', 'daynight', 'arena']) {
   test(`with the ${theme} theme, a click anywhere from the floor's back edge down cracks the floor (#257)`, () => {
     const click = load(theme);
     assert.deepEqual(click([...BAND, ...BELOW]), [...BAND, ...BELOW].map(() => 'ground'));

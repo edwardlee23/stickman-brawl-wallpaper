@@ -7,7 +7,7 @@ import { loadMain } from './load-main.mjs';
 import { logCanvas } from './draw-log.mjs';
 import { parse } from './color-math.mjs';
 
-const PHASES = { dojo: [12], rooftop: [12], comic: [12], daynight: [6, 12, 19, 23] };
+const PHASES = { dojo: [12], rooftop: [12], comic: [12], daynight: [6, 12, 19, 23], arena: [12] };
 const COLORS = { default: null, white: '1 1 1', cream: '0.96 0.94 0.88' };
 
 // The painted backdrop's log under the Background color bg

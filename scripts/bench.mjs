@@ -2,7 +2,8 @@
 // fighters and every heavy setting on (Floating platforms, Moving platforms, Items, Props, React
 // to music fed a bass beat, Day and night at night, health bars, names, headgear, the score, the
 // slow-motion finish, Knockout replay, and flashes and screen shake), as issue #621 asked; the
-// settings added since (#625, #684) too. Weather is off unless --weather turns it on.
+// settings added since (#625, #684) too. Weather is off unless --weather turns it on, and --theme draws another
+// Background than Day and night.
 //
 // The page runs on the recorders' clock (scripts/record-demo.mjs): each frame moves it 1/60 s,
 // as a 60 Hz screen would, so a seed gives the same fight every run and two builds of main.js
@@ -19,6 +20,7 @@
 //   node scripts/bench.mjs --main old/main.js     # time a single-file main.js from before the modules
 //   node scripts/bench.mjs --main old/wallpaper   # time another copy of the wallpaper folder
 //   node scripts/bench.mjs --weather rain         # with Weather on too: rain, snow or random (#625)
+//   node scripts/bench.mjs --theme arena          # another Background: plain, dojo, rooftop, comic or arena (#954)
 //
 // Chrome records what a canvas draws and paints it later, so each frame reads one pixel back to
 // have it painted inside the frame's time. By default the canvas is drawn in software, as the
@@ -99,7 +101,7 @@ export function summarize(rows) {
 }
 
 export function parseArgs(argv) {
-  const opt = { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null };
+  const opt = { res: Object.keys(RES), count: COUNTS, seeds: [1], seconds: 10, gpu: false, profile: false, json: null, main: null, weather: null, theme: null };
   const list = (v, ok) => v.split(',').map(x => { if (!ok(x)) throw new Error('Bad value: ' + x); return x; });
   const given = new Set();
   for (let i = 0; i < argv.length; i++) {
@@ -128,6 +130,10 @@ export function parseArgs(argv) {
       if (!['off', 'rain', 'snow', 'random'].includes(v)) throw new Error('--weather takes off, rain, snow or random');
       opt.weather = v;
     }
+    else if (a === '--theme') {
+      if (!['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena'].includes(v)) throw new Error('--theme takes plain, dojo, rooftop, comic, daynight or arena');
+      opt.theme = v;
+    }
     else throw new Error('Unknown argument: ' + a);
   }
   return opt;
@@ -152,7 +158,7 @@ async function runCase(browser, opt, res, count, seed) {
     source: (src, name) => instrument(src, { partial: !(opt.main && !dir && name === 'main.js') }) });
   try {
     await page.evaluate(`window.__musicFrame = ${musicFrame}`);
-    await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), opt.weather ? { ...HEAVY, weather: v(opt.weather) } : HEAVY);
+    await page.evaluate(p => window.wallpaperPropertyListener.applyUserProperties(p), { ...HEAVY, ...(opt.weather && { weather: v(opt.weather) }), ...(opt.theme && { backgroundtheme: v(opt.theme) }) });
     // The fight's first seconds, untimed, so rounds, items and effects have started
     await page.evaluate(runFrames, [0, WARM * FPS]);
     let cdp = null;
@@ -180,7 +186,7 @@ async function main() {
   const browser = await chromium.launch(lo);
   const results = [];
   try {
-    console.log((opt.main ? path.relative(process.cwd(), opt.main) : 'wallpaper/main.js') + '; rendering: ' + (opt.gpu ? 'GPU (accelerated canvas, one pixel read back each frame)' : 'software (--disable-gpu)') + '; ' + opt.seconds + ' s a case at 60 frames a second' + (opt.weather ? '; Weather ' + opt.weather : ''));
+    console.log((opt.main ? path.relative(process.cwd(), opt.main) : 'wallpaper/main.js') + '; rendering: ' + (opt.gpu ? 'GPU (accelerated canvas, one pixel read back each frame)' : 'software (--disable-gpu)') + '; ' + opt.seconds + ' s a case at 60 frames a second' + (opt.weather ? '; Weather ' + opt.weather : '') + (opt.theme ? '; Background ' + opt.theme : ''));
     console.log('case            seed  frames  median ms   p95 ms  update  render   paint');
     for (const res of opt.res) for (const count of opt.count) for (const seed of opt.seeds) {
       const r = await runCase(browser, opt, res, count, seed);

@@ -27,7 +27,7 @@ function load(theme) {
   return { game, made, screen, frame, pause: () => window.wallpaperPropertyListener.setPaused(true) };
 }
 
-for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) {
+for (const theme of ['dojo', 'rooftop', 'comic', 'daynight', 'arena']) {
   for (const which of ['screen', 'cached']) {
     test(`${theme}: contextrestored on the ${which} canvas paints the backdrop again, once (#822)`, () => {
       const w = load(theme), cache = w.made[0];

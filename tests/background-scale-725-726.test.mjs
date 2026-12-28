@@ -64,7 +64,7 @@ const shape = (log, h) => log.map((e, i) => [e[0], fillAt(log, i), ...e.slice(1)
   .filter(e => DRAW.has(e[0]));
 
 test('each theme draws the same picture, scaled, at 720p, 1080p, 1440p and 4K (#726)', () => {
-  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight']) {
+  for (const theme of ['dojo', 'rooftop', 'comic', 'daynight', 'arena']) {
     const want = shape(backdrop(theme, 1280, 720), 720);
     for (const [width, height] of [[1920, 1080], [2560, 1440], [3840, 2160]]) {
       const got = shape(backdrop(theme, width, height), height), at = theme + ' at ' + width + 'x' + height;
