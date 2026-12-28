@@ -8,7 +8,7 @@
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60;
-const EXPOSE = 'window.__in = { inReach, reachable, STAFF_MOVE, BOOMERANG, maxAlt, GUARD, clonePose };';
+const EXPOSE = 'window.__in = { inReach, reachable, STAFF_MOVE, BOOMERANG, maxAlt, GUARD, clonePose, newLeapSteps };';
 // Depths of the target from the attacker's: in reach of every move, of the beam only (19 is past
 // 16, within its 22) and of none but the slam's 50 and the homing moves
 export const DEPTHS = [0, 12, 19, 25];
@@ -63,7 +63,9 @@ export function runGrid(group) {
         e.update = () => { e.W = e.joints(); };
         if (m.staff) a.held = { kind: 'staff', n: 3 };
         for (const f of game.fighters) { f.ease = f.drawn = null; f.W = f.joints(); }   // Put here, not moved here (ease.js)
-        const pred = inn.inReach(a, m, e);
+        // With ledges a wall run looks for the height of its leap over a few steps of the fight (#951)
+        let pred = false;
+        for (let i = 0; i < 30 && !pred; i++) { inn.newLeapSteps(); pred = inn.inReach(a, m, e); }
         a.startMove(m);
         let hit = false;
         for (let t = 0; t < 4; t += DT) {

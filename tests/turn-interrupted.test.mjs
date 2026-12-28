@@ -128,7 +128,7 @@ test('#848: a climb that ends within its own turn leaps from how far it had turn
     a.startMove(game.MOVE_BY.wallrun);
     for (let i = 0; i < 200 && a.md.ph !== 'climb'; i++) step();
     for (let i = 1; i < steps; i++) step();
-    a.md.dur = 0;
+    a.md.top = 0;
     const P = copy(a.W);
     step();
     assert.equal(a.md.ph, 'leap');

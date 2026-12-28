@@ -41,6 +41,7 @@ import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './we
 import { parseNames, nameOf, gearOf, colorOf, render } from './render.js';
 import { bg, repaint, crowd, crowdStep } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
+import { newLeapSteps } from './specials.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
@@ -107,6 +108,7 @@ function keepApart() {
   }
 }
 function update(dt, real = dt) {
+  newLeapSteps();
   if (weather) setWeatherT(weatherT + dt);
   driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
   roundRulesStep();

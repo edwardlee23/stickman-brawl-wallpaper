@@ -8,6 +8,7 @@ import {
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG } from './items.js';
+import { wallrunFits, wallrunReady } from './specials.js';
 import { reelSlide } from './fx.js';
 
 // ---------- Hit detection ----------
@@ -78,7 +79,8 @@ function pathHits(O, E, J, pad = 0) {
 //     depth and its height band where it has one.
 // Each entry of REACH: depth, how far in depth it hits (a homing move steers its depth, a teleport
 // appears at the target's); alt, the band above and below its own height it hits in, for moves
-// that hit at their own height; fits(me, t), what else it needs; parts, the joints warn() measures
+// that hit at their own height; fits(me, t), what else it needs; ready(me, t), what is looked into only
+// when it is about to start, over a few steps (inReach alone); parts, the joints warn() measures
 // its line or flight against; soonest(me, t, R, m), the soonest a move that takes a while can hit t,
 // in seconds, before which t must not have come down lying from a tumble (#668); and the numbers
 // of its hit code. tests/reach-grid.test.mjs runs every
@@ -119,8 +121,9 @@ const REACH = {
     fall: 1300, keep: 0.2, fits: slamFits },
   // It appears next to the target, at its height and depth, and strikes (TELEPORT_FOLLOW)
   teleport: { homing: true },
-  // The leap kicks homing in on the target, from the wall it ran up
-  wallrun: { homing: true, depth: 16, run: 450, climb: 0.35, leap: 700, soonest: wallrunSoonest },
+  // The leap kicks homing in on the target, from the wall it ran up; with ledges, from a height that they
+  // leave it a way from (#951)
+  wallrun: { homing: true, depth: 16, run: 450, climb: 0.35, leap: 700, fits: wallrunFits, ready: wallrunReady, soonest: wallrunSoonest },
   // The beam's half width (it flickers by 1.8 either way) and margin, and the shooter's recoil;
   // it fires 0.75 s in, its width growing from nothing, so it reaches a body a step later
   beam: { depth: 22, width: 11, margin: 8, recoil: 25, graze: 0, parts: ['head', 'sh', 'hip'], fits: beamFits, soonest: () => 0.77 },
@@ -209,7 +212,7 @@ function wallrunSoonest(me, t, R) {
 function inReach(me, m, t) {
   const R = reachOf(m), dist = Math.abs(t.x - me.x);
   return dist >= m.range[0] && dist <= m.range[1] && (R.homing || Math.abs(t.z - me.z) <= R.depth) &&
-    inBand(R, t.alt - me.alt) && reachable(me, m, t);
+    inBand(R, t.alt - me.alt) && reachable(me, m, t) && (!R.ready || R.ready(me, t));
 }
 // The rising uppercut: from band below it up to its rise plus band above, not so high that its drift
 // carries it past the target before it rises there. Its rise stops at the jump ceiling.

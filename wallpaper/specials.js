@@ -10,20 +10,21 @@ import {
   SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, MOVE_BY, ELEMENT
 } from './moves.js';
 import {
-  worldW, groundY, maxAlt, isEnemy, fighters, shots, shake, setShake, hitStop
+  worldW, DEPTH, G, groundY, maxAlt, isEnemy, fighters, shots, shake, setShake, hitStop, SOLID
 } from './world.js';
 import {
-  isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, fits, placeOn, atWall, ceilingOver
+  isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, fits, placeOn, atWall, platformAlt, firstHitDown, ledges, FLOOR
 } from './platforms.js';
 import { spawnSparks, addFx, crack, puff, quake } from './fx.js';
 import { sfx } from './sound.js';
-import { segDist, lineEnd, shotPath, WARN_PAD, REACH, poseJoint, inBand, aheadX } from './reach.js';
+import { segDist, lineEnd, shotPath, hitTest, WARN_PAD, REACH, poseJoint, inBand, aheadX } from './reach.js';
 import { favored } from './ai.js';
 import { shotLife, fanComing } from './shots.js';
 import { withStaff, u_boomerang } from './items.js';
 import { props, breakProp, propOnPath } from './props.js';
 import { colorOf } from './render.js';
 import { TURN_VIEW } from './motion.js';
+import { takeJoints, stepEase } from './ease.js';
 
 // ---------- Specials ----------
 // Moves with a type each run a small state machine of their own (md.ph, its phase) in place of a
@@ -546,29 +547,224 @@ function aimKick(f, t, turn, dt, J) {
   if (t && (J.hip.x - t.x) * md.dir < lead * KICK_BACK) md.back = true;
   homeTo(f, t, 700, turn, dt, { x: J.hip.x + (md.back ? md.dir : -md.dir) * lead, y: J.fF.y });
 }
+// Moves f's pose on to where its running cycle is, on its way to the wall and up it
+function stride(f, dt) {
+  const p = Object.assign(SPOSE, RUN);
+  p.lF += Math.sin(f.walk) * 0.7; p.lB -= Math.sin(f.walk) * 0.7;
+  lerpPose(f.pose, p, Math.min(1, dt * 20), f.pose);
+}
+// Turns f, up the wall on side f.md.dir, off it into its leap at t
+function leaveWall(f, t) {
+  const md = f.md;
+  md.ph = 'leap'; f.rot = 0; f.hover = false; md.prev = null;
+  f.facing = -md.dir;
+  f.hover = true; md.t0 = f.st;
+  f.va = 0; f.vx = f.facing * 700;
+  // Kick off the wall aimed at the target, not level: turning at 3 rad/s, a level leap
+  // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
+  // level, so it still leaves the wall
+  f.pose = clonePose(FLYKICK);
+  aimKick(f, t, 1.5, 1, f.joints());
+}
+// Steers the leap of f at t for one step. Whether it is over without a kick
+function steerLeap(f, t, dt) {
+  const md = f.md;
+  // Steered by the kicking foot where it is once the turn off the wall is through: eased with the
+  // body, it trailed the leap and missed targets near the wall (#803)
+  const J = f.ease ? f.joints() : f.W, foot = J.fF;
+  // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
+  // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
+  aimKick(f, t, 3, dt, J);
+  // Steering upward at a target that cannot be hit means the leap has missed (#261, as #215
+  // for the dive): stop climbing and fall like any airborne fighter.
+  if (f.va > 0 && !t.hittable) { f.va = 0; return true; }
+  // So does one at the top of the screen, except at a target standing on a ledge: at large
+  // figure sizes the side ledges sit at or near the jump ceiling, and a target on one has its
+  // body above it, in reach of a kick that flies level along the ceiling (#498)
+  if (f.va > 0 && f.alt >= maxAlt(f.z) - 1) {
+    f.va = 0;
+    if (t.aloft() || t.alt <= 0) return true;
+  }
+  // Turns to kick back at the wall once the turn off it is through and the foot has room there. The foot
+  // changes sides without striking what is between them
+  if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {
+    f.facing = md.dir; md.prev = null;
+  }
+  // End on landing, hitting the other wall, or flying too long. Landing is coming down onto a surface:
+  // level along the ceiling the feet pass a side ledge at the height of its top, on the way to a target
+  // farther along it (#937)
+  return (!f.aloft() && f.va < 0) || f.st - md.t0 > 1.6 || (f.st - md.t0 > 0.2 && atWall(f.x));
+}
+// The altitude f's run reaches the wall on side dir at: off the end of a ledge it drops on the way
+function wallAlt(f, dir) {
+  const dt = 1 / 60, end = dir < 0 ? 16 : worldW - 16;
+  let { x, alt } = f, va = 0;
+  while ((end - x) * dir > 0) {
+    const feet = groundY(f.z) - alt;
+    x += dir * REACH.wallrun.run * dt; va -= G * dt;
+    const base = platformAlt(x, f.z, feet);
+    if ((alt += va * dt) <= base) { alt = base; va = 0; }
+  }
+  return alt;
+}
+// Whether a leap at t that f makes off the wall on side dir, climbing on to the altitude alt first, kicks it,
+// and comes past the end of every ledge on the way: tried by a stand-in for f, from the altitude at, which flies it as f will, so
+// what it meets, a ledge it comes down on above all, need not be named here. The target is taken to stay
+// where it is, or to fall there. Kept as a flight that tryLeap() moves on, some steps at a time
+function newLeap(f, t, dir, at, alt) {
+  const dt = 1 / 60, there = f.state === 'attack' && f.move.type === 'wallrun' && f.md.ph === 'climb';
+  const md = { ph: there ? 'climb' : 'run', dir }, g = Object.assign(Object.create(Object.getPrototypeOf(f)), f);
+  Object.assign(g, { state: 'attack', move: MOVE_BY.wallrun, md, st: 1, vx: 0, vz: 0, spin: false });
+  if (there) { g.pose = clonePose(f.pose); g.ease = f.ease && { ...f.ease }; }
+  else {
+    Object.assign(g, { x: dir < 0 ? 16 : worldW - 16, alt: at, facing: dir, rot: 0, pose: clonePose(RUN), ease: null, drawn: null });
+    g.headInWalls();   // Where the run will stop, its head at the wall before its feet (#632)
+    g.W = takeJoints(g);
+  }
+  let climb = Math.ceil((alt - at) / CLIMB_STEP - 1e-6), s = 0, now = there;   // now: in a step already begun
+  // Of a longer climb only the last TURNED steps are looked at, from a body turned to the wall; a leap out of
+  // a shorter one can start from a body still turning
+  const skip = climb - TURNED;
+  if (skip > 0) {
+    s = skip * dt; climb = TURNED; md.ph = 'climb'; now = false;
+    Object.assign(g, { alt: at + skip * CLIMB_STEP, walk: f.walk + skip * dt * 26, rot: -Math.PI / 2, ease: null, drawn: null });
+    g.W = takeJoints(g);
+  }
+  // Flown for as long as straight to the target takes and LEAP_TURN more: a leap past that has missed it
+  const end = s + Math.max(0, climb) * dt + Math.hypot(t.x - g.x, t.alt - alt) / 700 + LEAP_TURN;
+  const e = Object.create(t, { hittable: { value: true } });
+  Object.assign(e, { x: t.x, z: t.z, alt: t.alt, va: t.va, W: t.W });
+  return { g, e, climb, s, now, end, falls: t.aloft() && !t.hover, from: t.alt, W: t.W, base: t.surfaceAlt() };
+}
+// Flies the leap l on for as many steps as this step of the fight has left (LEAP_STEPS). Whether it kicks,
+// undefined while it is still under way
+function tryLeap(l) {
+  const dt = 1 / 60, { g, e } = l, md = g.md;
+  for (; l.s < l.end; l.s += dt) {   // Each step as update() takes it
+    if (leapSteps <= 0) return;
+    leapSteps--;
+    if (!l.now) { g.st += dt; g.time += dt; stepEase(g, dt); }
+    if (l.falls) {
+      e.alt = Math.max(l.base, l.from + e.va * l.s - G * l.s * l.s / 2); e.W = {};
+      for (const k in l.W) e.W[k] = { x: l.W[k].x, y: l.W[k].y + l.from - e.alt };
+    }
+    if (l.climb-- > 0) {
+      if (!l.now && md.ph === 'climb') { g.walk += dt * 26; stride(g, dt); }   // As runStep() does, with no sound
+      md.ph = 'climb'; g.rot = -Math.PI / 2; g.va = CLIMB;
+    }
+    else if (md.ph !== 'leap') leaveWall(g, e);
+    else {
+      if (steerLeap(g, e, dt)) return false;
+      const H = g.W.fF, P0 = md.prev || H;
+      md.prev = H;
+      if (Math.abs(e.z - g.z) <= REACH.wallrun.depth && hitTest(P0, H, e.W, 8 - LEAP_GRAZE)) return true;
+    }
+    l.now = false;
+    const { x } = g, feet = groundY(g.z) - g.alt;
+    g.x = placeOn(FLOOR, g.x + g.vx * dt); g.z = clamp(g.z + g.vz * dt, 0, DEPTH);
+    g.alt = clamp(g.alt + g.va * dt, platformAlt(g.x, g.z, feet), maxAlt(g.z));
+    if (firstHitDown({ x, y: feet }, { x: g.x, y: groundY(g.z) - g.alt }, LEAP_CLEAR)) return false;
+    // Low over a target's surface the two push each other apart (keepApart in main.js)
+    const near = 16 - Math.abs(e.x - g.x);
+    if (near > 0 && g.alt - g.surfaceAlt() <= 20 && Math.abs(e.alt - g.alt) <= 20 && Math.abs(e.z - g.z) <= 10 && SOLID.has(e.state)) {
+      const d = (sgn(e.x - g.x) || g.facing) * near / 2, W = e.W;
+      g.x = placeOn(FLOOR, g.x - d); e.x += d; e.W = {};
+      for (const k in W) e.W[k] = { x: W[k].x + d, y: W[k].y };
+    }
+    g.headInWalls();
+    g.W = takeJoints(g);
+  }
+  return false;
+}
+// The steps of leaps tried ahead that this step of the fight has left, for all its fighters
+let leapSteps = 0;
+function newLeapSteps() { leapSteps = LEAP_STEPS; }
+// Looks for the altitude f leaps at t from, off the wall on side dir: the first found whose leap kicks t,
+// tried from want, its own one after the next, coarsely and then between, LEAP_TRIES of them. A leap ends on
+// the first surface it comes down on, which with ledges can be one beside its target or its own (#422,
+// #951). It takes a few steps: f.seek.top is undefined till then, and null when none kicks
+function seekLeap(f, t, dir, want) {
+  const from = f.md && f.md.ph === 'climb' ? f.alt : wallAlt(f, dir);
+  const top = Math.min(maxAlt(f.z), from + CLIMB * CLIMB_MAX), alts = [];
+  for (let a = from + CLIMB_STEP; a < top; a += LEAP_GAP) alts.push(a);
+  alts.push(top);
+  want = Math.min(want, top);
+  const near = l => l.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+  const coarse = near(alts.filter((a, i) => (alts.length - 1 - i) % 3 === 0));
+  const tries = [want, ...coarse, ...near(alts.filter(a => !coarse.includes(a)))].slice(0, LEAP_TRIES);
+  f.seek = { t, dir, from, x: t.x, alt: t.alt, at: f.time, tries, leap: null, top: undefined };
+}
+function stepSeek(f) {
+  const k = f.seek;
+  while (k.top === undefined && leapSteps > 0) {
+    if (!k.tries.length) { k.top = null; break; }
+    k.leap ||= newLeap(f, k.t, k.dir, f.md && f.md.ph === 'climb' ? f.alt : k.from, k.tries[0]);
+    const hits = tryLeap(k.leap);
+    if (hits) k.top = k.tries[0];
+    else if (hits === false) { k.tries.shift(); k.leap = null; }
+  }
+  return k.top;
+}
+const nearWall = f => f.x < worldW / 2 ? -1 : 1;
+// Whether f's last look for a leap was at t, off the wall on side dir, and t is about where it was
+const seeks = (f, t, dir) => f.seek && f.seek.t === t && f.seek.dir === dir && Math.max(Math.abs(t.x - f.seek.x), Math.abs(t.alt - f.seek.alt)) < SEEK_NEAR;
+// Whether that look still tells before a run
+const sought = (f, t) => seeks(f, t, nearWall(f)) && f.time - f.seek.at < (f.seek.top === null ? SEEK_AGAIN : SEEK_OLD);
+// Whether t can be kicked off the wall nearer to me, from some height, as far as is known (REACH): only a run
+// about to start is looked into (wallrunReady)
+function wallrunFits(me, t) {
+  return !ledges().length || !sought(me, t) || me.seek.top !== null;
+}
+// Whether a wall run at t can start: once the height it leaps from is found
+function wallrunReady(me, t) {
+  if (!ledges().length || !t.W) return true;
+  if (!sought(me, t)) seekLeap(me, t, nearWall(me), me.alt + CLIMB * rand(0.35, CLIMB_MAX));
+  return stepSeek(me) > 0;
+}
+const CLIMB = 440;                 // How fast a wall run goes up the wall
+const CLIMB_STEP = CLIMB / 60;     // The same, a step
+const LEAP_GAP = 2 * CLIMB_STEP;   // How far apart the heights it may leap from are
+const CLIMB_MAX = 0.75;            // The longest a wall run climbs, in seconds
+const LEAP_TURN = 0.25;            // The seconds a leap that hits loses at most on its way round to the target
+const LEAP_STEPS = 40;             // The most steps of leaps tried ahead in a step of the fight
+const LEAP_TRIES = 12;             // The most heights tried for a wall run
+const SEEK_NEAR = 60;              // How far its target may move before the height is looked for again
+const SEEK_OLD = 0.4;              // How long a look is kept for a run to start, in seconds
+const SEEK_AGAIN = 3;              // How long after none was found it is looked for again
+const LOOK_NEAR = 90;              // How near the wall a runner looks at its leap again
+const LOOK_AGAIN = 10;             // How many steps before its leap a wall runner looks at it again
+const TURNED = 12;                 // The steps of a climb after which the body is turned to the wall, its feet in stride
+const LEAP_CLEAR = 4;              // How far a target that turns as it is passed can move a leap toward a ledge
+const LEAP_GRAZE = 2;              // How much deeper than a graze a leap must hit to count
 function u_wallrun(f, dt) {
   const md = f.md, m = f.move, t = f.target;
   if (md.ph === 'run') {
     if (md.dir === undefined) md.dir = f.x < worldW / 2 ? -1 : 1;
     f.facing = md.dir; f.vx = md.dir * 450; f.trailOn = true;
     f.runStep(dt);
-    const p = Object.assign(SPOSE, RUN);
-    p.lF += Math.sin(f.walk) * 0.7; p.lB -= Math.sin(f.walk) * 0.7;
-    lerpPose(f.pose, p, Math.min(1, dt * 20), f.pose);
+    stride(f, dt);
+    // One started with no height found for its leap looks for it on the way, and stops when there is none (#951)
+    const looks = ledges().length && t && t.alive && t.W;
+    if (looks) {
+      if (!seeks(f, t, md.dir)) seekLeap(f, t, md.dir, f.alt + CLIMB * rand(0.35, CLIMB_MAX));
+      // Once more near the wall, where the target is by then, from the height found first
+      else if (!md.near && f.seek.top !== undefined && (md.dir < 0 ? f.x : worldW - f.x) < LOOK_NEAR) {
+        md.near = true; seekLeap(f, t, md.dir, f.seek.top ?? f.alt + CLIMB * rand(0.35, CLIMB_MAX));
+      }
+      const top = stepSeek(f);
+      if (top === null && md.near) { f.vx = 0; f.endMove(); return; }
+      if (top) md.top = top;
+    }
     // At the wall once the feet are, or the head and shoulders a run leans forward: those are
     // held inside the wall (#632), which at large figure sizes keeps the feet from reaching it
     const J = f.joints(), lead = md.dir > 0 ? Math.max(J.head.x, J.sh.x) - worldW : -Math.min(J.head.x, J.sh.x);
     if ((md.dir < 0 && f.x <= 16) || (md.dir > 0 && f.x >= worldW - 16) || lead > -1) {
-      md.ph = 'climb'; md.t0 = f.st; md.dur = rand(0.35, 0.75);
-      // A ledge between the wall and a target below its top would catch a leap that comes down
-      // over it, so the climb stops with the feet 10 below the lowest such top and the leap
-      // flies under it (#422)
-      md.under = -Infinity;
-      if (t && t.alive) {
-        const tFeet = groundY(t.z) - t.alt;
-        md.under = ceilingOver(tFeet, f.x, t.x) + 10;
-      }
-      f.vx = 0; f.hover = true; f.va = 440; f.alt = Math.max(f.alt, 1);
+      // It climbs for a while, or with ledges to the height found for its leap: under the one between the
+      // wall and a target below its top (#422), or higher over its own (#951)
+      const want = Math.max(f.alt, 1) + CLIMB * rand(0.35, CLIMB_MAX);
+      md.top ??= want;
+      md.ph = 'climb'; md.t0 = f.st;
+      f.vx = 0; f.hover = true; f.va = CLIMB; f.alt = Math.max(f.alt, 1);
       f.rot = -Math.PI / 2;                       // Body turns sideways, feet on the wall, running upward
     }
     // A guard: a wall run is picked within 320 of a wall, which 450 a second reaches in under a
@@ -576,54 +772,22 @@ function u_wallrun(f, dt) {
     if (f.st > 2.5) f.endMove();
   } else if (md.ph === 'climb') {
     f.runStep(dt);
-    const p = Object.assign(SPOSE, RUN);
-    p.lF += Math.sin(f.walk) * 0.7; p.lB -= Math.sin(f.walk) * 0.7;
-    lerpPose(f.pose, p, Math.min(1, dt * 20), f.pose);
+    stride(f, dt);
     if (fxRand(0, 1) < 0.3 * dt * 60) spawnSparks(f.x, groundY(f.z) - f.alt, 'rgba(200,200,200,0.6)', 1, false);   // Per second (#593)
-    if (f.st - md.t0 > md.dur || f.alt >= maxAlt(f.z) || groundY(f.z) - f.alt <= md.under) {
-      md.ph = 'leap'; f.rot = 0; f.hover = false; md.prev = null;
-      f.facing = -md.dir;
-      f.hover = true; md.t0 = f.st;
-      f.va = 0; f.vx = f.facing * 700;
-      // Kick off the wall aimed at the target, not level: turning at 3 rad/s, a level leap
-      // flies past a target near the wall and lands behind it (#530). At most 1.5 rad off
-      // level, so it still leaves the wall
-      f.pose = clonePose(FLYKICK);
-      aimKick(f, t, 1.5, 1, f.joints());
+    // The target may have moved since: looked at again shortly before the leap, which is then made from another
+    // height, or with none left it lets go of the wall
+    if (!md.last && ledges().length && t && t.alive && t.W && md.top - f.alt <= LOOK_AGAIN * CLIMB_STEP) {
+      md.last = true; seekLeap(f, t, md.dir, Math.max(md.top, f.alt));
     }
+    if (md.last) md.top = stepSeek(f) === undefined ? md.top : f.seek.top;
+    if (md.top === null) { f.hover = false; f.va = 0; f.endMove(); }
+    else if (f.alt >= Math.min(md.top, maxAlt(f.z)) - 1e-6) leaveWall(f, t);
   } else {
     lerpPose(f.pose, FLYKICK, Math.min(1, dt * 20), f.pose);
     f.aura = 0.5;
     // With its target gone there is nothing to steer at: fall like any airborne fighter
     if (!t || !t.alive) { f.endMove(); return; }
-    // Steered by the kicking foot where it is once the turn off the wall is through: eased with the
-    // body, it trailed the leap and missed targets near the wall (#803)
-    const J = f.ease ? f.joints() : f.W, foot = J.fF;
-    // Steered by the kicking foot, which leads the body by most of a leg: aimed from the leg's
-    // middle, a leap that comes down steeply on a target near the wall put the foot past it (#530)
-    aimKick(f, t, 3, dt, J);
-    // Steering upward at a target that cannot be hit means the leap has missed (#261, as #215
-    // for the dive): stop climbing and fall like any airborne fighter.
-    if (f.va > 0 && !t.hittable) {
-      f.va = 0; f.hover = false; f.vz = 0; f.endMove(); return;
-    }
-    // So does one at the top of the screen, except at a target standing on a ledge: at large
-    // figure sizes the side ledges sit at or near the jump ceiling, and a target on one has its
-    // body above it, in reach of a kick that flies level along the ceiling (#498)
-    if (f.va > 0 && f.alt >= maxAlt(f.z) - 1) {
-      if (t.aloft() || t.alt <= 0) { f.va = 0; f.hover = false; f.vz = 0; f.endMove(); return; }
-      f.va = 0;
-    }
-    // Turns to kick back at the wall once the turn off it is through and the foot has room there. The foot
-    // changes sides without striking what is between them
-    if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {
-      f.facing = md.dir; md.prev = null;
-    }
-    // End on landing, hitting the other wall, or flying too long. Landing is coming down onto a surface:
-    // level along the ceiling the feet pass a side ledge at the height of its top, on the way to a target
-    // farther along it (#937)
-    if ((!f.aloft() && f.va < 0) || f.st - md.t0 > 1.6 ||
-        (f.st - md.t0 > 0.2 && atWall(f.x))) {
+    if (steerLeap(f, t, dt)) {
       f.hover = false; f.vz = 0;
       f.endMove();
       return;
@@ -768,4 +932,4 @@ const SPECIAL_RUN = {
   boomerang: u_boomerang
 };
 
-export { INIT_PHASE, SPECIAL_RUN };
+export { INIT_PHASE, SPECIAL_RUN, wallrunFits, wallrunReady, newLeapSteps };

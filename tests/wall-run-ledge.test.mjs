@@ -26,10 +26,9 @@ function wallRun(seed, z, frac, platforms = true) {
   for (const f of game.fighters) f.W = f.joints();
   a.startMove(byId(game, 'wallrun'));
   for (let t = 0; t < 5 && a.state === 'attack'; t += DT) {
-    a.update(DT);
-    if (!a.rag) a.W = a.joints();
+    hold();
+    game.update(DT);   // The whole step, as the wall run tries its leap ahead with the body eased as it will be (#951)
     if (game.stats.hits.wallrun) break;
-    hold(); e.W = e.joints();
   }
   return (game.stats.hits.wallrun || 0) > 0;
 }

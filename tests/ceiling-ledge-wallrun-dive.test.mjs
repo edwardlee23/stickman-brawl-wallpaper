@@ -32,10 +32,9 @@ function sameLedge(seed, scale, id, fa, fe) {
   const m = byId(game, id), fits = window.__in.reachable(a, m, e);
   a.startMove(m);
   for (let t = 0; t < 4 && a.state === 'attack'; t += DT) {
-    a.update(DT);
-    if (!a.rag) a.W = a.joints();
+    hold();
+    game.update(DT);   // The whole step, as the wall run tries its leap ahead with the body eased as it will be (#951)
     if (game.stats.hits[id]) break;
-    hold(); e.W = e.joints();
   }
   return { hit: (game.stats.hits[id] || 0) > 0, fits, ledge: p.y };
 }

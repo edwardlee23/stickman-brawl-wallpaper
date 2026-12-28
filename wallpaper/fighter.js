@@ -140,6 +140,7 @@ class Fighter extends DrawnBody {
     this.smear = [];   // Where a strike's lead limb was over its last SMEAR_AGE seconds (updSmear)
     this.subFrom = null; this.subT = 0;   // A substitution readied against this attacker, for subT seconds
     this.reachT = 0;                      // Seconds the queued move has been out of reach
+    this.seek = null;                     // The height a wall run leaps from, as it is looked for (seekLeap)
     this.standoff = 0; this.standoffD = 0; this.circle = 1;   // Spacing: seconds left, distance held, way round in depth
     this.V = null; this.resetLook(); this.face = this.gear = null;   // The drawn joints, and the offsets they are drawn with
   }
@@ -452,7 +453,7 @@ class Fighter extends DrawnBody {
         return;
       }
       // In reach from here (#626), and close to the target's depth, so a step in depth does not take it out
-      if (this.cool <= 0 && this.standoff <= 0 && !waits && t.hittable && inReach(this, m, t) && Math.abs(dz) < 9) {
+      if (this.cool <= 0 && this.standoff <= 0 && !waits && t.hittable && Math.abs(dz) < 9 && inReach(this, m, t)) {
         // Walking to an item turns the fighter away; every move starts facing the target
         if (dist > 1) this.facing = sgn(dx);
         this.startMove(m);

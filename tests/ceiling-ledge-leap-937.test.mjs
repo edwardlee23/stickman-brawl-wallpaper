@@ -23,7 +23,7 @@ function hits(seed, scale, side, from, to) {
   a.target = b; b.target = a;
   const hp = b.hp;
   a.startMove(game.MOVE_BY.wallrun);
-  for (let i = 0; i < 240 && a.move && a.move.type === 'wallrun' && b.state === 'idle'; i++) {
+  for (let i = 0; i < 240 && a.move && a.move.type === 'wallrun' && b.hp === hp; i++) {
     stand(b, to);
     game.update(1 / 60);
   }

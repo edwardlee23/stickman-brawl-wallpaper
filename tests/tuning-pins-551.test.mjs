@@ -254,7 +254,7 @@ test('a wall run climbs for 0.35 to 0.75 s', () => {
     a.md = { ph: 'run', dir: -1 };
     a.updAttack(DT);
     assert.equal(a.md.ph, 'climb', 'did not start climbing');
-    near(a.md.dur, want, 1e-9, 'climb time at roll ' + r);
+    near((a.md.top - 1) / 440, want, 1e-9, 'climb time at roll ' + r);   // From 1 over the floor, at 440 a second
   }
 });
 

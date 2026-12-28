@@ -354,7 +354,7 @@ test('a wall run turns into the leap at the top of the screen', () => {
   const { game, a, e } = load();
   a.target = e;
   a.startMove(byId(game, 'wallrun'));
-  Object.assign(a.md, { ph: 'climb', dir: -1, t0: 0, dur: 10 });
+  Object.assign(a.md, { ph: 'climb', dir: -1, t0: 0, top: Infinity });
   Object.assign(a, { x: 14, hover: true, va: 440, alt: 5000 });
   a.updAttack(DT);
   assert.equal(a.md.ph, 'leap');
