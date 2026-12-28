@@ -153,7 +153,7 @@ test('where neither black nor white reaches 3:1 a line takes the one that stands
 
 // ---------- #783 ----------
 // Each drawn Background's dark tone, and the sky Day and night has at each hour, at its lightest
-const TONES = { dojo: ['#1a1510'], rooftop: ['#0b1020'], comic: ['#16141d'], daynight: ['#0c0d12', '#0a0c14', '#121830', '#4a3040', '#2e4458', '#4c2a26'] };
+const TONES = { dojo: ['#1a1510'], rooftop: ['#0b1020', '#121830'], comic: ['#16141d'], daynight: ['#0c0d12', '#0a0c14', '#121830', '#4a3040', '#2e4458', '#4c2a26'] };
 test('on each drawn Background a dark Line color gives bodies and ledges 3:1 or more (#783)', () => {
   const dim = [];
   for (const [theme, tones] of Object.entries(TONES)) {

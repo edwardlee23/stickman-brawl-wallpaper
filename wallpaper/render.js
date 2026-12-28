@@ -64,9 +64,10 @@ const lineText = () => kept('text|' + cfg.line, () => inkOn(cfg.line, '#000000',
 // The faintest a fighter's color is drawn in full: its name tag
 const TAG_ALPHA = 0.85;
 // What the Line color must stand out from: the Plain Background color, or a painted theme's dark
-// tone, its head fill. Day and night has no one head fill, so there it is the lightest its sky
-// gets, and what stands out from that stands out from all its darker parts too.
-const lineBackdrop = () => (cfg.bgTheme === 'plain' ? cfg.bg : cfg.bgTheme === 'daynight' ? bg.SKY.day[2] : bg.headFill(cfg.bgTheme));
+// tone, its head fill. Under a sky it is the lightest that sky gets, the rooftop's at night and Day
+// and night's by day: what stands out from that stands out from all its darker parts too.
+const lineBackdrop = () => (cfg.bgTheme === 'plain' ? cfg.bg : cfg.bgTheme === 'daynight' ? bg.SKY.day[2] :
+  cfg.bgTheme === 'rooftop' ? bg.SKY.night[2] : bg.headFill(cfg.bgTheme));
 // The Line color for what is drawn in it at alpha, a ledge or a shadow. It is drawn as it is where
 // it stands 3:1 at TAG_ALPHA, as the default does on the dark default and on every painted theme.
 // Else it is darkened or lightened until it stands 3:1 at alpha (issues #780, #783). A part drawn
