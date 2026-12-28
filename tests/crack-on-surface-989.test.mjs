@@ -28,13 +28,13 @@ function load(properties = {}) {
   const make = (x, y, size, kind = 'ground') => { game.fx.length = 0; for (let i = 0; i < 40; i++) crack(x, y, kind, size); return cracks(); };
   // What draw() draws, from an odd fill that it must not leave
   const calls = draw => { log.length = 0; Object.assign(st, { fillStyle: 'odd', globalAlpha: 0.99 }); draw(); return log.slice(); };
-  // The oval of crack o as drawn, as its box
-  const oval = o => {
-    const drawn = calls(() => fx_crack(o, 0)), i = drawn.findIndex(e => e.k === 'ellipse');
+  // The oval of crack o as drawn, u of the way through its time: its box, and the fill and opacity it is drawn in
+  const oval = (o, u = 0) => {
+    const drawn = calls(() => fx_crack(o, u)), i = drawn.findIndex(e => e.k === 'ellipse');
     assert.deepEqual(drawn.slice(i - 1, i + 2).map(e => e.k), ['beginPath', 'ellipse', 'fill'], 'no oval of its own');
     const [x, y, rx, ry, ...turn] = drawn[i].a;
     assert.deepEqual(turn, [0, 0, Math.PI * 2], 'not a whole oval, lying flat');
-    return { x0: x - rx, x1: x + rx, y0: y - ry, y1: y + ry };
+    return { x0: x - rx, x1: x + rx, y0: y - ry, y1: y + ry, fill: drawn[i + 1].fill, alpha: drawn[i + 1].alpha };
   };
   return { game, listeners, make, cracks, oval, carryLedge, lineInk, ledges: () => calls(drawPlatforms) };
 }
@@ -90,6 +90,15 @@ test('a crack at the back of the floor does not rise over its edge, and one in f
   const y = w.game.groundY(80), cs = w.make(480, y, 60), v = w.oval(cs[0]);
   assert.ok(Math.min(...ys(cs)) < y - 8 && Math.max(...ys(cs)) > y + 8, 'it is not spread both ways');
   for (const [k, at] of Object.entries({ x0: 480 - 21, x1: 480 + 21, y0: y - 4.8, y1: y + 4.8 })) assert.ok(Math.abs(v[k] - at) < E, k + ' of the oval');
+});
+
+test('the oval under a crack is a faint black, whatever was drawn before, and fades with it (#1022)', () => {
+  const w = load(), [o] = w.make(480, w.game.groundY(80), 60);
+  for (const [u, alpha] of [[0, 0.35], [0.5, 0.35], [0.85, 0.175]]) {
+    const v = w.oval(o, u);
+    assert.equal(v.fill, '#000000');
+    assert.ok(Math.abs(v.alpha - alpha) < E, 'at ' + u + ' of its time its opacity is ' + v.alpha);
+  }
 });
 
 test('a ground crack where there is no surface is not made (#989)', () => {
