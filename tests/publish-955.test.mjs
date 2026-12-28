@@ -289,12 +289,13 @@ test('the command line says what was prepared, what the editor keeps, and where 
   writeFileSync(stand, `import fs from 'node:fs';
 if (process.argv.includes('+quit')) { fs.writeSync(1, 'Success.\\n'); process.exit(0); }
 globalThis.fetch = async () => {
-  const size = fs.readdirSync(${JSON.stringify(content)}).reduce((n, f) => n + fs.statSync(${JSON.stringify(content + '/')} + f).size, 0);
+  const dir = process.env.STAND_IN_CONTENT;
+  const size = fs.readdirSync(dir).reduce((n, f) => n + fs.statSync(dir + '/' + f).size, 0);
   return Response.json({ response: { publishedfiledetails: [{ file_size: String(size) }] } });
 };\n`);
   const run = (...args) => spawnSync(process.execPath, [join(s.repo, 'scripts', 'publish.mjs'), ...args,
     '--out', s.out, '--editor', s.editor, '--steamcmd', process.execPath],
-  { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '--import=' + pathToFileURL(stand).href } });
+  { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '--import=' + pathToFileURL(stand).href, STAND_IN_CONTENT: content } });
   const prepared = run('--prepare', '--note', join(s.root, 'note.txt'));
   assert.equal(prepared.stderr, '');
   assert.equal(prepared.stdout, `Version 14, from origin/main at ${git(s.origin, 'rev-parse', 'HEAD').slice(0, 7)}, is in ${s.out}
