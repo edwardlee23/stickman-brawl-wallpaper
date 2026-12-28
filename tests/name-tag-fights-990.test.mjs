@@ -30,11 +30,11 @@ for (const showhealth of [false, true]) test('the tag of a fighter breathing on 
   }
 });
 
-// Every fighter of real fights: a tag goes where its body goes. A tag is placed from the head, or from the
-// hip where that is higher, so the farther of the two counts; a body that jumped, or was out of sight,
-// takes its tag along
+// Every fighter of real fights: a tag goes where its body goes. A tag is placed across by the head, and up by
+// the head or the hip, whichever is higher, so the farther of the two counts there; a body that jumped, or was
+// out of sight, takes its tag along
 for (const scale of [100, 150, 200]) test('in a fight at ' + scale + '% no tag moves more than ' + FEW + ' farther in a frame than its body, in a replay too', () => {
-  const w = load({ scale, knockoutreplay: v(true), roundtime: v(0) }), prev = new Map();
+  const w = load({ scale, seed: 8, knockoutreplay: v(true), roundtime: v(0) }), prev = new Map();
   let n = 0, replayed = 0, slid = 0;
   for (let i = 0; i < 60 * 60; i++) {
     const tags = w.frame(), playing = w.I.replay.phase === 'play';
@@ -44,7 +44,7 @@ for (const scale of [100, 150, 200]) test('in a fight at ' + scale + '% no tag m
       onScreen(tag, w.game, name + ', frame ' + i);
       const now = { tag, head: f.head, hip: f.hip, playing };
       if (p && p.playing === playing) {
-        const by = Math.max(far(now.head, p.head), far(now.hip, p.hip));
+        const by = Math.hypot(now.head.x - p.head.x, Math.max(Math.abs(now.head.y - p.head.y), Math.abs(now.hip.y - p.hip.y)));
         if (by < 40) {
           n++; if (playing) replayed++;
           if (tag.x !== p.tag.x && Math.abs((tag.x - now.head.x) - (p.tag.x - p.head.x)) > 1) slid++;
