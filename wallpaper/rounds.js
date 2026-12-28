@@ -233,11 +233,11 @@ function checkRound(dt, real = dt) {
 let ladderQueue = [], lastKing = -1, bossId = -1, bossWins = 0, tourney = null;
 // A boss's health against one other fighter, and what each one more adds to its health and to how
 // hard it hits, less for each as the crowd grows (crowd ** BOSS_CROWD). Found by simulation, so that it
-// wins about half of its rounds against 1 to 15 others: against one, 60 health is made up for by its
+// wins about half of its rounds against 1 to 15 others: against one, 70 health is made up for by its
 // pace and by the hits it shrugs off (BOSS_PACE and BOSS_POISE in fighter.js). That holds with every style
 // on; with only martial arts, say, it would win nearly every round, so each round it wins in a row
 // (bossWins) leaves it BOSS_WEAR of its strength, until the others can take it down (issue #949).
-const BOSS_HP = 60, BOSS_HP_MORE = 120, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86, BOSS_WEAR = 0.8;
+const BOSS_HP = 70, BOSS_HP_MORE = 150, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86, BOSS_WEAR = 0.8;
 function applyRoundRules(prev, decided) {
   ladderQueue = [];
   if (cfg.rules !== 'tournament' || teamCount()) tourney = null;
