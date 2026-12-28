@@ -168,7 +168,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'signature-styles': { moves: ['ice', 'fireball', 'blast', 'shuriken', 'clones', 'cross'] },
     'reduce-motion-off': { fx: ['flash'] },
     'slow-motion': { ko: true },
-    items: { item: 'boomerang' },
+    items: { item: 'bomb', moves: ['bomb'] },
     'click-blast': { launched: 1 },
     platforms: { hops: 3 },
     props: { fx: ['planks'] },
@@ -191,8 +191,8 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
   for (const name of [...Object.keys(want), ...Object.keys(nothing)]) assert.ok(gifs.includes(name), name + ' is not a GIF in the list');
   for (const name of Object.keys(nothing)) assert.equal(SHOTS.find(s => s.name === name).shows, undefined, name + ' has shows: pin it in want');
   for (const [name, shows] of Object.entries(want)) assert.deepEqual(SHOTS.find(s => s.name === name).shows, shows, name);
-  // The items clip waits for the boomerang its caption names, not for whatever drops first
-  assert.equal(SHOTS.find(s => s.name === 'items').item.kind, 'boomerang');
+  // The items clip waits for the bomb its caption names, not for whatever drops first
+  assert.equal(SHOTS.find(s => s.name === 'items').item.kind, 'bomb');
 });
 
 test('the recorder records only pictures the list has', () => {
