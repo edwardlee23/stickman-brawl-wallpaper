@@ -1,14 +1,14 @@
-// scripts/publish.mjs (issue #955): what it puts in the upload folder, what it refuses, and that the
-// editor's copy changes only after an upload Steam took whole. Everything runs over temporary
+// scripts/publish.mjs (issues #955 and #994): what it puts in the upload folder, what it refuses, and that the
+// editor's copy changes only after an upload Steam took whole, and never loses an edit. Everything runs over temporary
 // folders, with a script in SteamCMD's place and a server on this machine in Steam's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { prepare, upload } from '../scripts/publish.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/publish.mjs', import.meta.url));
@@ -141,6 +141,12 @@ test('prepare refuses before it writes anything (#955)', (t) => {
   refused({}, /another Workshop item/);
   editor({ version: undefined });
   refused({}, /version/);
+  // In the editor's copy, but not on origin/main, so the upload would go without it (#994)
+  writeFileSync(join(s.editor, 'preview.gif'), 'picture');
+  editor({ preview: 'preview.gif' });
+  refused({}, /preview\.gif.*preview/);
+  editor({ file: 'other.html' });
+  refused({}, /other\.html.*file/);
   editor({});
   writeFileSync(join(s.repo, 'wallpaper', 'main.js'), 'edited\n');
   refused({}, /changes/);
@@ -181,7 +187,129 @@ test("a failed upload leaves the editor's copy alone (#955)", async (t) => {
     await assert.rejects(upload({ ...s, ...quiet, login: 'someone', steamcmd: cmd, api }), why);
     assert.deepEqual(files(s.editor), before, String(why));
   }
-  assert.deepEqual(readdirSync(s.out).sort(), ['content', 'item.vdf'], 'no backup either');
+  assert.deepEqual(readdirSync(s.out).sort(), ['content', 'editor', 'item.vdf'], 'nothing moved to a backup either');
+});
+
+test("an edit made in the editor since --prepare stops the upload before SteamCMD runs (#994)", async (t) => {
+  const s = setUp(t);
+  const { api } = await steam(t, 1);
+  const project = (over) => writeFileSync(join(s.editor, 'project.json'), JSON.stringify({ ...EDITOR_PROJECT, ...over }));
+  for (const [change, named] of [
+    [() => project({ title: 'Edited', contentrating: 'Everyone' }), /changed project\.json.*--prepare again/],
+    [() => writeFileSync(join(s.editor, 'preview.gif'), 'picture'), /added preview\.gif.*--prepare again/],
+    [() => rmSync(join(s.editor, 'main.js')), /removed main\.js.*--prepare again/],
+  ]) {
+    prepare({ ...s, note: NOTE });
+    change();
+    const edited = files(s.editor);
+    await assert.rejects(upload({ ...s, ...quiet, login: 'someone', steamcmd: steamcmd(s.root), api }), named);
+    assert.equal(readdirSync(s.root).includes('args.json'), false, 'SteamCMD did not run');
+    assert.deepEqual(files(s.editor), edited);
+  }
+});
+
+test('an edit made during the upload is left in place, and the message says the item is live (#994)', async (t) => {
+  const s = setUp(t);
+  prepare({ ...s, note: NOTE });
+  const { api } = await steam(t, bytes(join(s.out, 'content')));
+  const log = () => writeFileSync(join(s.editor, 'main.js'), 'edited\n');   // Called while SteamCMD runs
+  await assert.rejects(upload({ ...s, ...quiet, log, login: 'someone', steamcmd: steamcmd(s.root), api }), /item is live.*changed main\.js/);
+  assert.equal(read(s.editor, 'main.js'), 'edited\n');
+  assert.equal(json(s.editor, 'project.json').version, 13);
+});
+
+// The folder the message of a failed update names as the backup
+const backupIn = (message) => message.match(/is in (.+)$/)[1];
+
+test("an editor's copy that cannot be updated is put back, and the message says the item is live (#994)", async (t) => {
+  const s = setUp(t), before = files(s.editor), locked = join(s.editor, 'main.js');
+  prepare({ ...s, note: NOTE });
+  const { api } = await steam(t, bytes(join(s.out, 'content')));
+  chmodSync(locked, 0o444);
+  await assert.rejects(upload({ ...s, ...quiet, login: 'someone', steamcmd: steamcmd(s.root), api }), (err) => {
+    assert.match(err.message, /item is live.*main\.js.*put back as it was/);
+    assert.deepEqual(files(backupIn(err.message)), before);
+    return true;
+  });
+  assert.deepEqual(files(s.editor), before, 'removed.js is back and added.js is gone');
+});
+
+test('an unchanged file that is read-only does not stop the update (#994)', async (t) => {
+  const s = setUp(t), locked = join(s.editor, 'index.html');
+  prepare({ ...s, note: NOTE });
+  const { api } = await steam(t, bytes(join(s.out, 'content')));
+  chmodSync(locked, 0o444);
+  await upload({ ...s, ...quiet, login: 'someone', steamcmd: steamcmd(s.root), api });
+  assert.deepEqual(files(s.editor), files(join(s.out, 'content')));
+});
+
+test("an editor's copy that cannot be put back either still counts as the old version (#994)", async (t) => {
+  const s = setUp(t), before = files(s.editor);
+  prepare({ ...s, note: NOTE });
+  const { api } = await steam(t, bytes(join(s.out, 'content'))), cmd = steamcmd(s.root);
+  // The disk takes one more file in the editor's copy and then none
+  const write = fs.writeFileSync;
+  let room = 1;
+  t.mock.method(fs, 'writeFileSync', (full, ...rest) => {
+    if (full.startsWith(s.editor) && room-- <= 0) throw new Error('disk full');
+    return write(full, ...rest);
+  });
+  await assert.rejects(upload({ ...s, ...quiet, login: 'someone', steamcmd: cmd, api }), (err) => {
+    assert.match(err.message, /item is live.*disk full.*could not be put back/);
+    assert.deepEqual(files(backupIn(err.message)), before);
+    return true;
+  });
+  // project.json is written last, so its version never says that a half new copy is up to date
+  assert.equal(json(s.editor, 'project.json').version, 13);
+});
+
+test('a prepare that stops halfway leaves nothing to upload (#994)', async (t) => {
+  const s = setUp(t);
+  prepare({ ...s, note: NOTE });
+  // A folder in the place of a file cannot be written over
+  rmSync(join(s.out, 'content', 'main.js'));
+  mkdirSync(join(s.out, 'content', 'main.js'));
+  assert.throws(() => prepare({ ...s, note: NOTE }));
+  assert.equal(readdirSync(s.out).includes('item.vdf'), false);
+  const { api } = await steam(t, 1);
+  await assert.rejects(upload({ ...s, ...quiet, login: 'someone', steamcmd: steamcmd(s.root), api }), /--prepare first/);
+});
+
+test('the command line says what was prepared, what the editor keeps, and where the backup is (#994)', (t) => {
+  const s = setUp(t), before = files(s.editor);
+  // The script publishes the repository it is in, so it runs from the one made here
+  mkdirSync(join(s.origin, 'scripts'));
+  copyFileSync(SCRIPT, join(s.origin, 'scripts', 'publish.mjs'));
+  git(s.origin, 'add', '.');
+  git(s.origin, 'commit', '-qm', 'script');
+  git(s.repo, 'pull', '-q');
+  writeFileSync(join(s.root, 'note.txt'), NOTE);
+  // Loaded first by every node started here: it is Steam for the script, and SteamCMD where node is run in its place
+  const content = join(s.out, 'content'), stand = join(s.root, 'stand-in.mjs');
+  writeFileSync(stand, `import fs from 'node:fs';
+if (process.argv.includes('+quit')) { fs.writeSync(1, 'Success.\\n'); process.exit(0); }
+globalThis.fetch = async () => {
+  const size = fs.readdirSync(${JSON.stringify(content)}).reduce((n, f) => n + fs.statSync(${JSON.stringify(content + '/')} + f).size, 0);
+  return Response.json({ response: { publishedfiledetails: [{ file_size: String(size) }] } });
+};\n`);
+  const run = (...args) => spawnSync(process.execPath, [join(s.repo, 'scripts', 'publish.mjs'), ...args,
+    '--out', s.out, '--editor', s.editor, '--steamcmd', process.execPath],
+  { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '--import=' + pathToFileURL(stand).href } });
+  const prepared = run('--prepare', '--note', join(s.root, 'note.txt'));
+  assert.equal(prepared.stderr, '');
+  assert.equal(prepared.stdout, `Version 14, from origin/main at ${git(s.origin, 'rev-parse', 'HEAD').slice(0, 7)}, is in ${s.out}
+Against the last upload:
+  added added.js
+  changed main.js
+  changed project.json
+  removed removed.js
+The editor's value stands, and wallpaper/project.json has another: tags
+`);
+  const sent = run('--upload', '--login', 'someone');
+  assert.equal(sent.stderr, '');
+  assert.match(sent.stdout, /^Success\.\nUploaded\. /);
+  assert.deepEqual(files(backupIn(sent.stdout.trim())), before);
+  assert.deepEqual(files(s.editor), files(content));
 });
 
 test('the command line wants one mode and what that mode needs (#955)', (t) => {

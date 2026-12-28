@@ -214,11 +214,17 @@ and `docs/images/` recorded again must come out byte for byte the same.
      this repository's settings and translations, the editor copy's other
      fields, its `version` one higher. Look at the files it lists as changed
      since the last upload, and copy a field it says the editor has another
-     value for back into `wallpaper/project.json`.
+     value for back into `wallpaper/project.json`. It refuses when `file` or
+     `preview` names a file that `wallpaper/` on `origin/main` lacks: commit
+     and merge a new preview picture first.
   4. `node scripts/publish.mjs --upload --login <name>` sends it, checks that
      Steam reports the folder's size, and then updates the editor's copy, whose
-     old files it keeps in the upload folder. When it fails, the editor's copy
-     is as it was. The title, description, tags, visibility and preview image on
+     old files it keeps in the upload folder. It sends nothing when a file in
+     that copy changed since `--prepare` (#994): prepare again. When the upload
+     fails, the editor's copy is as it was. When the item is live but the copy
+     could not be updated, the script fails and says so, with what stopped it
+     and where the backup is; it puts the copy back as it was, or says that it
+     could not. The title, description, tags, visibility and preview image on
      the item's page stay as they are: change those from the editor.
 
   Folders elsewhere are given with `--out`, `--editor` and `--steamcmd`, or

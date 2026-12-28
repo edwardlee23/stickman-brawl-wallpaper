@@ -9,6 +9,10 @@
 // project.json that this repository does not hold; the copy also stands for the last upload, so it
 // is changed only once Steam has the new one whole.
 //
+// --prepare keeps that copy as it found it in the upload folder's editor/. --upload sends nothing
+// when the copy is no longer the same, since the folder would lack what was edited there, and
+// editor/ becomes the backup when the copy is updated.
+//
 // SteamCMD signs in with the login it has cached: run `steamcmd +login <name>` by hand once.
 // Nothing here asks for a password or writes the name down.
 //
@@ -39,6 +43,7 @@ const USAGE = `usage: node scripts/publish.mjs --prepare --note <file> [--out <f
        node scripts/publish.mjs --upload --login <name> [--out <folder>] [--editor <folder>] [--steamcmd <file>]`;
 
 const readProject = dir => JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
+const keptCopy = out => path.join(out, 'editor');
 
 // A folder's files: a map of each one's path under it, with forward slashes, to its bytes
 function readFiles(dir) {
@@ -48,16 +53,35 @@ function readFiles(dir) {
   }));
 }
 
+// What to do to the files in old to have those in now, a line each; none when they are the same
+function differences(old, now) {
+  return [...new Set([...old.keys(), ...now.keys()])].sort().flatMap(n =>
+    !old.has(n) ? 'added ' + n : !now.has(n) ? 'removed ' + n : now.get(n).equals(old.get(n)) ? [] : 'changed ' + n);
+}
+
 // Makes dir hold those files and no other. project.json comes last: its version is what says that
-// a copy is up to date, so one that stopped halfway still counts as the old one.
+// a copy is up to date, so one that stopped halfway still counts as the old one. A file that is
+// right already is not written, so a locked one stops nothing that need not change it.
 function writeFiles(dir, files) {
   fs.mkdirSync(dir, { recursive: true });
-  for (const name of readFiles(dir).keys()) if (!files.has(name)) fs.rmSync(path.join(dir, name));
+  const there = readFiles(dir);
+  for (const name of there.keys()) if (!files.has(name)) fs.rmSync(path.join(dir, name));
   const last = name => name === 'project.json';
   for (const name of [...files.keys()].sort((a, b) => last(a) - last(b))) {
+    if (there.get(name)?.equals(files.get(name))) continue;
     const full = path.join(dir, name);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, files.get(name));
+  }
+}
+
+// Turns dir from the files in old into those in now, or back when that fails, and says which in the error
+function replaceFiles(dir, old, now) {
+  try { writeFiles(dir, now); } catch (err) {
+    try { writeFiles(dir, old); } catch (again) {
+      throw new Error(`${err.message}. It could not be put back (${again.message}): copy the backup over it`);
+    }
+    throw new Error(err.message + '. It was put back as it was');
   }
 }
 
@@ -83,8 +107,8 @@ function itemVdf(id, content, note) {
   return '"workshopitem"\n{\n' + Object.entries(pairs).map(([k, v]) => `\t"${k}"\t\t"${v}"\n`).join('') + '}\n';
 }
 
-// Builds out/content and out/item.vdf. Returns the commit they come from, the version, what differs
-// from the last upload, and the fields where the editor's value stands against another here.
+// Builds out/content, out/editor and out/item.vdf. Returns the commit they come from, the version,
+// what differs from the last upload, and the fields where the editor's value stands against another here.
 export function prepare({ repo, editor, out, note }) {
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe', maxBuffer: 64 << 20 });
   // They would be left out of the upload without a word
@@ -94,23 +118,30 @@ export function prepare({ repo, editor, out, note }) {
   const names = git('ls-tree', '-r', '-z', '--name-only', commit, 'wallpaper/').toString().split('\0').filter(Boolean);
   const files = new Map(names.map(n => [n.slice('wallpaper/'.length), git('show', commit + ':' + n)]));
 
+  // Read before its project.json is: an edit in between then stops --upload instead of being missed
+  const old = readFiles(editor);
   const ours = JSON.parse(files.get('project.json')), theirs = readProject(editor);
   if (theirs.workshopid !== ours.workshopid) throw new Error(editor + ' is the copy of another Workshop item, ' + theirs.workshopid);
   if (!Number.isInteger(theirs.version)) throw new Error(editor + ' has no version in its project.json');
   const project = mergeProject(ours, theirs);
+  // The editor's value stands in these, but the files are the repository's
+  for (const field of ['file', 'preview']) {
+    if (project[field] && !files.has(project[field])) {
+      throw new Error(`wallpaper/ on origin/main has no ${project[field]}, which project.json names as its ${field}; ` +
+        'commit and merge that file, or name another in the editor');
+    }
+  }
   files.set('project.json', Buffer.from(JSON.stringify(project, null, '\t') + '\n'));
 
   const content = path.join(out, 'content'), vdf = itemVdf(project.workshopid, content, note);
   // item.vdf goes first and comes last: --upload finds none beside a folder that was left half built
   fs.rmSync(path.join(out, 'item.vdf'), { force: true });
   writeFiles(content, files);
+  writeFiles(keptCopy(out), old);
   fs.writeFileSync(path.join(out, 'item.vdf'), vdf);
 
-  const old = readFiles(editor);
-  const changes = [...new Set([...files.keys(), ...old.keys()])].sort().flatMap(n =>
-    !old.has(n) ? 'added ' + n : !files.has(n) ? 'removed ' + n : files.get(n).equals(old.get(n)) ? [] : 'changed ' + n);
   const kept = Object.keys(ours).filter(k => k !== 'general' && JSON.stringify(ours[k]) !== JSON.stringify(project[k]));
-  return { commit, version: project.version, changes, kept };
+  return { commit, version: project.version, changes: differences(old, files), kept };
 }
 
 // Runs SteamCMD, passing on what it prints, and throws unless it says that the item went up. Its
@@ -136,14 +167,16 @@ async function reportedSize(id, api) {
 
 // Sends what prepare built, then updates the editor's copy. steamcmd is the command as a list, the
 // program first; api and wait are where to ask Steam for the size and the ms between two askings.
-// Returns the folder that holds the editor's copy as it was.
+// Returns the folder that holds the editor's copy as it was. An error after Steam has the item whole
+// says that it is live, and where that folder is.
 export async function upload({ out, editor, login, steamcmd, api = API, wait = ASK_WAIT, log = text => process.stdout.write(text) }) {
-  const vdf = path.join(out, 'item.vdf'), content = path.join(out, 'content');
-  if (!fs.existsSync(vdf)) throw new Error('nothing to upload in ' + out + '; run --prepare first');
-  const next = readProject(content), now = readProject(editor);
-  if (next.workshopid !== now.workshopid || next.version !== now.version + 1) {
-    throw new Error("the folder was not prepared from the editor's copy as it is now, or is uploaded already; run --prepare again");
-  }
+  const vdf = path.join(out, 'item.vdf'), content = path.join(out, 'content'), kept = keptCopy(out);
+  // An upload that went through has moved the kept copy, so the same folder does not go up twice
+  if (!fs.existsSync(vdf) || !fs.existsSync(kept)) throw new Error('nothing to upload in ' + out + '; run --prepare first');
+  const id = readProject(content).workshopid, old = readFiles(kept);
+  const edits = () => differences(old, readFiles(editor)).join(', ');
+  const early = edits();
+  if (early) throw new Error(`the editor's copy is not as --prepare found it (${early}); run --prepare again`);
   // On a failed command SteamCMD would otherwise wait at its own prompt
   await runSteamcmd(steamcmd, ['+@ShutdownOnFailedCommand', '1', '+@NoPromptForPassword', '1',
     '+login', login, '+workshop_build_item', vdf, '+quit'], log);
@@ -152,16 +185,25 @@ export async function upload({ out, editor, login, steamcmd, api = API, wait = A
   let reported;
   for (let i = 0; i < ASKS && reported !== size; i++) {
     if (i) await sleep(wait);
-    reported = await reportedSize(next.workshopid, api);
+    reported = await reportedSize(id, api);
   }
   if (reported !== size) {
     throw new Error(`SteamCMD uploaded the item, but Steam reports ${reported} bytes and the folder has ${size}; ` +
       "look at the item's page. The editor's copy is as it was, so --upload can run again.");
   }
   // One folder an upload, half a megabyte each and never written over; they are the owner's to delete
-  const backup = path.join(out, 'editor-' + new Date().toISOString().replace(/[:.]/g, '-'));
-  writeFiles(backup, readFiles(editor));
-  writeFiles(editor, files);
+  const stamped = path.join(out, 'editor-' + new Date().toISOString().replace(/[:.]/g, '-'));
+  let backup = kept;
+  try {
+    const late = edits();
+    if (late) throw new Error(`it changed during the upload (${late}) and was left alone`);
+    fs.renameSync(kept, stamped);
+    backup = stamped;
+    replaceFiles(editor, old, files);
+  } catch (err) {
+    throw new Error(`The item is live on Steam, but the editor's copy was not updated: ${err.message}. ` +
+      `Once that is settled, run --prepare and --upload again. The copy as --prepare found it is in ${backup}`);
+  }
   return { backup };
 }
 
