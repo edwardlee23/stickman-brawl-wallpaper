@@ -192,14 +192,36 @@ and `docs/images/` recorded again must come out byte for byte the same.
 - Dependabot checks GitHub Actions (and npm, once a dependency exists) weekly,
   after a 7-day cooldown. Minor and patch updates merge themselves once
   `check` passes; majors wait for a person.
-- There is no release process yet. Workshop uploads are done by hand from
-  Wallpaper Engine's editor. The Workshop item is
+- An update goes to the Workshop by hand, with `scripts/publish.mjs` (#955) or
+  from Wallpaper Engine's editor. The Workshop item is
   https://steamcommunity.com/sharedfiles/filedetails/?id=3845187060, and
   `workshopid` in `project.json` points the editor at it, so an upload
   updates that item instead of making a new one. The editor uploads from its
   own copy under `wallpaper_engine\projects\myprojects\`, not from the
   repository, and rewrites that copy's `project.json` in its own key order.
-  To publish an update:
+  To publish with the script, from a clean checkout:
+  1. Once on a machine: `winget install --id Valve.SteamCMD --exact`, then
+     `steamcmd +login <name>` in a terminal, which asks for the password and
+     keeps the login. The script never asks for it. Never write the login name
+     in the repository.
+  2. Write the change note to a file outside the repository, without a double
+     quote or a backslash.
+  3. `node scripts/publish.mjs --prepare --note <file>` builds the upload folder
+     (`~/workshop-upload/stickman-brawl`) from `wallpaper/` on `origin/main`:
+     this repository's settings and translations, the editor copy's other
+     fields, its `version` one higher. Look at the files it lists as changed
+     since the last upload, and copy a field it says the editor has another
+     value for back into `wallpaper/project.json`.
+  4. `node scripts/publish.mjs --upload --login <name>` sends it, checks that
+     Steam reports the folder's size, and then updates the editor's copy, whose
+     old files it keeps in the upload folder. When it fails, the editor's copy
+     is as it was. The title, description, tags, visibility and preview image on
+     the item's page stay as they are: change those from the editor.
+
+  Folders elsewhere are given with `--out`, `--editor` and `--steamcmd`, or
+  `WORKSHOP_UPLOAD`, `WALLPAPER_COPY` and `STEAMCMD` in the environment.
+
+  To publish from the editor instead:
   1. Copy the changed files from `wallpaper/` into that copy, keeping the
      copy's `workshopid`.
   2. Upload from the editor.
@@ -235,6 +257,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `scripts/record-settings.mjs`, `scripts/settings-shots.mjs` | Record `docs/images/` from the list of pictures, the same way. |
 | `scripts/bench.mjs` | Times frames (update, render, paint) at 1080p and 4K with every heavy setting on; needs Playwright. |
 | `scripts/serve.mjs` | Serves `wallpaper/` on 127.0.0.1 for a browser; the recorders and the benchmark use it too. |
+| `scripts/publish.mjs` | Builds the Workshop upload from `origin/main`, and sends it with SteamCMD. |
 | `scripts/check-syntax.mjs` | Syntax check of every module, the first step of `npm run check`. |
 | `scripts/soak.mjs` | Runs the soak test's matrix (`tests/soak.mjs`), whole or one case. |
 | `scripts/mutate.mjs`, `scripts/mutate-hooks.mjs`, `scripts/mutate-accepted.json` | The mutation runner; its test reporter and coverage; the survivors that need no test, with the reason for each. |
