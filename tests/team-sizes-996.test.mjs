@@ -81,14 +81,36 @@ test('a fighter that changes team changes color with it, and only as a round sta
   assert.ok(changed > 0);
 });
 
-test('Survival keeps a winner its health, whatever team it is in next', () => {
-  const game = load('teams', 5, { roundrules: v('survival') });
-  const before = teamsOf(game);
-  for (const f of game.fighters) f.hp = 40 + f.id;
-  win(game, 0);
-  game.newRound(true);
-  assert.notDeepEqual(teamsOf(game), before);
-  for (const f of game.fighters) assert.equal(f.hp, before[f.id] === 0 ? 40 + f.id : 100, '#' + (f.id + 1));
+// The color is the winner a viewer sees, so the wounds may not pass to the team it beat (issue #1016)
+test('Survival leaves the wounds with the color that won, whoever is in it next', () => {
+  let changed = 0, lost = 0;
+  for (const signature of [false, true]) for (const [mode, teams] of MODES) for (const n of COUNTS) {
+    const game = load(mode, n, { roundrules: v('survival'), signaturestyles: v(signature) }), sides = Math.min(teams, n);
+    for (let round = 0; round < 8 * sides; round++) {
+      // Now a larger team wins, now a smaller one
+      const won = (round + Math.floor(round / sides)) % sides, before = game.fighters, at = [mode, n + ' fighters', signature ? 'styles' : 'no styles', 'round ' + (round + 1)].join(', ');
+      const team = before.filter(f => f.team === won);
+      for (const f of before) f.hp = 40 + f.id;
+      // One of the winners is below 15%, which is restored, and one is knocked out
+      if (team.length > 2) { team[0].hp = 14; team[1].W = team[1].joints(); team[1].hp = 0; team[1].ko(0, 0); }
+      win(game, won);
+      game.newRound(true);
+      for (const f of game.fighters) f.hp = Math.round(f.hp * 1e6) / 1e6;   // A share of the health carried over may be a rounding off
+      const kept = team.filter(f => f.alive && f.hp >= 15), next = game.fighters.filter(f => f.team === won);
+      const wounded = game.fighters.filter(f => f.hp < 100), stays = f => before[f.id].team === won;
+      assert.ok(wounded.every(f => f.team === won), at + ': wounded in another color');
+      // A smaller team has no room for one of the healths; a larger one's extra fighter is at full health
+      assert.equal(wounded.length, Math.min(kept.length, next.length), at);
+      const hps = wounded.map(f => f.hp);
+      assert.equal(new Set(hps).size, hps.length, at + ': one health twice');
+      for (const hp of hps) assert.ok(kept.some(f => f.hp === hp), at + ': ' + hp);
+      for (const f of kept) if (game.fighters[f.id].team === won) assert.equal(game.fighters[f.id].hp, f.hp, at + ': #' + (f.id + 1) + ' keeps its own');
+      // Those new to the color take over the wounds of those who left before a mate who was restored does
+      if (wounded.some(f => stays(f) && !kept.includes(before[f.id]))) { lost++; assert.ok(next.every(f => stays(f) || f.hp < 100), at); }
+      if (kept.some(f => game.fighters[f.id].team !== won)) changed++;
+    }
+  }
+  assert.ok(changed > 0 && lost > 0, 'both kinds of change were seen: ' + changed + ', ' + lost);
 });
 
 test('the score counts for the color that won, and names, head gear and main styles stay with the number', () => {
