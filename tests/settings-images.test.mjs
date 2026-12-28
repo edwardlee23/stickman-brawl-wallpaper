@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { source } from './load-main.mjs';
+import { loadMain, source } from './load-main.mjs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
 import { fileOf, parseNames, musicFrame, fixedDate, SHOWS, tilePictures } from '../scripts/record-settings.mjs';
 
@@ -72,7 +72,7 @@ const TILE_FIELDS = SHOT_FIELDS.filter(k => !['name', 'tiles', 'secs', 'shows'].
 // The move ids and item kinds main.js has, for the item and shows fields (#466)
 const MAIN = source;   // Every module, as the tests' loader runs them (#620)
 const MOVE_IDS = new Set([...MAIN.matchAll(/\bid: '(\w+)'/g)].map(m => m[1]));
-const ITEM_KINDS = JSON.parse(MAIN.match(/const ITEM_KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+const ITEM_KINDS = [...loadMain({ expose: 'window.__kinds = ITEM_KINDS;' }).window.__kinds];
 
 // What is wrong with a shot, as a list of messages; empty when nothing is
 function shotProblems(shot) {

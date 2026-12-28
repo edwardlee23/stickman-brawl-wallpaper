@@ -19,10 +19,7 @@ import { path, ink, lineInk } from './render.js';
 cfg.items = false;
 const items = [];
 let itemTimer = null;        // Seconds to the next drop; null until the setting is first on in a round
-const ITEM_KINDS = ['staff', 'boomerang', 'heart'];
 const ITEM_HOLD = new Set(['idle', 'air', 'attack', 'hit', 'block']);   // States an item can be picked up in
-// Half the width an item is drawn at (drawItems)
-const itemHalf = it => (it.kind === 'staff' ? 18 : 9);
 const STAFF_LEN = 26, STAFF_USES = 3, HEART_HP = 30 /* % of full health */, BOOMERANG_COL = '#d9a066';
 // It slows to a stop at 1 s, so it reaches speed / 2 px out: 600 reaches the end of its range
 const BOOMERANG = { id: 'boomerang', type: 'boomerang', style: 'items', range: [70, 300], dmg: 6, speed: 600 };
@@ -44,8 +41,8 @@ function clearItems(drop) {
   if (!drop) return;
   for (const f of fighters) {
     f.held = null;
-    if (f.state === 'attack' && f.move && f.move.type === 'boomerang' && !f.md.t0) f.endMove();
-    if (f.state === 'attack' && f.move && f.move.staff) f.move = withStaff(f, f.move);
+    if (f.state === 'attack' && f.move && ITEMS[f.move.type] && !f.md.t0) f.endMove();
+    if (f.state === 'attack' && f.move && toolOf(f.move)) f.move = withStaff(f, f.move);
   }
   for (let i = shots.length - 1; i >= 0; i--) if (shots[i].kind === 'boomerang') { burst(shots[i]); shots.splice(i, 1); }
 }
@@ -86,32 +83,104 @@ function staffUsable() {
 function martialOn(s) {
   return cfg.styles[s] || !Object.values(cfg.styles).some(Boolean);
 }
-// The move a fighter makes of a queued one: a strike becomes a staff strike while it holds
-// a staff with strikes left, and a staff strike queued, or chained on in a combo (#462), once the
-// staff is used up becomes the bare move again.
-// A kick, knee or elbow becomes a staff swing of its own style, so no turned-off style shows;
-// given the distance to the target, one of the swings that reach it from there (#582).
-function withStaff(f, m, dist) {
-  const staff = staffInHand(f);
-  if (staff && m && !m.type && !m.grab && !m.staff) {
-    const near = dist === undefined ? [] : STAFF_STRIKES.filter(id => dist >= STAFF_MOVE[id].range[0] && dist <= STAFF_MOVE[id].range[1]);
-    return STAFF_MOVE[m.id] || Object.assign(Object.create(STAFF_MOVE[pick(near.length ? near : STAFF_STRIKES)]), { style: m.style, bare: m });
-  }
-  if (!staff && m && m.staff) return m.bare || Object.getPrototypeOf(m);
-  return m;
+// The bare strike m as a staff strike: a punch is its own; a kick, knee or elbow becomes a swing of
+// its own style, so no turned-off style shows; given the distance to the target, one of the swings
+// that reach it from there (#582).
+function staffSwing(m, dist) {
+  const near = dist === undefined ? [] : STAFF_STRIKES.filter(id => dist >= STAFF_MOVE[id].range[0] && dist <= STAFF_MOVE[id].range[1]);
+  return STAFF_MOVE[m.id] || Object.assign(Object.create(STAFF_MOVE[pick(near.length ? near : STAFF_STRIKES)]), { style: m.style, bare: m });
 }
-// Whether f swings a staff: one held with strikes left, its styles on
-function staffInHand(f) {
-  return !!(f.held && f.held.kind === 'staff' && f.held.n > 0 && staffUsable());
-}
-// Every move m can be thrown as by f, as withStaff turns it: with a staff, the staff strike a
-// punch becomes, or each staff swing a kick, knee or elbow can become; else m as withStaff
-// leaves it. A meet or a parry counter chooses among these by their own reach and wind-up, not
-// the bare move's, which a staff swing does not share (#689)
-function staffForms(f, m) {
-  if (!staffInHand(f) || !m || m.type || m.grab || m.staff) return [withStaff(f, m)];
+// Every staff strike it can become: a punch its own, a kick, knee or elbow each of them
+function staffSwings(m) {
   if (STAFF_MOVE[m.id]) return [STAFF_MOVE[m.id]];
   return STAFF_STRIKES.map(id => Object.assign(Object.create(STAFF_MOVE[id]), { style: m.style, bare: m }));
+}
+
+// Each kind of item, and all that differs between them. A tool is swung in place of bare strikes and
+// a throwable thrown once; the heart is used up as it is touched.
+//   half         half the width it is drawn at on the ground
+//   usable()     whether anyone can use one now: else none drops, lies in a drop's place or stays in a hand
+//   wants(f)     whether f picks one up, or walks to one
+//   take(f)      what the pick-up does; glow, the color and number of its sparks
+//   draw(x, y)   draws it lying or falling, its middle at x, y
+//   hold(J, f)   draws it in the hand of f, whose joints are drawn at J
+//   swing(m, dist), swings(m)   a tool's: the strike a bare strike m becomes, and each it can become
+//   tip(J, hit, k), hits        a tool's: the point k of the way along it from the hand hit, and the
+//                               ks of the points it hits with, the tip first
+//   thrown, release(f, H)       a throwable's: its move, and the throw itself, from the hand at H
+const carried = (kind, n) => ({
+  usable: () => true,
+  wants: f => !f.held && ITEMS[kind].usable(),
+  take: f => { f.held = { kind, n }; },
+  glow: ['#ffe28a', 6],
+});
+const ITEMS = {
+  staff: {
+    ...carried('staff', STAFF_USES), half: 18, usable: staffUsable,
+    swing: staffSwing, swings: staffSwings, tip: staffTip, hits: STAFF_HITS,
+    draw(x, y) {
+      ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
+      path({ x: x - 18, y: y + 3 }, { x: x + 18, y: y - 3 });
+    },
+    // Along the forearm of the striking (or front) hand
+    hold(J, f) {
+      const hit = f.move && f.move.staff ? f.move.hit : 'hF', H = J[hit], T = staffTip(J, hit);
+      ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
+      path({ x: H.x - (T.x - H.x) * 0.35, y: H.y - (T.y - H.y) * 0.35 }, T);
+    },
+  },
+  boomerang: {
+    ...carried('boomerang'), half: 9, thrown: BOOMERANG, release: throwBoomerang,
+    draw(x, y) {
+      ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 3;
+      boomerangPath(x, y, -Math.PI / 2, 9);
+    },
+    hold(J) {
+      ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 2.5;
+      boomerangPath(J.hF.x, J.hF.y, -Math.PI / 2, 7);
+    },
+  },
+  heart: {
+    half: 9, usable: () => true, wants: f => f.hp < f.maxHp, glow: ['#ff6b8a', 10],
+    take: f => { f.hp = Math.min(f.maxHp, f.hp + f.maxHp * HEART_HP / 100); },
+    draw(x, y) {
+      ctx.fillStyle = '#ff6b8a'; ctx.strokeStyle = ink('#ffffff'); ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 6);
+      ctx.bezierCurveTo(x - 9, y - 1, x - 5, y - 8, x, y - 3);
+      ctx.bezierCurveTo(x + 5, y - 8, x + 9, y - 1, x, y + 6);
+      ctx.fill(); ctx.stroke();
+    },
+  },
+};
+const ITEM_KINDS = Object.keys(ITEMS);
+const itemHalf = it => ITEMS[it.kind].half;
+
+// The tool strike m is swung with, by its kind, or null for a bare one
+const toolOf = m => (m.staff ? 'staff' : null);
+// The tool f swings, by its kind: one held with strikes left, its styles on; or null
+function toolInHand(f) {
+  return f.held && f.held.n > 0 && ITEMS[f.held.kind].usable() ? f.held.kind : null;
+}
+// The points tool strike m hits with, of a body with joints J, tip first; null for a bare strike
+function toolPoints(J, m) {
+  const tool = ITEMS[toolOf(m)];
+  return tool ? tool.hits.map(k => tool.tip(J, m.hit, k)) : null;
+}
+// The move a fighter makes of a queued one: a strike becomes a tool's strike (withStaff's name is from
+// when the staff was the only one) while it holds a tool with strikes left, and a tool's strike queued,
+// or chained on in a combo (#462), once that tool is used up becomes the bare move again.
+function withStaff(f, m, dist) {
+  const tool = toolInHand(f);
+  if (m && toolOf(m) && toolOf(m) !== tool) m = m.bare || Object.getPrototypeOf(m);
+  return tool && m && !m.type && !m.grab && !toolOf(m) ? ITEMS[tool].swing(m, dist) : m;
+}
+// Every move m can be thrown as by f, as withStaff turns it: with a tool, each strike of the tool it
+// can become; else m as withStaff leaves it. A meet or a parry counter chooses among these by their
+// own reach and wind-up, not the bare move's, which a tool's strike does not share (#689)
+function staffForms(f, m) {
+  const tool = toolInHand(f);
+  return !tool || !m || m.type || m.grab || toolOf(m) ? [withStaff(f, m)] : ITEMS[tool].swings(m);
 }
 // With no enemy close, an idle fighter walks to the nearest item it can use
 function seekItem(f, dt) {
@@ -121,7 +190,7 @@ function seekItem(f, dt) {
   for (const e of fighters) if (e.alive && e.state !== 'wait' && isEnemy(f, e) && Math.abs(e.x - f.x) < 130 && Math.abs(e.z - f.z) < 30) return;
   let best = null, bd = 320;
   for (const it of items) {
-    if (it.kind === 'heart' ? f.hp >= f.maxHp : f.held || (it.kind === 'staff' && !staffUsable())) continue;
+    if (!ITEMS[it.kind].wants(f)) continue;
     // One resting on another surface (a platform, or the floor below one) is out of reach
     if (it.rest && ledgeOf(it) !== mine) continue;
     const d = Math.abs(it.x - f.x) + Math.abs(it.z - f.z);
@@ -133,39 +202,42 @@ function seekItem(f, dt) {
   f.vx = approach(f.vx, Math.abs(dx) > 4 ? f.facing * 110 : 0, 1200 * dt);
   f.vz = approach(f.vz, clamp((best.z - f.z) * 4, -45, 45), 600 * dt);
 }
-// The boomerang move, a special as those in specials.js, whose table names it
-function u_boomerang(f, dt) {
+// The throw of a held item, a special as those in specials.js, whose table names it
+function u_throw(f, dt) {
   const md = f.md, t = f.target, ledge = f.standingLedge();
   if (t && t.alive) f.facing = sgn(t.x - f.x);
   f.vx = approach(f.vx, 0, 700 * dt);
   f.keepOnLedge(ledge, dt);
-  const R = REACH.boomerang, [pose, hand] = R.aims[0];
+  const [pose, hand] = REACH[f.move.type].aims[0];
   if (!md.t0) {
     lerpPose(f.pose, pose, Math.min(1, dt * 20), f.pose);
     if (f.st >= 0.16 && f.W) {
       md.t0 = f.st; f.held = null;
-      const s = f.castShot(f.W[hand], 'boomerang', BOOMERANG.speed, R.spread);
-      // Slowing to a stop at 1 s, the outbound flight rises half its upward speed. On the short
-      // world of a large figure size a steep throw at a high target would leave the top of the
-      // screen, where a shot bursts, so it is flattened to turn back 10 px below it (issue #348).
-      // A throw toward a near side wall is slowed along its line, so it turns back 10 px inside
-      // the wall and comes no lower than it would have (#423)
-      s.vy = Math.max(s.vy, -2 * Math.max(0, s.y - 10));
-      const room = 2 * Math.max(0, s.vx > 0 ? worldW - 10 - s.x : s.x - 10);
-      if (Math.abs(s.vx) > room) { const k = room / Math.abs(s.vx); s.vx *= k; s.vy *= k; }
-      Object.assign(s, { col: BOOMERANG_COL, life: 2.6, age: 0, v0x: s.vx, v0y: s.vy });
+      ITEMS[f.move.type].release(f, f.W[hand]);
       sfx('toss', f.x);
-      // Its outbound flight, from the hand to where it turns back (half its starting speed, as
-      // it slows to a stop at 1 s), or to where it would burst first: only an enemy along it
-      // reacts (#461). The way back retraces it toward the thrower.
-      const p = shotPath(s), out = Math.min(R.out(), Math.hypot(s.vx, s.vy) / 2), len = Math.hypot(p.E.x - p.O.x, p.E.y - p.O.y);
-      if (len > out) p.E = { x: p.O.x + (p.E.x - p.O.x) * out / len, y: p.O.y + (p.E.y - p.O.y) * out / len };
-      f.warn(9999, false, false, [p]);
     }
   } else {
     lerpPose(f.pose, MOVE_BY.jab.A, Math.min(1, dt * 25), f.pose);
     if (f.st - md.t0 > 0.3) f.endMove();
   }
+}
+function throwBoomerang(f, H) {
+  const R = REACH.boomerang, s = f.castShot(H, 'boomerang', BOOMERANG.speed, R.spread);
+  // Slowing to a stop at 1 s, the outbound flight rises half its upward speed. On the short
+  // world of a large figure size a steep throw at a high target would leave the top of the
+  // screen, where a shot bursts, so it is flattened to turn back 10 px below it (issue #348).
+  // A throw toward a near side wall is slowed along its line, so it turns back 10 px inside
+  // the wall and comes no lower than it would have (#423)
+  s.vy = Math.max(s.vy, -2 * Math.max(0, s.y - 10));
+  const room = 2 * Math.max(0, s.vx > 0 ? worldW - 10 - s.x : s.x - 10);
+  if (Math.abs(s.vx) > room) { const k = room / Math.abs(s.vx); s.vx *= k; s.vy *= k; }
+  Object.assign(s, { col: BOOMERANG_COL, life: 2.6, age: 0, v0x: s.vx, v0y: s.vy });
+  // Its outbound flight, from the hand to where it turns back (half its starting speed, as
+  // it slows to a stop at 1 s), or to where it would burst first: only an enemy along it
+  // reacts (#461). The way back retraces it toward the thrower.
+  const p = shotPath(s), out = Math.min(R.out(), Math.hypot(s.vx, s.vy) / 2), len = Math.hypot(p.E.x - p.O.x, p.E.y - p.O.y);
+  if (len > out) p.E = { x: p.O.x + (p.E.x - p.O.x) * out / len, y: p.O.y + (p.E.y - p.O.y) * out / len };
+  f.warn(9999, false, false, [p]);
 }
 // A boomerang slows, turns at about 1 s and flies back; its thrower catches it. On the way
 // back it heads for the thrower's front hand, at the speed it would have retracing its path:
@@ -183,25 +255,26 @@ function updateItems(dt) {
   if (!cfg.items) { if (items.length || itemTimer !== null) clearItems(true); return; }
   for (const f of fighters) {
     if (!f.held) continue;
-    // It disappears with a knockout; a staff goes once its last strike ends, or once no striking style is on
-    if (!f.alive || (f.held.kind === 'staff' && (f.held.n <= 0 || !staffUsable()) && !(f.move && f.move.staff))) { f.held = null; continue; }
-    // A boomerang is thrown once at a target in range on the same line
+    // It disappears with a knockout; a tool goes once its last strike ends, or once no striking style is on
+    const { usable, thrown } = ITEMS[f.held.kind];
+    if (!f.alive || ((f.held.n <= 0 || !usable()) && !(f.move && toolOf(f.move)))) { f.held = null; continue; }
+    // A throwable is thrown once at a target in range on the same line
     const t = f.target;
-    if (f.held.kind === 'boomerang' && f.state === 'idle' && !f.aloft() && f.cool <= 0 && t && t.alive && t.hittable &&
-        Math.abs(t.z - f.z) < 9 && inReach(f, BOOMERANG, t)) {
+    if (thrown && f.state === 'idle' && !f.aloft() && f.cool <= 0 && t && t.alive && t.hittable &&
+        Math.abs(t.z - f.z) < 9 && inReach(f, thrown, t)) {
       f.facing = sgn(t.x - f.x);
-      f.startMove(BOOMERANG, true);
+      f.startMove(thrown, true);
     }
   }
   if (itemTimer === null) itemTimer = rand(8, 15);
   if (!roundOver && (itemTimer -= dt) <= 0) {
     itemTimer = rand(8, 15);
-    // No staff drops while nobody can use one: it would hold an item slot all round (issue #340).
+    // No tool drops while nobody can use one: it would hold an item slot all round (issue #340).
     // One already down holds none then either (#886)
     // One resting on a ledge holds no slot: only fighters on that ledge reach it, so two there
     // could stop every drop for the rest of the round (issue #591)
-    const staffs = staffUsable();
-    if (items.filter(it => !(it.rest && it.alt > 0) && (staffs || it.kind !== 'staff')).length < 2) spawnItem(pick(staffs ? ITEM_KINDS : ITEM_KINDS.filter(k => k !== 'staff')), rand(40, worldW - 40));
+    const usable = k => ITEMS[k].usable();
+    if (items.filter(it => !(it.rest && it.alt > 0) && usable(it.kind)).length < 2) spawnItem(pick(ITEM_KINDS.filter(usable)), rand(40, worldW - 40));
   }
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
@@ -220,21 +293,15 @@ function updateItems(dt) {
     // Once the round is decided nobody picks one up: Survival would carry a heart taken during
     // the win banner into the next round, and items vanish with the round (issue #314)
     if (roundOver) continue;
-    const y = groundY(it.z) - it.alt - 6;
+    const y = groundY(it.z) - it.alt - 6, kind = ITEMS[it.kind];
     for (const f of fighters) {
       if (!f.alive || f.invis || !f.W || !ITEM_HOLD.has(f.state) || Math.abs(f.z - it.z) > 16) continue;
       if (Math.abs(f.W.hip.x - it.x) > 16 || y < f.W.head.y - 10 || y > groundY(f.z) - f.alt + 6) continue;
       // One at rest on a platform is reached only from its top or above, never through it from below
       if (it.rest && it.alt > 0 && groundY(f.z) - f.alt > groundY(it.z) - it.alt + 0.5) continue;
-      if (it.kind === 'heart') {
-        if (f.hp >= f.maxHp) continue;
-        f.hp = Math.min(f.maxHp, f.hp + f.maxHp * HEART_HP / 100);
-        spawnSparks(it.x, y, '#ff6b8a', 10, true);
-      } else {
-        if (f.held || (it.kind === 'staff' && !staffUsable())) continue;
-        f.held = it.kind === 'staff' ? { kind: 'staff', n: STAFF_USES } : { kind: 'boomerang' };
-        spawnSparks(it.x, y, '#ffe28a', 6, true);
-      }
+      if (!kind.wants(f)) continue;
+      kind.take(f);
+      spawnSparks(it.x, y, ...kind.glow, true);
       sfx('shield', it.x, 0.4);
       items.splice(i, 1);
       break;
@@ -258,41 +325,21 @@ function drawItems() {
     const s = it.rest ? it.alt : platformAlt(x, it.z, groundY(it.z) - it.alt);
     ctx.beginPath(); ctx.ellipse(x, groundY(it.z) - s, 8, 1.8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
-    if (it.kind === 'heart') {
-      ctx.fillStyle = '#ff6b8a'; ctx.strokeStyle = ink('#ffffff'); ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(x, y + 6);
-      ctx.bezierCurveTo(x - 9, y - 1, x - 5, y - 8, x, y - 3);
-      ctx.bezierCurveTo(x + 5, y - 8, x + 9, y - 1, x, y + 6);
-      ctx.fill(); ctx.stroke();
-    } else if (it.kind === 'staff') {
-      ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
-      path({ x: x - 18, y: y + 3 }, { x: x + 18, y: y - 3 });
-    } else {
-      ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 3;
-      boomerangPath(x, y, -Math.PI / 2, 9);
-    }
+    ITEMS[it.kind].draw(x, y, it);
   }
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
-// What a fighter holds: a staff along the forearm of the striking (or front) hand, or a boomerang
+// What a fighter holds, with its holder's fade
 function drawHeld(f) {
   const J = f.V || f.W;
   if (!f.held || !J || !f.alive || f.invis) return;
   ctx.globalAlpha = f.alpha; ctx.lineCap = 'round';
-  if (f.held.kind === 'staff') {
-    const hit = f.move && f.move.staff ? f.move.hit : 'hF', H = J[hit], T = staffTip(J, hit);
-    ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
-    path({ x: H.x - (T.x - H.x) * 0.35, y: H.y - (T.y - H.y) * 0.35 }, T);
-  } else {
-    ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 2.5;
-    boomerangPath(J.hF.x, J.hF.y, -Math.PI / 2, 7);
-  }
+  ITEMS[f.held.kind].hold(J, f);
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 
 export {
-  items, itemHalf, BOOMERANG, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, STAFF_HITS,
-  martialOn, withStaff, staffForms, seekItem, u_boomerang, steerBoomerang, updateItems, boomerangPath,
+  items, itemHalf, BOOMERANG, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, toolOf, toolPoints,
+  martialOn, withStaff, staffForms, seekItem, u_throw, steerBoomerang, updateItems, boomerangPath,
   drawItems, drawHeld
 };
