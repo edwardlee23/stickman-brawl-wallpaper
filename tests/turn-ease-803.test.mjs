@@ -294,9 +294,12 @@ test('#846: a state started late in a step is looked at again in its own first s
 
 test('#846: the drawn body turns round with an ease that turns the game\'s', () => {
   const { f } = stand(600);
-  f.drawn.fac = 0.3; easing(f, { fac: -1 });
-  f.stepFace(DT);
-  assert.equal(f.face, 0.3);
+  // What the drawn body was ahead by as the ease began it closes at the pace of a turn, 20 a second (#962)
+  for (const [ahead, t, face] of [[0, 0, 0.3], [0.6, 0, 0.9], [0.6, 0.02, 0.5], [-0.6, 0.02, 0.1], [0.6, 0.04, 0.3], [1.8, 0.01, 1], [-1.8, 0.01, -1]]) {
+    f.drawn.fac = 0.3; easing(f, { fac: -1, ahead, t });
+    f.stepFace(DT);
+    assert.ok(Math.abs(f.face - face) < 1e-9, ahead + ' ahead, after ' + t + ' s drawn at ' + f.face);
+  }
 });
 
 test('#846: a tumbling body launched between two steps is drawn where it was at once', () => {

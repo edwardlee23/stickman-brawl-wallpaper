@@ -35,6 +35,7 @@ export const TOL = {
   turn: 20,         // A lying body's head moves no farther along x from its hip in a step
   land: 30,         // Degrees a body turns in a step as it settles from a landing: half a turn takes the 9 steps of its ease (ease.js), and its pose eases meanwhile
   snap: 45,         // The hip, head and shoulders move no farther in a step past the body's speed: half a turn eased over 5 steps swings a head 36
+  drawn: 40,        // The same of the drawn body while no ease runs, knockouts included (#962)
   stuck: 12,        // Seconds a fighter may hold one state and spot (outside waiting and the banner)
 };
 
@@ -221,7 +222,7 @@ export function caseName(c) {
   ].join(' ');
 }
 
-export function load(c, seed, patch) {
+export function load(c, seed, patch, look = false) {
   const listeners = {};
   const [width, height] = SIZES[c.size];
   const properties = {
@@ -236,7 +237,7 @@ export function load(c, seed, patch) {
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode + '&seed=' + seed,   // The seed deals the signature styles (#741)
     width, height, seed, expose: EXPOSE, properties, patch,
-    look: false,   // The rules read the game joints, not the drawn pose (#637)
+    look,   // Only the drawn-snap rule reads the drawn pose, and the fight runs a third faster without (#637)
     window: { addEventListener: (t, f) => (listeners[t] ||= []).push(f) },
   });
   const resize = (w, h) => { window.innerWidth = w; window.innerHeight = h; for (const f of listeners.resize || []) f(); };
@@ -757,6 +758,28 @@ INVARIANTS.push({
   },
 });
 
+INVARIANTS.push({
+  id: 'drawn-snap',
+  about: "The drawn body's hip, head and shoulders move no farther in a step than its speed and an ease explain, a knockout included (#962): not a teleport, smoke escape or substitution, nor out of sight",
+  check({ fighters, prev, still, fresh, displaced }) {
+    const out = [];
+    if (still) return out;
+    for (const f of fighters) {
+      const p = prev.get(f);
+      // A ragdoll is judged up to its first step of its own (flown), where it is first drawn: later its points move by themselves
+      if (hipStep(f, p, fresh) === null || !f.V || !p.V || p.flown || f.invis || p.invis || displaced.has(f)) continue;
+      let by = f.state === 'thrown' && p.th ? Math.hypot(f.th.hx - p.th.x, f.th.hy - p.th.y) : Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
+      if (f.rag) for (const k of ['hip', 'head', 'sh']) by = Math.max(by, Math.hypot(f.rag.pts[k].x - f.rag.pts[k].px, f.rag.pts[k].y - f.rag.pts[k].py) * 2);   // Two of its steps in one
+      const most = f.ease ? TOL.snap : TOL.drawn;
+      for (const k of ['hip', 'head', 'sh']) {
+        const d = Math.hypot(f.V[k].x - p.V[k].x, f.V[k].y - p.V[k].y) - by;
+        if (d > most) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' ' + moveOf(p) + ' drawn ' + k + ' moved ' + d.toFixed(1) + ' past its speed in one step');
+      }
+    }
+    return out;
+  },
+});
+
 // The stuck check spans many steps, so it keeps its own record of each fighter. A fighter on a
 // drifting ledge is placed on the ledge, from where the ledge was laid out: carried along, it has
 // not moved (#625)
@@ -782,7 +805,7 @@ INVARIANTS.push({ id: 'stuck', about: 'No fighter holds one state and spot for '
 // { id, step, time, what, last }: last is the stressor's last action before it. With
 // stressRate 0 the fight runs untouched.
 export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20, trace, patch } = {}) {
-  const { game, S, resize, window } = load(c, seed, patch);
+  const { game, S, resize, window } = load(c, seed, patch, !only || only.includes('drawn-snap'));
   const rnd = stream(seed);
   const fails = [];
   const seen = new WeakSet(Array.from(game.fx));
@@ -839,6 +862,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
         state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade, ease: f.ease,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
+        invis: f.invis, flown: !!f.rag && f.rag.age > 0, V: f.V && { hip: { ...f.V.hip }, head: { ...f.V.head }, sh: { ...f.V.sh } },
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,
       });
     }

@@ -24,7 +24,7 @@ import {
   STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, quake
 } from './fx.js';
 import { sfx } from './sound.js';
-import { RAG_H, makeRag, stepRag } from './ragdoll.js';
+import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
 import {
   segDist, hitTest, WARN_PAD, REACH, reachOf, inBand, reachable, inReach
 } from './reach.js';
@@ -1411,7 +1411,9 @@ class Fighter extends DrawnBody {
 
   ko(vx, vy) {
     this.clearMove(); this.setState('ko');
-    this.rag = makeRag(this.W, vx, vy); ragOnLedge(this.rag, this); stats.ko++; sfx('ko', this.x);
+    this.rag = makeRag(this.W, vx, vy); ragOnLedge(this.rag, this);
+    if (this.V) drawFrom(this.rag, this.V);
+    stats.ko++; sfx('ko', this.x);
     this.resetLook();
     setLastKO(this);
   }

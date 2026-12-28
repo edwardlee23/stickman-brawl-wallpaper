@@ -108,7 +108,7 @@ function update(dt, real = dt) {
     f.stepLook(dt);   // After the joints: the drawn body's facing follows an ease that starts
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();
     updSmear(f);
-    if (f.koPending) { f.koPending = false; f.ko(0, -40); f.W = f.V = f.rag.pts; }
+    if (f.koPending) { f.koPending = false; f.ko(0, -40); f.W = f.rag.pts; }
     // Afterimages
     if (f.trailOn && !f.invis) {
       f.trailT -= dt;
@@ -181,8 +181,9 @@ function takeBefore() {
     if (charging(f)) keep(f, 'st', 'time');   // What the ball between its hands grows and pulses by (#900)
     for (const c of f.md?.clones ?? []) keep(c, ...CLONE_KEYS);
     // From the joints the last step ended with, or those something else set since (a resize)
-    const from = f.V === f.Vd ? f.V1 : f.V;
-    f.V0 = from ? copyJoints(from) : null;
+    // A frame drawn between steps leaves its own there: put back, so a knockout in the step starts from them (#962)
+    if (f.V === f.Vd) f.V = f.V1;
+    f.V0 = f.V ? copyJoints(f.V) : null;
   }
   // What moves, turns or fades a shot, a spark, an item or an effect (#866). One made during the
   // step is not here, so it is drawn as it is (#851)

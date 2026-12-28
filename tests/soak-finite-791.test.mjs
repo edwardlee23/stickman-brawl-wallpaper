@@ -90,6 +90,8 @@ const dodging = (o) => view(body({ alt: 220, va: -50, evade: 0.2, ...o }), { sta
 const planks = (x, y) => view(null, null, { fresh: [{ type: 'planks', x, y, bits: [{ vx: 100, vy: -900, tl: 1 }] }] });
 const heart = (o) => thing({ items: [{ kind: 'heart', rest: true, x: 500, z: 20, alt: 0, ...o }] });
 const moved = (state, dx) => view(body({ state, W: stand(450 + dx) }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450) });
+const ragStill = { pts: Object.fromEntries(Object.entries(stand(450)).map(([k, j]) => [k, { ...j, px: j.x, py: j.y }])) };
+const drawn = (dx, o, was) => view(body({ V: stand(450 + dx), ...o }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450), V: stand(450), ...was });
 
 // How a rule that spans steps is run: the default is one step
 const halfSecond = (check, v) => Array.from({ length: 31 }, () => check(v)).flat();
@@ -144,6 +146,8 @@ const VIEWS = {
     breaks: [moved('idle', 60), moved('launched', 60)],
     clean: [moved('idle', 40), view(body({ spin: true, W: stand(510) }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450) })],
   },
+  // Knocked out too, up to its ragdoll's first step
+  'drawn-snap': { breaks: [drawn(45), drawn(50, { ease: {} }), drawn(45, { state: 'ko', rag: ragStill })], clean: [drawn(35), drawn(43, { ease: {} }), drawn(45, { state: 'ko', rag: ragStill }, { flown: true })] },
   'stuck': { breaks: [view(body())], clean: [view(body({ vx: 100 }))], run: waiting },
 };
 

@@ -26,18 +26,18 @@ const TURN_VIEW = 0.1;
 
 // What Fighter extends: the drawn pose and joints of a body
 class DrawnBody {
-  // Puts the drawn pose back on the game pose, at rest, with no lag
+  // Puts the drawn pose back on the game pose, at rest, with no lag. Not its facing: a turn cut short by
+  // ice or a knockout goes on from where it is (#962)
   resetLook() {
     const d = {}, v = {}, v0 = {}, lag = {};
     for (const k of KEYS) { d[k] = 0; v[k] = 0; v0[k] = 0; }
     for (const k in LAG_PARENT) lag[k] = { x: 0, y: 0, vx: 0, vy: 0 };
     this.look = { d, v, p0: clonePose(this.pose), v0, lag, par: null, bvx: this.vx, bva: this.va, carry: 0 };
-    this.face = this.drawFacing();
     this.flair = { w: 0, k: 0, n: this.flair ? this.flair.n : 0 };   // A taunt's weight, kind and count
   }
-  // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is.
+  // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is, but for its turn.
   stepLook(dt) {
-    if (this.state === 'frozen' || this.rag) { this.resetLook(); this.stepGear(dt); return; }
+    if (this.state === 'frozen' || this.rag) { this.resetLook(); this.stepFace(dt); this.stepGear(dt); return; }
     // A taunt eases in while the fighter stands waiting for its target to get up, and out once
     // it moves; each one is picked from the fighter and how many it has made, not fightRand.
     // Out of idle it is gone at once: a strike, block or flinch is drawn as the fight sees it (#499)
@@ -101,13 +101,17 @@ class DrawnBody {
   // Turns the drawn body toward the way the game's body faces, over TURN_VIEW seconds and through
   // edge on: placed by its facing alone, it was mirrored in one step (#815). face runs from -1 to
   // 1; null, for a body new or just teleported, is the way it faces. Out of sight it follows at once,
-  // and where an ease turns the game's body round (ease.js) it goes with that. A strike's turn is
-  // through as its active time starts, and in that time it follows at once, so the strike is drawn
+  // and where an ease turns the game's body round (ease.js) it goes with that, closing at its own pace what
+  // it was ahead by as the ease began (#962): a wall run's kick can land before that ease is through, where
+  // its foot is drawn (#881). A strike's turn is through as its active time starts, and in that time it follows at once, so the strike is drawn
   // where it hits. A spinning one turns the game's body there, so the drawn one starts ahead of it (#897)
   stepFace(dt) {
     let want = this.drawFacing();
     const e = this.ease;
-    if (e && this.drawn && (e.over || e.fac !== want)) { this.face = this.drawn.fac; return; }
+    if (e && this.drawn && (e.over || e.fac !== want)) {
+      this.face = clamp(this.drawn.fac + approach(e.ahead, 0, e.t * 2 / TURN_VIEW), -1, 1);
+      return;
+    }
     if (this.invis || this.face === null) { this.face = want; return; }
     const m = this.state === 'attack' ? this.move : null;
     const left = m && !m.type && this.st < m.wind + m.act ? m.wind - this.st : Infinity;

@@ -10,6 +10,7 @@ const BONES = [['hip', 'sh', L.torso], ['sh', 'head', L.neck + L.head], ['sh', '
   ['sh', 'eF', L.uarm], ['eF', 'hF', L.farm], ['hip', 'kB', L.thigh], ['kB', 'fB', L.shin],
   ['hip', 'kF', L.thigh], ['kF', 'fF', L.shin], ['hip', 'head', L.torso + L.neck + L.head]];
 const RAG_H = 1 / 120;
+const DRAW_IN = 0.1;  // Seconds the drawn body takes to come onto its ragdoll: as long as a drawn turn (TURN_VIEW, motion.js)
 const UNFOLD = 10;   // Steps a body knocked out as it turns round takes to unfold: about as long as the turn (EASE_ELSE, ease.js)
 const UPPER = { head: 1, sh: 1, eB: 0.9, hB: 0.9, eF: 0.9, hF: 0.9, hip: 0.6, kB: 0.35, kF: 0.35, fB: 0.2, fF: 0.2 };
 function makeRag(J, vx, vy) {
@@ -53,16 +54,24 @@ function unfoldStep(r) {
   });
   if (u >= 1) r.unfold = null;
 }
-// The points a ragdoll is drawn at: each moved on by the share of a step its clock has run
-// past the last one, at the speed of that step (issue #495). A step of the fight is exactly two
+// Has ragdoll r drawn from the joints V its body was drawn at, coming onto its points over DRAW_IN: a body
+// knocked out in the middle of a drawn turn was mirrored at once (#962). Only the picture starts there: the
+// points break props and land on ledges, so they start from the game's joints, as the fight sees none of V
+function drawFrom(r, V) {
+  r.from = {};
+  for (const k in V) r.from[k] = { x: V[k].x - r.pts[k].x, y: V[k].y - r.pts[k].y };
+}
+// The points a ragdoll is drawn at: each off by what is left of where it was drawn from, and moved on by
+// the share of a step its clock has run past the last one, at the speed of that step (issue #495). A step of the fight is exactly two
 // ragdoll steps since #619, so in the wallpaper nothing is ever left on that clock and these are
 // the points as they are; in slow motion and at a low Speed, renderBetween() (main.js) draws the
 // body on the way between steps.
 function ragView(r) {
-  const a = r.acc / RAG_H, p = r.pts, v = r.view || (r.view = {});
+  const a = r.acc / RAG_H, left = r.from ? Math.max(0, 1 - r.age / DRAW_IN) : 0, p = r.pts, v = r.view || (r.view = {});
   for (const k in p) {
     const o = p[k], q = v[k] || (v[k] = { x: 0, y: 0 });
     q.x = o.x + (o.x - o.px) * a; q.y = o.y + (o.y - o.py) * a;
+    if (left) { q.x += r.from[k].x * left; q.y += r.from[k].y * left; }
   }
   return v;
 }
@@ -110,4 +119,4 @@ function stepRag(r, gy) {
   r.v = v / RAG_H;
 }
 
-export { RAG_H, makeRag, ragView, stepRag };
+export { RAG_H, makeRag, drawFrom, ragView, stepRag };

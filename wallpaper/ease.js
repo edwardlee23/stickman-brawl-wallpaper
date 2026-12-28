@@ -40,12 +40,16 @@ function changed(f, was, over) {
 const rise = (f, dt) => (f.aloft() ? f.va * dt : 0);
 // Whether f's own joints J jumped from where the last step left them; c, that it changed. A lying body is
 // slid at once with no change too, along its ledge or in from a wall: its hip shows it, while its head
-// comes down fast at its own pace
+// comes down fast at its own pace. One that turned round is looked at from the side it faced as well: the
+// drawn body turns at its own pace (#815), so a lean or a tilt that turns over with the facing leaves J
+// about where it was and swings the drawn body to the wrong side (#962)
 function jumped(f, J, was, c, over) {
-  const dt = f.time - was.time, far = (k) => Math.hypot(J[k].x - was.J[k].x - f.vx * dt, J[k].y - was.J[k].y + rise(f, dt));
-  if (!c) return LYING.has(f.state) && far('hip') > JUMP;
-  const slid = LYING.has(f.state) || over !== was.over;
-  return far('hip') > (!dt ? STILL : slid ? SLIDE : JUMP) || Math.max(far('head'), far('sh')) > (dt ? JUMP : STILL);
+  const dt = f.time - was.time, up = rise(f, dt), slid = LYING.has(f.state) || over !== was.over;
+  const far = (K, k) => Math.hypot(K[k].x - was.J[k].x - f.vx * dt, K[k].y - was.J[k].y + up);
+  if (!c) return LYING.has(f.state) && far(J, 'hip') > JUMP;
+  const moved = (K) => far(K, 'hip') > (!dt ? STILL : slid ? SLIDE : JUMP) || Math.max(far(K, 'head'), far(K, 'sh')) > (dt ? JUMP : STILL);
+  const side = was.spin ? -was.facing : was.facing;
+  return moved(J) || (side !== f.drawFacing() && moved(f.place(fk(f.pose), side)));
 }
 
 // The joints of f, whose own are J in pose, with the share v of ease e still to go: its hip keeps its
@@ -98,7 +102,9 @@ function startEase(f, J, was) {
   // turn, the other way (#803)
   const over = fac * now < 0 && (LYING.has(f.state) || Math.abs(wrap(a)) > TILT);
   if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; }
-  const e = f.ease = { t: 0, secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - rise(f, dt) - J.hip.y,
+  // ahead: how far the way the drawn body is seen to face, partway through a turn of its own, is from the
+  // game's (#962)
+  const e = f.ease = { t: 0, ahead: ((f.face ?? was.fac) - was.fac) * (over ? -1 : 1), secs: EASE[f.state] || (fac * now < 0 ? EASE_ROUND : EASE_ELSE), x: was.x + f.vx * dt - J.hip.x, y: was.y - rise(f, dt) - J.hip.y,
     a: wrap(a - f.rot), fac, pose, over };
   const o = outside(f, shape(f, J, f.pose, e, 1), J);
   // A ledge it comes up through is easy to be under for a while; the floor is not
