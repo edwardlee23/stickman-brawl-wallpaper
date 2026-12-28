@@ -30,6 +30,24 @@
     "reason": "Makes no difference: it counts a strike that did not land into the combo, which runs on only at a target the strike left flinching, and the next strike begun afresh counts from 0."
   },
   {
+    "file": "reach.js",
+    "line": "function diveFits(me, t, R) { return diveHits(me, t, R, t.z, 0); }",
+    "change": "0 -> 1",
+    "reason": "Too small to see: a glide of 1 a second, over the third of a second of a jump, moves the diver a third of a unit in depth."
+  },
+  {
+    "file": "reach.js",
+    "line": "if (!air && base >= maxAlt(z) - 1) return false;",
+    "change": "1 -> 2",
+    "reason": "Too small to see: a ledge between 1 and 2 under the jump ceiling leaves no room to jump either."
+  },
+  {
+    "file": "reach.js",
+    "line": "const drift = air ? 0 : Math.min(R.drift, Math.abs(t.x - me.x) * R.carry) * rise;",
+    "change": "0 -> 1",
+    "reason": "Too small to see: a dive from the air modelled 1 px farther on."
+  },
+  {
     "file": "specials.js",
     "line": "if (md.back && f.facing !== md.dir && !f.ease && (md.dir < 0 ? J.hip.x : worldW - J.hip.x) > Math.abs(foot.x - J.hip.x)) {",
     "change": "0 -> 1",
