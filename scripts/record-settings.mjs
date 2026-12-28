@@ -48,6 +48,35 @@ export const fixedDate = hour => `(() => {
 // Run before main.js: Wallpaper Engine's audio listener, fed by __advance through __music
 export const musicHook = 'window.wallpaperRegisterAudioListener = cb => { window.__music = cb; };';
 
+// Run before main.js: an Image that has "loaded" as soon as it is made, whatever its file, and shows
+// a landscape drawn here: hills and a lake by day, light and colorful, as a photo would be. A page
+// served over http may not load a file:/// picture, and one drawn here is nobody else's. It is a
+// canvas, which drawImage takes as well, so no recording waits for a decoder.
+export const pictureHook = `window.Image = function () {
+  const c = document.createElement('canvas'), W = c.width = 1920, H = c.height = 1080, x = c.getContext('2d');
+  const wash = (top, bottom, stops) => { const g = x.createLinearGradient(0, top, 0, bottom); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
+  x.fillStyle = wash(0, 700, ['#3f8fe0', '#9fd0f5', '#fdeecb']); x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff6d0'; x.beginPath(); x.arc(1440, 250, 80, 0, 7); x.fill();
+  x.fillStyle = 'rgba(255,255,255,0.85)';
+  for (const [cx, cy, s] of [[380, 210, 1], [900, 130, 0.7], [1700, 420, 0.8]]) for (const [dx, dy, r] of [[-90, 10, 45], [-30, -15, 65], [45, -5, 55], [105, 15, 38]]) { x.beginPath(); x.arc(cx + dx * s, cy + dy * s, r * s, 0, 7); x.fill(); }
+  const ridge = (base, high, wide, phase, fill) => {
+    x.fillStyle = fill; x.beginPath(); x.moveTo(0, H);
+    for (let i = 0; i <= W; i += 8) x.lineTo(i, base - high * (0.5 + 0.32 * Math.sin(i / wide + phase) + 0.18 * Math.sin(i / wide * 2.7 + phase * 3)));
+    x.lineTo(W, H); x.fill();
+  };
+  ridge(700, 380, 190, 0.6, '#8aa6c8'); ridge(730, 260, 150, 2.4, '#5f8fa0'); ridge(760, 150, 230, 4, '#4f9a5a');
+  x.fillStyle = wash(740, H, ['#bfe3f2', '#3d86b8']); x.fillRect(0, 740, W, H - 740);
+  x.fillStyle = 'rgba(255,255,255,0.35)';
+  for (let i = 0; i < 40; i++) x.fillRect((i * 397) % W, 760 + (i * 53) % 300, 60 + (i * 31) % 120, 3);
+  for (let i = 0; i < 26; i++) {
+    const tx = (i * 211) % W, s = 0.7 + (i * 7 % 10) / 14;
+    x.fillStyle = '#6b4a2f'; x.fillRect(tx - 5 * s, 730, 10 * s, 30 * s);
+    x.fillStyle = i % 3 ? '#2f7a45' : '#d98a3a';
+    for (const [y, r] of [[735, 46], [695, 36], [660, 24]]) { x.beginPath(); x.moveTo(tx - r * s, y); x.lineTo(tx + r * s, y); x.lineTo(tx, y - 62 * s); x.fill(); }
+  }
+  return Object.assign(c, { complete: true, naturalWidth: W, naturalHeight: H });
+};`;
+
 // 128 levels as Wallpaper Engine hands them (64 left, 64 right, low to high): a bass beat on
 // every tenth frame, twice a second at 20 frames a second, over a steady quieter level
 export function musicFrame(frame) {
@@ -71,8 +100,8 @@ export function parseNames(argv) {
   return argv.length ? SHOTS.filter(s => argv.includes(s.name)) : SHOTS;
 }
 
-// The code run before main.js for a shot: the clock stopped at its hour, the music hook
-export const initScript = shot => (shot.hour !== undefined ? fixedDate(shot.hour) : '') + (shot.music ? musicHook : '');
+// The code run before main.js for a shot: the clock stopped at its hour, the music hook, the picture
+export const initScript = shot => (shot.hour !== undefined ? fixedDate(shot.hour) : '') + (shot.music ? musicHook : '') + (shot.picture ? pictureHook : '');
 
 // Runs inside the page, passed to page.evaluate with [props, music, fps]: applies the shot's
 // settings and defines __step, one step of the fight; with music, the frame of levels Wallpaper

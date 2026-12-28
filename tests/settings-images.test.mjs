@@ -67,7 +67,7 @@ test('the list names only settings the panel has, with values it can take', () =
 
 // The fields scripts/settings-shots.mjs documents; a tile may set any of them but name, tiles
 // and secs, since a grid of tiles is one still (#468)
-const SHOT_FIELDS = ['name', 'seed', 'query', 'props', 'skip', 'ko', 'item', 'clicks', 'music', 'hour', 'tiles', 'secs', 'shows'];
+const SHOT_FIELDS = ['name', 'seed', 'query', 'props', 'skip', 'ko', 'item', 'clicks', 'music', 'hour', 'picture', 'tiles', 'secs', 'shows'];
 const TILE_FIELDS = SHOT_FIELDS.filter(k => !['name', 'tiles', 'secs', 'shows'].includes(k));
 // The move ids and item kinds main.js has, for the item and shows fields (#466)
 const MAIN = source;   // Every module, as the tests' loader runs them (#620)
@@ -92,6 +92,8 @@ function shotProblems(shot) {
     if (p.hour !== undefined && !(Number.isInteger(p.hour) && p.hour >= 0 && p.hour <= 23)) out.push(where + ': hour ' + p.hour + ' is not a whole number 0-23');
     const starts = ['skip', 'ko', 'item'].filter(k => p[k] !== undefined);
     if (starts.length > 1) out.push(where + ': only one of skip, ko and item, not ' + starts.join(' and '));
+    // Without picture the file is not found, and the still shows Plain
+    if (theme === 'picture' && !(p.picture && p.props.picturefile?.value)) out.push(where + ': Picture needs picture: true and a file name');
     if (p.music && !(p.props.audioreactive && p.props.audioreactive.value === true)) out.push(where + ': music without audioreactive: true');
   }
   // item is the seconds before the first drop, or { kind, lead } for the first drop of that kind (#466)

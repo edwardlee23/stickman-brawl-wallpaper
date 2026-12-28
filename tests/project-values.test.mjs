@@ -129,7 +129,7 @@ test('every control type matches what main.js reads (#392)', () => {
     const { field, conv } = handlers[key];
     const v = get(cfg, field);
     const want = conv === 'weColor' ? 'color' : conv === 'parseNames' ? 'textinput'
-      : typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'slider' : 'combo';
+      : field === 'picture' ? 'file' : typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'slider' : 'combo';
     assert.equal(p.type, want, key);
     if (p.type === 'slider') assert.ok(p.min <= p.value && p.value <= p.max, key + ' default outside its range');
     if (p.type === 'combo') assert.ok(p.options.some(o => o.value === p.value), key + ' default is not an option');

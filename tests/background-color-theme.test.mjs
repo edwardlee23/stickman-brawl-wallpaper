@@ -41,7 +41,8 @@ test('Background color is shown in the settings panel only while the theme is Pl
 });
 
 test('changing Background color does not rebuild a theme\'s cache', () => {
-  for (const theme of THEMES.filter(t => t !== 'plain')) {
+  // Picture's cache holds a loaded image, which is tested in picture-988.test.mjs
+  for (const theme of THEMES.filter(t => t !== 'plain' && t !== 'picture')) {
     const w = load();
     w.game.bg.now = () => new Date(2026, 0, 1, 12, 0);
     w.we.applyUserProperties({ backgroundtheme: { value: theme } });

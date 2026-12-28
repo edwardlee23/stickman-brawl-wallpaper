@@ -17,7 +17,7 @@ import { drawShot } from './shots.js';
 import { drawItems, drawHeld } from './items.js';
 import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
-import { bg, bgHash, drawRand, drawBackground, dropBackground } from './background.js';
+import { bg, bgHash, drawRand, shownTheme, drawBackground, dropBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
 import { bannerSpot, drawTitle } from './letters.js';
 import { paused } from './main.js';
@@ -65,10 +65,13 @@ const lineText = () => kept('text|' + cfg.line, () => inkOn(cfg.line, '#000000',
 const TAG_ALPHA = 0.85;
 // What the Line color must stand out from: the Plain Background color, or a painted theme's dark
 // tone, its head fill. Under a sky it is the lightest that sky gets, the rooftop's at night and Day
-// and night's by day, and over the arena the lightest row of its crowd: what stands out from that
-// stands out from all its darker parts too.
-const lineBackdrop = () => (cfg.bgTheme === 'plain' ? cfg.bg : cfg.bgTheme === 'daynight' ? bg.SKY.day[2] :
-  cfg.bgTheme === 'rooftop' ? bg.SKY.night[2] : cfg.bgTheme === 'arena' ? bg.ROWS[0] : bg.headFill(cfg.bgTheme));
+// and night's by day, over the arena the lightest row of its crowd, and over a picture the lightest
+// its veil lets one be: what stands out from that stands out from all its darker parts too.
+const lineBackdrop = () => {
+  const theme = shownTheme();
+  return theme === 'plain' ? cfg.bg : theme === 'daynight' ? bg.SKY.day[2] : theme === 'rooftop' ? bg.SKY.night[2] :
+    theme === 'arena' ? bg.ROWS[0] : theme === 'picture' ? bg.LIGHTEST : bg.headFill(theme);
+};
 // The Line color for what is drawn in it at alpha, a ledge or a shadow. It is drawn as it is where
 // it stands 3:1 at TAG_ALPHA, as the default does on the dark default and on every painted theme.
 // Else it is darkened or lightened until it stands 3:1 at alpha (issues #780, #783). A part drawn
@@ -111,7 +114,7 @@ function highest(ok, hi) {
 // frame asks for it.
 const tintCache = new Map();
 function tint(hue, shade, free) {
-  const on = free || cfg.bgTheme !== 'plain' ? '' : cfg.bg, key = hue + '|' + shade + '|' + on;
+  const on = free || shownTheme() !== 'plain' ? '' : cfg.bg, key = hue + '|' + shade + '|' + on;
   let c = tintCache.get(key);
   if (c === undefined) {
     if (tintCache.size > 200) tintCache.clear();
@@ -259,7 +262,7 @@ function drawSkeleton(J, col, alpha, width, headFill) {
 // pale glow, ice or fire, would all but vanish as ink, and a fighter's dark color as light, so each
 // takes the one of the two that changes the backdrop more, over its three channels (issue #745).
 function glowOpFor(col) {
-  if (cfg.bgTheme !== 'plain') return 'lighter';
+  if (shownTheme() !== 'plain') return 'lighter';
   const C = rgbaOf(col), B = rgbaOf(cfg.bg);
   let light = 0, dark = 0;
   for (let i = 0; i < 3; i++) { light += Math.min(C[i], 255 - B[i]); dark += B[i] * (1 - C[i] / 255); }
@@ -276,7 +279,7 @@ const glowRim = col => (glowOpFor(col) === 'lighter' ? 'rgba(0,0,0,0)' : `rgba($
 // a white or pale one would all but vanish on a light backdrop (issue #671), as would a fighter's
 // color there (#724) or on a medium one (issue #745). Kept per color, alpha and backdrop, as sparks
 // ask every frame.
-const ink = (col, alpha = 1) => (cfg.bgTheme !== 'plain' ? col
+const ink = (col, alpha = 1) => (shownTheme() !== 'plain' ? col
   : kept(cfg.bg + '|' + col + '|' + alpha, () => inkOn(col, cfg.bg, alpha)));
 // The outline of what is made of wood (a prop, its planks, the substitution's log): dark, as the
 // lines on the wood are, wherever the wood itself stands out from the backdrop, as on the dark
@@ -337,14 +340,14 @@ function inkOn(col, bg, alpha = 1, min = INK_MIN, to = min) {
 // Unique colors are darkened on a light one and lightened on any other; a medium one is light from
 // about the gray #767676 (issue #745).
 function lightBackdrop() {
-  if (cfg.bgTheme !== 'plain') return false;
+  if (shownTheme() !== 'plain') return false;
   const [r, g, b] = rgbaOf(cfg.bg);
   return isLight(r, g, b);
 }
 // The one of two colors that stands out more against the Plain backdrop, each drawn at its own
 // alpha; on a painted theme, light (issue #745)
 function clearer(light, dark) {
-  if (cfg.bgTheme !== 'plain') return light;
+  if (shownTheme() !== 'plain') return light;
   const B = rgbaOf(cfg.bg), by = col => { const c = rgbaOf(col), r = standing(c, B, c[3], false); return Math.max(r, 1 / r); };
   return by(light) >= by(dark) ? light : dark;
 }
@@ -654,16 +657,16 @@ function drawScene() {
   setRedraw(false);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Under a drawn background its own base color, which shows at the edge a shake uncovers (#899)
-  ctx.fillStyle = bg.BASE[cfg.bgTheme] ?? cfg.bg; ctx.fillRect(0, 0, SW, SH);
+  ctx.fillStyle = bg.BASE[shownTheme()] ?? cfg.bg; ctx.fillRect(0, 0, SW, SH);
   // Shake only decays in a running step, so a paused redraw (a setting changed) draws without
   // it instead of moving the picture by a new random offset each time (issue #424)
   // In px at 1080p, and as far in the world at any other height (#901)
   const sk = cfg.reduceMotion || paused ? 0 : shake * SH / 1080;
   const ox = sk ? shakeRand(-sk, sk) : 0, oy = sk ? shakeRand(-sk, sk) : 0;
-  if (cfg.bgTheme !== 'plain') drawBackground(ox, oy);
+  if (shownTheme() !== 'plain') drawBackground(ox, oy);
   else if (bg.canvas) dropBackground();   // Back to Plain
-  headCol = bg.headFill(cfg.bgTheme, bg.now());
-  headSky = cfg.bgTheme === 'daynight' ? bg.SKY[bg.skyPhase(bg.now())] : null;
+  headCol = bg.headFill(shownTheme(), bg.now());
+  headSky = shownTheme() === 'daynight' ? bg.SKY[bg.skyPhase(bg.now())] : null;
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   setView({ z: 1, x: ox, y: oy });
   slowmoView(ox, oy);

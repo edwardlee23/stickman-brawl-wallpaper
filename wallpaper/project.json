@@ -94,32 +94,34 @@
 				]
 			},
 			"movingplatforms" : { "order" : 9, "text" : "ui_movingplatforms", "type" : "bool", "value" : false, "condition" : "platforms.value" },
-			"styleboxing" : { "order" : 28, "text" : "ui_styleboxing", "type" : "bool", "value" : true },
-			"stylemuaythai" : { "order" : 29, "text" : "ui_stylemuaythai", "type" : "bool", "value" : true },
-			"styletaekwondo" : { "order" : 30, "text" : "ui_styletaekwondo", "type" : "bool", "value" : true },
-			"stylejudo" : { "order" : 31, "text" : "ui_stylejudo", "type" : "bool", "value" : true },
-			"stylewrestling" : { "order" : 32, "text" : "ui_stylewrestling", "type" : "bool", "value" : true },
-			"stylesumo" : { "order" : 33, "text" : "ui_stylesumo", "type" : "bool", "value" : true },
-			"stylecapoeira" : { "order" : 34, "text" : "ui_stylecapoeira", "type" : "bool", "value" : true },
-			"stylesuper" : { "order" : 35, "text" : "ui_stylesuper", "type" : "bool", "value" : true },
-			"stylemagic" : { "order" : 36, "text" : "ui_stylemagic", "type" : "bool", "value" : true },
-			"styleninjutsu" : { "order" : 37, "text" : "ui_styleninjutsu", "type" : "bool", "value" : true },
-			"showscore" : { "order" : 19, "text" : "ui_showscore", "type" : "bool", "value" : false },
-			"slowmofinish" : { "order" : 20, "text" : "ui_slowmofinish", "type" : "bool", "value" : false },
-			"knockoutreplay" : { "order" : 21, "text" : "ui_knockoutreplay", "type" : "bool", "value" : false },
+			"styleboxing" : { "order" : 30, "text" : "ui_styleboxing", "type" : "bool", "value" : true },
+			"stylemuaythai" : { "order" : 31, "text" : "ui_stylemuaythai", "type" : "bool", "value" : true },
+			"styletaekwondo" : { "order" : 32, "text" : "ui_styletaekwondo", "type" : "bool", "value" : true },
+			"stylejudo" : { "order" : 33, "text" : "ui_stylejudo", "type" : "bool", "value" : true },
+			"stylewrestling" : { "order" : 34, "text" : "ui_stylewrestling", "type" : "bool", "value" : true },
+			"stylesumo" : { "order" : 35, "text" : "ui_stylesumo", "type" : "bool", "value" : true },
+			"stylecapoeira" : { "order" : 36, "text" : "ui_stylecapoeira", "type" : "bool", "value" : true },
+			"stylesuper" : { "order" : 37, "text" : "ui_stylesuper", "type" : "bool", "value" : true },
+			"stylemagic" : { "order" : 38, "text" : "ui_stylemagic", "type" : "bool", "value" : true },
+			"styleninjutsu" : { "order" : 39, "text" : "ui_styleninjutsu", "type" : "bool", "value" : true },
+			"showscore" : { "order" : 21, "text" : "ui_showscore", "type" : "bool", "value" : false },
+			"slowmofinish" : { "order" : 22, "text" : "ui_slowmofinish", "type" : "bool", "value" : false },
+			"knockoutreplay" : { "order" : 23, "text" : "ui_knockoutreplay", "type" : "bool", "value" : false },
 			"items" : { "order" : 11, "text" : "ui_items", "type" : "bool", "value" : false },
-			"showhealth" : { "order" : 18, "text" : "ui_showhealth", "type" : "bool", "value" : true },
+			"showhealth" : { "order" : 20, "text" : "ui_showhealth", "type" : "bool", "value" : true },
 			"colorful" : { "order" : 3, "text" : "ui_colorful", "type" : "bool", "value" : true, "condition" : "gamemode.value == \"ffa\"" },
-			"reducemotion" : { "order" : 22, "text" : "ui_reducemotion", "type" : "bool", "value" : true },
-			"soundeffects" : { "order" : 23, "text" : "ui_soundeffects", "type" : "bool", "value" : false },
-			"soundvolume" : { "order" : 24, "text" : "ui_soundvolume", "type" : "slider", "min" : 0, "max" : 100, "value" : 50, "condition" : "soundeffects.value" },
-			"audioreactive" : { "order" : 25, "text" : "ui_audioreactive", "type" : "bool", "value" : false },
-			"audiostrength" : { "order" : 26, "text" : "ui_audiostrength", "type" : "slider", "min" : 0, "max" : 100, "value" : 50, "condition" : "audioreactive.value" },
-			"clickblast" : { "order" : 27, "text" : "ui_clickblast", "type" : "bool", "value" : false },
+			"reducemotion" : { "order" : 24, "text" : "ui_reducemotion", "type" : "bool", "value" : true },
+			"soundeffects" : { "order" : 25, "text" : "ui_soundeffects", "type" : "bool", "value" : false },
+			"soundvolume" : { "order" : 26, "text" : "ui_soundvolume", "type" : "slider", "min" : 0, "max" : 100, "value" : 50, "condition" : "soundeffects.value" },
+			"audioreactive" : { "order" : 27, "text" : "ui_audioreactive", "type" : "bool", "value" : false },
+			"audiostrength" : { "order" : 28, "text" : "ui_audiostrength", "type" : "slider", "min" : 0, "max" : 100, "value" : 50, "condition" : "audioreactive.value" },
+			"clickblast" : { "order" : 29, "text" : "ui_clickblast", "type" : "bool", "value" : false },
 			"backgroundcolor" : { "order" : 14, "text" : "ui_backgroundcolor", "type" : "color", "value" : "0.067 0.075 0.094", "condition" : "backgroundtheme.value == \"plain\"" },
-			"linecolor" : { "order" : 15, "text" : "ui_linecolor", "type" : "color", "value" : "0.925 0.925 0.925" },
-			"fighternames" : { "order" : 16, "text" : "ui_fighternames", "type" : "textinput", "value" : "" },
-			"headgear" : { "order" : 17, "text" : "ui_headgear", "type" : "bool", "value" : false },
+			"picturefile" : { "order" : 15, "text" : "ui_picturefile", "type" : "file", "fileType" : "image", "value" : "", "condition" : "backgroundtheme.value == \"picture\"" },
+			"picturebrightness" : { "order" : 16, "text" : "ui_picturebrightness", "type" : "slider", "min" : 0, "max" : 100, "value" : 100, "condition" : "backgroundtheme.value == \"picture\"" },
+			"linecolor" : { "order" : 17, "text" : "ui_linecolor", "type" : "color", "value" : "0.925 0.925 0.925" },
+			"fighternames" : { "order" : 18, "text" : "ui_fighternames", "type" : "textinput", "value" : "" },
+			"headgear" : { "order" : 19, "text" : "ui_headgear", "type" : "bool", "value" : false },
 			"backgroundtheme" :
 			{
 				"order" : 13,
@@ -133,7 +135,8 @@
 					{ "label" : "ui_backgroundtheme_rooftop", "value" : "rooftop" },
 					{ "label" : "ui_backgroundtheme_comic", "value" : "comic" },
 					{ "label" : "ui_backgroundtheme_daynight", "value" : "daynight" },
-					{ "label" : "ui_backgroundtheme_arena", "value" : "arena" }
+					{ "label" : "ui_backgroundtheme_arena", "value" : "arena" },
+					{ "label" : "ui_backgroundtheme_picture", "value" : "picture" }
 				]
 			}
 		},
@@ -197,7 +200,10 @@
 				"ui_backgroundtheme_rooftop" : "Rooftop at night",
 				"ui_backgroundtheme_comic" : "Comic",
 				"ui_backgroundtheme_daynight" : "Day and night (follows the clock)",
-				"ui_backgroundtheme_arena" : "Arena"
+				"ui_backgroundtheme_arena" : "Arena",
+				"ui_backgroundtheme_picture" : "Picture",
+				"ui_picturefile" : "Picture file",
+				"ui_picturebrightness" : "Picture brightness (%)"
 			},
 			"zh-cht" :
 			{
@@ -257,7 +263,10 @@
 				"ui_backgroundtheme_rooftop" : "夜晚屋頂",
 				"ui_backgroundtheme_comic" : "漫畫",
 				"ui_backgroundtheme_daynight" : "日夜變化（依照時鐘）",
-				"ui_backgroundtheme_arena" : "競技場"
+				"ui_backgroundtheme_arena" : "競技場",
+				"ui_backgroundtheme_picture" : "圖片",
+				"ui_picturefile" : "圖片檔案",
+				"ui_picturebrightness" : "圖片亮度 (%)"
 			},
 			"zh-chs" :
 			{
@@ -317,7 +326,10 @@
 				"ui_backgroundtheme_rooftop" : "夜晚屋顶",
 				"ui_backgroundtheme_comic" : "漫画",
 				"ui_backgroundtheme_daynight" : "日夜变化（依照时钟）",
-				"ui_backgroundtheme_arena" : "竞技场"
+				"ui_backgroundtheme_arena" : "竞技场",
+				"ui_backgroundtheme_picture" : "图片",
+				"ui_picturefile" : "图片文件",
+				"ui_picturebrightness" : "图片亮度 (%)"
 			},
 			"ja-jp" :
 			{
@@ -377,7 +389,10 @@
 				"ui_backgroundtheme_rooftop" : "夜の屋上",
 				"ui_backgroundtheme_comic" : "コミック",
 				"ui_backgroundtheme_daynight" : "昼と夜（時計に合わせる）",
-				"ui_backgroundtheme_arena" : "闘技場"
+				"ui_backgroundtheme_arena" : "闘技場",
+				"ui_backgroundtheme_picture" : "画像",
+				"ui_picturefile" : "画像ファイル",
+				"ui_picturebrightness" : "画像の明るさ (%)"
 			}
 		}
 	}

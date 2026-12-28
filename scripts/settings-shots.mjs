@@ -14,6 +14,7 @@
 //   clicks    for Click to blast, [seconds into the clip, x, y] of each click
 //   music     feed a bass beat twice a second, as "React to music" hears from the desktop
 //   hour      the local time of day, for the Day and night background
+//   picture   put a landscape drawn for it where the Picture background's file would be
 //   shows     for a GIF, the events its caption in README.md names, which
 //             record-settings.mjs --check asserts happen in the clip: moves (move ids that
 //             start), fx (effect types drawn), item (a kind that drops and is picked up),
@@ -61,6 +62,8 @@ export const SHOTS = [
     tiles: [{ hour: 6 }, { hour: 12 }, { hour: 18 }, { hour: 23 }] },
   { name: 'arena', seed: 1, query: '?count=4&mode=ffa', ko: 1, secs: 4, props: { backgroundtheme: v('arena'), reducemotion: v(false) },
     shows: { ko: true } },
+  { name: 'picture', seed: 1, query: '?count=4&mode=ffa', skip: 3, picture: true, props: { backgroundtheme: v('picture'), picturefile: v('landscape.png') },
+    tiles: [{ props: { picturebrightness: v(100) } }, { props: { picturebrightness: v(40) } }] },
   { name: 'colors', seed: 1, query: '?count=4&mode=ffa', skip: 3,
     props: { colorful: v(false) },
     tiles: [{ props: { backgroundcolor: v('0.94 0.92 0.86'), linecolor: v('0.1 0.1 0.12') } },
