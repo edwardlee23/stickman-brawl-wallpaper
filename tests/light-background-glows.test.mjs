@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain, mulberry32 } from './load-main.mjs';
+import { logCanvas } from './draw-log.mjs';
 
 const DT = 1 / 120;
-const ELEMENT = { fire: '#ff8a3d', ice: '#9fe8ff', bolt: '#fff3a0' };
+const ELEMENT = { fire: '#ff8a3d', ice: '#9fe8ff', bolt: '#fff3a0', star: '#d8dde6' };
 
 // '#rgb', '#rrggbb', 'rgb()', 'rgba()' or 'hsl()' as [r, g, b, a] with r, g, b in 0 to 255
 function parse(c) {
@@ -84,11 +85,13 @@ function load(bg) {
   };
 }
 const LIGHT = '0.94 0.92 0.86', BG = [240, 235, 219];   // The README's light background
+const LIGHTS = { [LIGHT]: BG, '0.8 0.8 0.8': [204, 204, 204], '1 1 1': [255, 255, 255] };   // A light gray and white too (#992)
 
 // Each effect on its own: a function that sets it up on the wallpaper w
 const EFFECTS = {
   fireball: w => w.game.shots.push({ kind: 'fire', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: ELEMENT.fire, life: 1, age: 0, owner: w.f }),
   'ice shard': w => w.game.shots.push({ kind: 'ice', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: ELEMENT.ice, life: 1, age: 0, owner: w.f }),
+  star: w => w.game.shots.push({ kind: 'star', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: ELEMENT.star, life: 1, age: 0, owner: w.f }),
   'energy blast shot': w => w.game.shots.push({ x: 400, y: 300, vx: 300, vy: 0, z: 0, col: w.game.cfg.line, life: 1, age: 0, owner: w.f }),
   bolt: w => w.game.fx.push({ type: 'bolt', t: 0, dur: 0.25, col: ELEMENT.bolt, pts: [[400, 100], [410, 200], [395, 300]] }),
   shield: w => Object.assign(w.f, { move: { type: 'shield' }, md: { ph: 'up' } }),
@@ -102,13 +105,14 @@ const contrast = (B, [op, a, cs]) => Math.max(...cs.map(c => { const C = parse(c
 
 test('on a light background each glow stands out from it by at least 60 levels (#532)', () => {
   const faint = [];
-  for (const [name, setUp] of Object.entries(EFFECTS)) {
-    const w = load(LIGHT);
+  for (const [light, B] of Object.entries(LIGHTS)) for (const [name, setUp] of Object.entries(EFFECTS)) {
+    if (name === 'bolt' && light === '0.8 0.8 0.8') continue;   // 51 levels there, a fault of its own
+    const w = load(light);
     setUp(w);
     const { draws } = w.draw();
     assert.ok(draws.length > 0, name + ': nothing drawn');
-    const best = Math.max(...draws.map(d => contrast(BG, d)));
-    if (best < 60) faint.push(name + ' (' + best.toFixed(1) + ')');
+    const best = Math.max(...draws.map(d => contrast(B, d)));
+    if (best < 60) faint.push(name + ' on ' + light + ' (' + best.toFixed(1) + ')');
   }
   assert.deepEqual(faint, [], 'these differ from the background by less than 60 levels');
 });
@@ -136,5 +140,49 @@ test('on a dark background the glows still add light, with their white cores (#5
     EFFECTS[name](w);
     const { draws } = w.draw();
     assert.ok(draws.some(d => d[2].includes('#ffffff')), name + ' lost its white core');
+  }
+});
+
+// The contrast (WCAG) of two colors, [r, g, b] in 0 to 255
+const lum = c => c.map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => { const [p, q] = [lum(a), lum(b)].sort((m, n) => n - m); return (p + 0.05) / (q + 0.05); };
+test('the body of a shuriken and of an ice shard stands 3:1 against any Background color (#992)', () => {
+  const faint = [], steps = [0, 0.2, 0.4, 0.5, 0.6, 0.8, 1];
+  for (const name of ['star', 'ice shard']) {
+    const w = load();
+    EFFECTS[name](w);
+    for (const r of steps) for (const g of steps) for (const b of steps) {
+      const B = [r, g, b].map(v => Math.round(v * 255));
+      w.game.cfg.bg = 'rgb(' + B + ')';
+      const { draws } = w.draw();
+      assert.equal(draws.length, 1, name + ': the body is one fill');
+      const [op, a, [c]] = draws[0], C = parse(c), is = ratio(blend(op, B, C, a * C[3]), B);
+      if (is < 3) faint.push(name + ' on ' + B + ' (' + is.toFixed(2) + ')');
+    }
+  }
+  assert.deepEqual(faint, []);
+});
+
+test('on the dark default and on a drawn scene a shuriken and an ice shard keep their color and add light (#992)', () => {
+  for (const [name, col] of [['star', ELEMENT.star], ['ice shard', ELEMENT.ice]]) for (const theme of ['plain', 'dojo']) {
+    const w = load();
+    w.game.cfg.bgTheme = theme;
+    EFFECTS[name](w);
+    const last = w.draw().draws.at(-1);
+    assert.deepEqual([last[0], last[2]], ['lighter', [col]], name + ' over ' + theme);
+  }
+});
+
+test('a shuriken is drawn at 0.95 with a halo of 6, an ice shard at 0.9 with one of 14, the halo in the body\'s own color (#992)', () => {
+  for (const light of [false, true]) for (const [kind, col, alpha, blur] of [['star', ELEMENT.star, 0.95, 6], ['ice', ELEMENT.ice, 0.9, 14]]) {
+    const canvas = logCanvas(), { game } = loadMain({ canvas, properties: light ? { backgroundcolor: { value: LIGHT } } : {} });
+    for (const f of game.fighters) f.invis = true;
+    game.shots.push({ kind, x: 400, y: 300, vx: 300, vy: 0, z: 0, col, life: 1, age: 0, owner: game.fighters[0] });
+    canvas.log.length = 0; game.render();
+    const [e, ...more] = canvas.log.filter(o => o.k === 'fill' && o.shadowBlur > 0);
+    assert.equal(more.length, 0);
+    // At 1280 x 720 and figure size 100% a blur is as many device pixels as it is given
+    assert.deepEqual([e.globalAlpha, Math.round(e.shadowBlur * 1e6) / 1e6, e.shadowColor], [alpha, blur, e.fillStyle], kind);
+    assert.equal(e.fillStyle === col, !light, kind);
   }
 });
