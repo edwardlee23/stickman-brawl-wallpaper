@@ -1,6 +1,6 @@
 // Rendering: name tags, head gear, the fighters, effects and the scene (issue #620)
 import { cfg, teamCount } from './config.js';
-import { clamp, ease, easeOut, sgn, shakeRand, mid } from './util.js';
+import { clamp, approach, ease, easeOut, sgn, shakeRand, mid } from './util.js';
 import { L, JOINTS } from './skeleton.js';
 import { ELEMENT, SMOKE, WOOD } from './moves.js';
 import {
@@ -145,7 +145,8 @@ function tint(hue, shade, free) {
 const graphemes = typeof Intl === 'object' && Intl.Segmenter
   ? (seg => t => Array.from(seg.segment(t), s => s.segment))(new Intl.Segmenter(undefined, { granularity: 'grapheme' }))
   : t => Array.from(t);
-const parseNames = s => String(s ?? '').split(/[,，、]/).map(t => graphemes(t.trim()).slice(0, 12).join(''));
+const NAME_MAX = 12;   // The characters of a name that are kept
+const parseNames = s => String(s ?? '').split(/[,，、]/).map(t => graphemes(t.trim()).slice(0, NAME_MAX).join(''));
 const nameOf = f => cfg.names[f.id] || '';
 // A fighter's name in capitals, or its number. A name longer than most characters is cut to that many,
 // the last an ellipsis; a number never is, as another fighter may have the digits left of it.
@@ -172,27 +173,42 @@ const hpBarY = f => { const J = tagJoints(f); return Math.max(Math.min(J.head.y,
 // A name tag's text size: 9, as the figures scale, but never under TEXT_MIN CSS pixels, which a low
 // Figure size on a small screen would make it (issue #869)
 const tagSize = () => Math.max(9, TEXT_MIN / S);
+// How far above the health bar a tag's baseline is
+const tagGap = () => tagSize() / 3;
+// Near the top of the screen a tag has no room above its health bar and goes beside it: right of it,
+// or left where the longest name (NAME_MAX characters of a full width) would not fit before the
+// right wall; in a narrow world, on the side with more room. f.tag is where it is: 0 above the bar,
+// 1 right of it, -1 left of it, and between them on its way, a part TAG_PACE a second (about 3 units
+// a step), so that a head swaying right where the tag changes places does not make the text hop
+// (issue #990). Undefined, the tag is where it goes. It leaves a place beside the bar only once the
+// head is TAG_STAY past where it would have gone there.
+const TAG_PACE = 4, TAG_STAY = 12;
+function tagGoal(f, at) {
+  if (hpBarY(f) >= HP_BAR_UP + tagGap() + tagSize() + (at ? TAG_STAY : 0)) return 0;
+  const turn = Math.max(worldW / 2, worldW - 16 - NAME_MAX * tagSize() - TAG_STAY);
+  return tagJoints(f).head.x <= turn + TAG_STAY * at ? 1 : -1;
+}
+const tagAt = f => f.tag ?? tagGoal(f, 0);
+// Moves a tag on by a step of dt. One out of sight has no way to go: it comes back in its place
+function stepTag(f, dt) {
+  const at = tagAt(f);
+  f.tag = f.invis ? undefined : approach(at, tagGoal(f, at), dt * TAG_PACE);
+}
 function drawNameTags(list) {
-  const size = tagSize(), gap = size / 3;   // Between the text and the health bar under it
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const size = tagSize(), gap = tagGap();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.font = '700 ' + size + 'px sans-serif';
   for (const f of list) {
     const name = nameOf(f);
     if (!name || !f.alive || !f.W || f.invis) continue;
-    const hx = tagJoints(f).head.x, hy = hpBarY(f);
+    const hx = tagJoints(f).head.x, bx = hpBarX(f), bar = hpBarY(f) - HP_BAR_UP, at = tagAt(f), part = Math.abs(at);
     ctx.globalAlpha = 0.85 * f.alpha; ctx.fillStyle = colorOf(f);
-    // Near the top of a high jump the tag above the health bar would leave the screen:
-    // there it moves beside the bar instead, its text kept below the top edge
-    // Either way it is kept inside the side walls (issue #248): centred on the head but moved in,
-    // or by the right wall put left of the bar instead of right of it
+    // Centred on the head above the bar, or beside the bar, which a wall may have moved in from the
+    // head. Either way it is kept inside the side walls (issue #248) and its text below the top edge
     const m = ctx.measureText(name).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
-    if (hy - HP_BAR_UP - gap - size >= 0) ctx.fillText(name, clamp(hx, w / 2, worldW - w / 2), hy - HP_BAR_UP - gap);
-    else {
-      ctx.textAlign = 'left';
-      // Placed from the bar, which a wall may have moved in from the head
-      const bx = hpBarX(f), x = bx + 29 + w <= worldW ? bx + 29 : Math.max(0, bx - 3 - w);
-      ctx.fillText(name, x, Math.max(hy - HP_BAR_UP + 5, size)); ctx.textAlign = 'center';
-    }
+    const inside = x => Math.max(0, Math.min(x, worldW - w));
+    const above = inside(hx - w / 2), beside = inside(at > 0 ? bx + 29 : bx - 3 - w);
+    ctx.fillText(name, above + (beside - above) * part, Math.max(bar - gap + (gap + 5) * part, size));
   }
   ctx.globalAlpha = 1;
 }
@@ -762,5 +778,5 @@ function drawScene() {
 
 export {
   glowBlur, colorOf, parseNames, nameOf, labelOf, TEXT_MIN, gearOf, path, glowCore, ink, woodEdge, lineInk, lineClear,
-  lineText, clearer, render, drawScene
+  lineText, clearer, stepTag, render, drawScene
 };
