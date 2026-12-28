@@ -44,7 +44,8 @@ Chinese and Japanese. The pictures below come from the wallpaper itself; see
 The panel sets the number of fighters (2 to 16), "Free-for-all", "Red vs
 Blue", "3 teams" or "4 teams" (red, blue, yellow and green), the game speed,
 and the figure size (50% to 200%). With fewer fighters than teams, only the
-teams that have a fighter play.
+teams that have a fighter play. When the teams cannot be even, others are the
+larger ones each round.
 
 ![Sixteen fighters in free-for-all](docs/images/fighters-16.png)
 ![Eight fighters in red vs blue teams](docs/images/teams.png)

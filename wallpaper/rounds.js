@@ -142,12 +142,17 @@ function newRound(decided = false) {
   const n = clamp(Math.round(cfg.count), 2, 16);
   scoreRound(n);
   const teams = teamCount(), per = Math.ceil(n / 2);
+  // The teams that play: with fewer fighters than teams, the first ones have one fighter each. The
+  // fighters go to them in turn, so where they do not divide, the first in turn are the larger ones:
+  // each round starts with the next team, so that no team is larger more often (issue #996)
+  const sides = Math.min(teams, n), first = n % sides ? (roundNo - 1) % sides : 0;
   for (let i = 0; i < n; i++) {
-    const team = teams ? i % teams : 0;
+    const team = teams ? (i + first) % sides : 0;
     let x;
     if (teams === 2) {
-      // Red and blue pair off one-on-one across the whole screen instead of crowding the middle
-      const k = Math.floor(i / 2);
+      // Red and blue pair off one-on-one across the whole screen instead of crowding the middle. With
+      // Blue first the round is the mirror image, so the one left over stands on its team's side
+      const pair = Math.floor(i / 2), k = first ? per - 1 - pair : pair;
       x = 40 + (worldW - 80) * (k + 0.5) / per + (team ? 30 : -30);
     } else if (teams) {
       // Three or four teams take turns, evenly spread, so the neighbors on both sides are enemies (issue
@@ -159,7 +164,7 @@ function newRound(decided = false) {
     // Hues evenly spread, starting where the three lightness levels (tint in render.js) keep
     // every pair of 2 to 16 fighters apart (issue #727)
     const f = new Fighter(i, x, rand(0, DEPTH), team, (i * 360 / n + 30) % 360);
-    f.facing = teams ? (i % 2 ? -1 : 1) : x < worldW / 2 ? 1 : -1;
+    f.facing = teams === 2 ? (team ? -1 : 1) : teams ? (i % 2 ? -1 : 1) : x < worldW / 2 ? 1 : -1;
     fighters.push(f);
   }
   dealStyles();
