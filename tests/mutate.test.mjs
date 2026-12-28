@@ -221,6 +221,41 @@ test('--report adds what the tests let through to a file and exits 0; with nothi
   fs.rmSync(join(dir, 'tests/red.test.mjs'));
 });
 
+test('the coverage kept is thrown away when any file a test may read changes, and not when only a test file does (#1019)', () => {
+  const ID = 'main.js:2:22:number';   // 40, in low
+  const title = t => put('wallpaper/project.json', JSON.stringify({ title: t }));
+  const low = testOf('low', "assert.ok(game.low(1)); assert.equal(JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8')).title, 'a');");
+  put('tests/low.test.mjs', "import { readFileSync } from 'node:fs';\n" + low);
+  put('tests/high.test.mjs', testOf('high', 'assert.ok(game.high(100));'));
+  put('README.md', 'a\n');
+  title('a');
+  git('add', '.');
+  let r = run('--id', ID);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /survived {7}main\.js:2:22:number/);
+  // The test now fails with no mutant, so its failure says nothing about the mutant
+  title('b');
+  r = run('--id', ID);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /fail with no mutant: tests\/low\.test\.mjs/);
+  assert.match(r.out, / 0 noticed/);
+  title('a');
+  run('--id', ID);
+  assert.doesNotMatch(run('--id', ID).out, /coverage: running/, 'nothing changed');
+  const steps = [
+    ['a README', 2, () => put('README.md', 'b\n')],
+    ['a file of bytes that are no text', 2, () => fs.writeFileSync(join(dir, 'demo.gif'), Buffer.from([0xff]))],
+    ['another such byte', 2, () => fs.writeFileSync(join(dir, 'demo.gif'), Buffer.from([0xfe]))],
+    ['a list in scripts/', 2, () => put('scripts/mutate-accepted.json', '[ ]')],
+    ['a tracked file taken away', 2, () => fs.rmSync(join(dir, 'README.md'))],
+    ['a test file', 1, () => put('tests/high.test.mjs', testOf('high', 'assert.ok(game.high(99));'))],
+  ];
+  for (const [what, n, step] of steps) {
+    step();
+    assert.match(run('--id', ID).out, new RegExp('coverage: running ' + n + ' of 2 test files'), what);
+  }
+});
+
 test('it exits 2 on bad arguments, an unknown module or an unknown mutant', () => {
   for (const argv of [[], ['--all'], ['--file', 'none.js'], ['--id', 'main.js:1:1:turn']]) assert.equal(run(...argv).code, 2, argv.join(' '));
 });
