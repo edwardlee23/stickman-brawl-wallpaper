@@ -3,11 +3,18 @@
 // file still runs in exactly one shard, a new one with no time yet included.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { shards, testFiles, readTimes } from '../scripts/shard.mjs';
 
 const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const N = Number(ci.match(/^ {8}shard: \[([\d, ]+)\]$/m)[1].split(',').length);
+// What CI's shards run: the files the script prints for each, as the workflow calls it (#969)
+const script = fileURLToPath(new URL('../scripts/shard.mjs', import.meta.url));
+const printed = Array.from({ length: N }, (_, i) => ({
+  files: execFileSync(process.execPath, [script, (i + 1) + '/' + N], { encoding: 'utf8' }).trim().split(/\r?\n/),
+}));
 // The tests of the times in shard-times.json are left out while --measure times this file: they
 // fail on the old times it is about to replace, and it stops at a file that fails (#789)
 const timed = { skip: process.env.SHARD_MEASURE ? 'the times are being measured' : false };
@@ -30,7 +37,7 @@ test('the test files are every file node --test runs, every tests/*.test.mjs amo
 
 test('every test file runs in exactly one CI shard (#687)', () => {
   const files = testFiles();
-  exactlyOnce(shards(N), files);
+  exactlyOnce(printed, files);
   // A test file with no time yet still lands in one shard
   const added = [...files, 'tests/new-file.test.mjs'];
   exactlyOnce(shards(N, added), added);
@@ -39,7 +46,9 @@ test('every test file runs in exactly one CI shard (#687)', () => {
 });
 
 test('the CI shards take times within 20% of each other (#687)', timed, () => {
-  const s = shards(N).map(x => x.seconds);
+  // Added up here from the stored times, not taken from shards(), whose own sums can be wrong (#969)
+  const times = readTimes(), known = Object.values(times).sort((a, b) => a - b), median = known[known.length >> 1];
+  const s = printed.map(x => x.files.reduce((sum, f) => sum + (times[f] ?? median), 0));
   const [lo, hi] = [Math.min(...s), Math.max(...s)];
   assert.ok(hi <= lo * 1.2, 'shards take ' + s.map(x => x.toFixed(1)).join(' and ') + ' s; run node scripts/shard.mjs --measure');
 });

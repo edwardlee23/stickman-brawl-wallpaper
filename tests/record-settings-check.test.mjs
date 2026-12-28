@@ -66,6 +66,14 @@ test('the clip watcher notes what starts in the clip, not what was there before 
     { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false, replay: false, hops: 0 });
 });
 
+test('the clip watcher leaves out a move under way, an item held and one lying there since before the clip (#969)', () => {
+  const f = { alive: true, state: 'attack', move: { id: 'jab' }, held: { kind: 'staff' } };
+  const win = page([], [f]);
+  win.__stickmanBrawl.items.push({ kind: 'heart' });
+  const seen = watchClip([3, []], win);
+  assert.deepEqual([seen.moves, seen.pickups, seen.drops], [[], [], []]);
+});
+
 test('the clip watcher notes a knockout in the clip, not one before it (#508)', () => {
   // Down before the clip and still down: no knockout in the clip
   const down = { alive: false, state: 'down', move: null, held: null };

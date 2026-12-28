@@ -88,6 +88,8 @@ const crated = (o) => view(body(o), { state: o.state }, { S: { ...S, props: [{ k
 const ragAt = (y) => view(body({ state: 'ko', rag: { v: 9, bones: [], pts: { hip: { x: 100, y }, sh: { x: 100, y }, head: { x: 100, y: y - 8 } } } }), { state: 'ko', rag: true });
 const dodging = (o) => view(body({ alt: 220, va: -50, evade: 0.2, ...o }), { state: 'idle', evade: 0.3, alt: 220, aloft: false });
 const planks = (x, y) => view(null, null, { fresh: [{ type: 'planks', x, y, bits: [{ vx: 100, vy: -900, tl: 1 }] }] });
+// Bodies the fight lifts onto the floor, ice held by the hip among them
+const LIFTED = [{ state: 'getup' }, { state: 'fall' }, { state: 'frozen', iceHip: true }];
 const heart = (o) => thing({ items: [{ kind: 'heart', rest: true, x: 500, z: 20, alt: 0, ...o }] });
 const moved = (state, dx) => view(body({ state, W: stand(450 + dx) }), { state: 'idle', move: null, x: 450, vx: 0, va: 0, J: stand(450) });
 const ragStill = { pts: Object.fromEntries(Object.entries(stand(450)).map(([k, j]) => [k, { ...j, px: j.x, py: j.y }])) };
@@ -118,9 +120,9 @@ const VIEWS = {
     clean: [jabbing({ x: 595 }), dodging({ x: 595 })],
   },
   'sunk': {
-    // In the floor lying and as a ragdoll, and in the ledge it stands on
-    breaks: [view(body({ state: 'getup', W: lie(450, 530) })), ragAt(535), view(body({ alt: 220, W: stand(450, 350) }), { state: 'idle' })],
-    clean: [view(body({ state: 'getup', W: lie(450) })), ragAt(500), view(body({ alt: 220, W: stand(450, 300) }), { state: 'idle' })],
+    // In the floor getting up, falling, frozen as it lay (#969) and as a ragdoll, and in the ledge it stands on
+    breaks: [...LIFTED.map((o) => view(body({ ...o, W: lie(450, 530) }))), ragAt(535), view(body({ alt: 220, W: stand(450, 350) }), { state: 'idle' })],
+    clean: [...LIFTED.map((o) => view(body({ ...o, W: lie(450) }))), ragAt(500), view(body({ alt: 220, W: stand(450, 300) }), { state: 'idle' })],
   },
   'bone-through-ledge': { breaks: [shin(330)], clean: [shin(298)], run: halfSecond },
   'shot-through-ledge': { breaks: [thing({ shots: [{ x: 450, y: 290 }] })], clean: [thing({ shots: [{ x: 700, y: 290 }] })], run: falling },

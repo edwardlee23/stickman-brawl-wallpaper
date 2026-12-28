@@ -2,7 +2,8 @@
 // a run of nothing that reports no break, and --case with a case's exact name runs that case only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, pickCases } from '../scripts/soak.mjs';
 import { matrix } from './soak.mjs';
@@ -38,6 +39,20 @@ test('the script exits 2 with a message on a bad argument, and runs nothing (#68
     assert.match(err.stderr, /takes a number|Unknown argument/, argv.join(' '));
     assert.doesNotMatch(err.stdout, /runs \(/, argv.join(' ') + ' ran the soak');
   }
+});
+
+// The planted failure goes in as the mutation runner's changes do, by load-main.mjs in the script's own process
+test('the script exits 1 when a case breaks a rule and 0 when none does (#969)', () => {
+  const old = 'function update(dt, real = dt) {\n', at = readFileSync(new URL('../wallpaper/main.js', import.meta.url), 'utf8').indexOf(old);
+  assert.ok(at >= 0, 'main.js no longer has ' + old);
+  const run = (env) => spawnSync(process.execPath, [script, '--case', matrix()[0].name, '--seed', '1', '--seconds', '0.5'], { encoding: 'utf8', env: { ...process.env, ...env } });
+  const broken = run({ STICKMAN_MUTANT: JSON.stringify({ file: 'main.js', at, old, new: old + '  fighters[0].x = NaN;\n' }) });
+  assert.match(broken.stdout, /^\[finite\] /m, broken.stderr);
+  assert.match(broken.stdout, /^1 runs .*, 1 broke a rule/m);
+  assert.equal(broken.status, 1);
+  const clean = run();
+  assert.match(clean.stdout, /^1 runs .*, 0 broke a rule/m, clean.stderr);
+  assert.equal(clean.status, 0);
 });
 
 test('--case with a case\'s exact name picks that case only; a part of names picks every case holding it (#686)', () => {
