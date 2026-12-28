@@ -54,14 +54,13 @@ test('Normal: every fighter starts at full health and fights', () => {
   }
 });
 
-test('King: one fighter has double health and every other fighter targets it', () => {
+test('King: one fighter has a crown and every other fighter targets it', () => {
   const game = withRules('king');
   for (let r = 0; r < 5; r++) {
-    const kings = game.fighters.filter(f => f.maxHp === 200);
+    const kings = game.fighters.filter(f => f.king);
     assert.equal(kings.length, 1, 'exactly one king');
     const [king] = kings;
-    assert.ok(king.king);
-    assert.equal(king.hp, 200);
+    assert.equal(king.hp, king.maxHp);
     for (const f of game.fighters) if (f !== king) {
       assert.equal(f.maxHp, 100);
       for (let i = 0; i < 20; i++) assert.equal(game.pickTarget(f), king);
@@ -71,6 +70,15 @@ test('King: one fighter has double health and every other fighter targets it', (
     const [a] = game.fighters.filter(f => f !== king);
     assert.ok(game.pickTarget(a) && game.pickTarget(a) !== king);
     game.newRound();
+  }
+});
+
+// The numbers the share of rounds it wins was measured with: about a third at every count (#967)
+test('King: its health goes by the number of fighters (#967)', () => {
+  for (const [count, hp] of [[2, 75], [3, 208], [4, 255], [6, 288], [8, 300], [16, 311]]) {
+    const king = withRules('king', '?count=' + count + '&mode=ffa').fighters.find(f => f.king);
+    assert.ok(Math.abs(king.maxHp - hp) < 1, count + ' fighters: ' + king.maxHp);
+    assert.equal(king.hp, king.maxHp);
   }
 });
 

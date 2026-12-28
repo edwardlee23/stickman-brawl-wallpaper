@@ -89,16 +89,24 @@ function agreeWords(fact, want, patterns) {
   }
 }
 
-test('the READMEs give main.js\'s staff strikes, item limit and king health in words', () => {
+test('the READMEs give main.js\'s staff strikes and item limit in words', () => {
   agreeWords('how many strikes a staff lasts', source(/STAFF_USES = (\d+)/, 'STAFF_USES')[0], {
     en: /holder's next (\S+) strikes/, tw: /接下來(\S)次/, cn: /接下来(\S)次/, ja: /次の(\S)回の攻撃/ });
   agreeWords('how many items can be down at once', source(/\.length < (\d+)\) spawnItem/, 'the item limit')[0], {
     en: /at most (\S+) at a time/, tw: /同時最多(\S)個/, cn: /同时最多(\S)个/, ja: /同時に最大(\S)個/ });
-  const [full] = source(/this\.maxHp = (\d+);/, 'the full health');
-  const [king] = source(/k\.king = true; k\.maxHp = k\.hp = (\d+);/, 'the king\'s health');
-  agreeWords('the king\'s health', king / full, {
-    en: /a round (\S+) health/, tw: /回合有(\S+?)血量並戴上王冠/, cn: /回合有(\S+?)血量并戴上王冠/,
-    ja: /一人の体力を([^\s、。]+?)にして王冠/ });
+});
+
+test('the READMEs give the king\'s health with two fighters and with many, in words (#967)', () => {
+  const king = count => {
+    const { game } = loadMain({ search: '?mode=ffa&count=' + count, look: false, properties: { roundrules: { value: 'king' } } });
+    return game.fighters.find(f => f.king).maxHp / game.fighters.find(f => !f.king).maxHp;
+  };
+  assert.equal(king(2), 0.75, 'the READMEs say three quarters');
+  for (const count of [4, 6, 8, 16]) assert.equal(Math.round(king(count)), 3, 'the READMEs say about three times: ' + king(count));
+  assert.match(README.en, /three quarters of the usual with two, about three times it with many/);
+  assert.match(README.tw, /兩人時是平常的四分之三，人多時約為三倍/);
+  assert.match(README.cn, /两人时是平常的四分之三，人多时约为三倍/);
+  assert.match(README.ja, /二人なら通常の四分の三、大人数なら約三倍/);
 });
 
 test('the READMEs give main.js\'s slow-motion speed and the score\'s length in words', () => {

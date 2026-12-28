@@ -168,8 +168,9 @@ replay has no zoom and no shake.
 ### Round rules
 
 "Round rules" varies the rounds; "Normal", the default, plays them as before.
-"King" gives one fighter a round double health and a crown, and everyone else
-goes after it first. "Boss" sets one fighter against all the others, who fight
+"King" gives one fighter a round a crown, and everyone else goes after it first;
+its health goes by the number of fighters: three quarters of the usual with two,
+about three times it with many. "Boss" sets one fighter against all the others, who fight
 on one side and never hurt each other. The boss has horns and heavier lines, and
 the more it faces, the more health it has and the harder it hits; it shrugs most
 hits off, and the others go in a few at a time. A boss that wins stays the boss,
@@ -195,7 +196,7 @@ fights next.
 be a single match, and Wallpaper Engine cannot hide one choice of a list, so
 "Tournament" stays in the list there.
 
-![King: the crowned fighter with double health](docs/images/king.png)
+![King: the crowned fighter everyone goes after first](docs/images/king.png)
 ![Boss: one fighter with horns against all the others](docs/images/boss.png)
 ![Ladder: two fight while the rest cheer at the sides](docs/images/ladder.gif)
 ![Tournament: a match won, and the bracket in the corner moving its winner on](docs/images/tournament.gif)

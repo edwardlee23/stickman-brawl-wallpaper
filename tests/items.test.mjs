@@ -156,7 +156,7 @@ test('no item ever spawns with the setting off, and turning it off clears the fi
   assert.equal(game.fighters[0].held, null);
 });
 
-test('a heart heals 30% of full health, so a King with double health is healed by 60 and never lowered', () => {
+test('a heart heals 30% of full health, so a fighter with double health is healed by 60 and never lowered', () => {
   const { game } = load();
   game.cfg.items = true;
   const [a] = duel(game, 400);

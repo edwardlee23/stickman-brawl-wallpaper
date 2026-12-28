@@ -223,14 +223,19 @@ function checkRound(dt, real = dt) {
   }
 }
 
-// Round rules (issue #89). Normal changes nothing. King: one fighter a round has double
-// health and a crown, and everyone else targets it first. Ladder: two fighters fight at a time
+// Round rules (issue #89). Normal changes nothing. King: one fighter a round has a crown
+// and health by the number it faces (issue #967), and everyone else targets it first. Ladder: two fighters fight at a time
 // while the rest wait at the sides cheering; the winner stays and the next steps in. Survival:
 // a round's winners keep their health into the next round, unless below 15%. Tournament: a
 // single-elimination bracket, one match a round (see tourneyNew). Boss: one fighter against all the
 // others (issue #936). King, Boss, Ladder and Tournament are free-for-all rules: in teams mode they
 // behave like Normal.
 let ladderQueue = [], lastKing = -1, bossId = -1, bossWins = 0, tourney = null;
+// A king's health in a crowd, and how much less it has in a small one, by the square of the number of
+// fighters. Found by simulation, so that it wins about a third of its rounds with 2 to 16 of them. It
+// levels off, as the others crowding round the king hurt each other too; against one, who has nobody
+// else to hurt it, the king has 75, less than the other's 100, since an even fight is half the rounds (issue #967).
+const KING_HP = 315, KING_HP_LESS = 960;
 // A boss's health against one other fighter, and what each one more adds to its health and to how
 // hard it hits, less for each as the crowd grows (crowd ** BOSS_CROWD). Found by simulation, so that it
 // wins about half of its rounds against 1 to 15 others: against one, 70 health is made up for by its
@@ -251,7 +256,7 @@ function applyRoundRules(prev, decided) {
   if (cfg.rules === 'king') {
     // A new king each round where there is a choice
     const k = pick(fighters.filter(f => f.id !== lastKing));
-    k.king = true; k.maxHp = k.hp = 200; lastKing = k.id;
+    k.king = true; k.maxHp = k.hp = KING_HP - KING_HP_LESS / fighters.length ** 2; lastKing = k.id;
   } else if (cfg.rules === 'boss') {
     // The one who won the last Boss round (checkRound), so a boss that wins stays; a round cut short keeps its boss
     if (!fighters[bossId]) bossWins = 0;
