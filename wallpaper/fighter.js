@@ -905,23 +905,27 @@ class Fighter extends DrawnBody {
       // a crouched victim's hip is lower than once it lies down (issue #216)
       const lie = -fk(DOWN).hip.y;
       let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc, to;
-      for (let n = 0; n < 80; n++) {
-        let q = surfaceUnder(hx1, e.z, feet);
+      // The surface q under a hip at x, the x that lays the body on it, and whether q holds that hip
+      const lay = x => {
+        const q = surfaceUnder(x, e.z, feet);
         // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
         // from the hip again on landing can round to just past it, over the floor (#634)
-        if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie, 0.5) + af * lie;
+        if (!isFloor(q)) x = placeOn(q, x - af * lie, 0.5) + af * lie;
+        return { q, x, holds: isFloor(q) || fits(q, x) };
+      };
+      for (let n = 0; n < 80; n++) {
+        let { q, x: hx, holds } = lay(hx1);
+        hx1 = hx;
         // A ledge shorter than the hip is from the feet (a side ledge at large figure sizes on a
         // portrait screen) holds no lying hip: the body lands on the surface below, beside the
         // ledge, with its feet just past the end in front or its hip just past the end behind,
-        // whichever is nearer and inside the walls (issue #633)
-        if (!isFloor(q) && !fits(q, hx1)) {
+        // whichever is nearer and inside the walls (issue #633). In a world so narrow that neither
+        // is, or that the one inside is over the other side ledge, as short, it lands on the floor
+        // in the middle, between the two (#952)
+        if (!holds) {
           const [a, b] = span(q), front = af > 0 ? b : a, back = af > 0 ? a : b;
-          const ok = [front + af * (lie + 4), back - af * 4].filter(x => x >= 40 && x <= worldW - 40);
-          if (ok.length) {
-            hx1 = ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m));
-            q = surfaceUnder(hx1, e.z, feet);
-            if (!isFloor(q)) hx1 = placeOn(q, hx1 - af * lie, 0.5) + af * lie;
-          }
+          const ok = [front + af * (lie + 4), back - af * 4].filter(x => x >= 40 && x <= worldW - 40 && lay(x).holds);
+          ({ q, x: hx1 } = lay(ok.length ? ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m)) : worldW / 2));
         }
         land = groundY(e.z) - topY(q, e.z); to = q;
         hy1 = groundY(e.z) - land - 5;
@@ -1297,7 +1301,9 @@ class Fighter extends DrawnBody {
   // sizes on a portrait screen) no way of lying along it keeps the hip over it (issue #633): the
   // body slides off the end and falls lying to the surface below. It goes past the nearer end
   // where it fits inside the walls lying away from the ledge, so its hip does not come down
-  // through it; a body lying or getting up falls again, already lying
+  // through it; a body lying or getting up falls again, already lying. In a world so narrow that such
+  // a slide would take it over the other side ledge, which slid it back in the next step, or past
+  // it, it only leaves the ledge (#952)
   offLedge(x0, x1, poses, turn) {
     const fs = this.fallSign, rot = this.rot;
     const ends = this.x - x0 < x1 - this.x ? [-1, 1] : [1, -1];
@@ -1316,10 +1322,18 @@ class Fighter extends DrawnBody {
       // x and the hip past the end: its head may then come down beside the ledge's other end
       if (side > 0 ? d > lim : d < lim) d = lim;
       const past = x => (side > 0 ? x > x1 + 0.5 : x < x0 - 0.5);
-      if (past(this.x + d) && P.every(J => past(J.hip.x + d)) && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, s };
+      const clear = ceilingOver(Infinity, side > 0 ? x1 : x0, this.x + d) === -Infinity;   // No ledge on the way, at any height
+      if (clear && past(this.x + d) && P.every(J => past(J.hip.x + d)) && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, s };
     }
-    // No room past either end inside the walls: x only leaves the ledge, past the nearer end
-    if (!best) best = { d: ends[0] > 0 ? x1 + 1 - this.x : x0 - 1 - this.x, s: fs };
+    // No room past either end inside the walls: x only leaves the ledge, past the nearer end that
+    // is not at a side wall, which would hold x on the ledge (#952)
+    if (!best) {
+      const out = ends.map(side => (side > 0 ? x1 + 1 : x0 - 1));
+      best = { d: (out.find(x => fits(FLOOR, x)) ?? out[0]) - this.x, s: fs };
+      // One already lying is as wide as the world, and the walls push it back over the ledge: just under
+      // the top, it falls on past it, and is not held there step after step (#952)
+      this.alt -= 1;
+    }
     if (best.s !== fs) { this.fallSign = -fs; this.rot = -rot; }
     this.x += best.d;
     if (this.state !== 'fall') {
