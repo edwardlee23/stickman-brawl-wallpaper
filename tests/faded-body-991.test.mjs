@@ -144,6 +144,33 @@ test('each shadow clone is laid down once, faded as it is, with its head gear (#
   assert.ok(d.own.filter(e => INK.has(e.k)).every(e => e.globalAlpha === 1 || e.globalAlpha === 0.55));
 });
 
+test('the canvas of a faded body has the size laid down from it, one body after another (#1022)', () => {
+  const w = load(), { f } = w, body = f.W, sizes = [];
+  f.alpha = 0.5;
+  const low = Math.max(...Object.values(body).map(p => p.y)), right = Math.max(...Object.values(body).map(p => p.x));
+  // The second body is wider alone and the third taller alone: each side has to follow by itself. The
+  // last is the first again, smaller than the one before it
+  const wider = { ...body, hF: { x: right + 40, y: body.hF.y } }, taller = { ...wider, fF: { x: body.fF.x, y: low + 40 } };
+  for (const J of [body, wider, taller, body]) {
+    f.W = J;
+    const { own, laid } = w.draw();
+    assert.equal(laid.length, 1);
+    const [canvas, sx, sy, sw, sh, , , dw, dh] = laid[0].a;
+    assert.deepEqual([sx, sy, sw, sh], [0, 0, canvas.width, canvas.height], 'not the whole canvas is laid down');
+    assert.deepEqual([dw, dh], [sw, sh], 'it is laid down stretched');
+    const { m } = own.find(e => e.k === 'stroke');
+    for (const [k, p] of Object.entries(J)) {
+      const x = p.x * m[0] + m[4], y = p.y * m[3] + m[5];
+      assert.ok(x >= 0 && x <= canvas.width && y >= 0 && y <= canvas.height, k + ' at ' + x + ', ' + y + ' of ' + canvas.width + ' x ' + canvas.height);
+    }
+    sizes.push([canvas.width, canvas.height]);
+  }
+  const [first, second, third, last] = sizes;
+  assert.ok(second[0] > first[0] && second[1] === first[1], 'the second body is not wider alone');
+  assert.ok(third[0] === second[0] && third[1] > second[1], 'the third body is not taller alone');
+  assert.deepEqual(last, first);
+});
+
 for (const glow of [0, 1]) test('nothing of a faded body is cut off, whatever it wears and however it stands, ' + (glow ? 'with' : 'without') + ' the glow of the music (#991)', () => {
   const w = load({}, glow), { f } = w;
   // Canvas blur of b device pixels reaches under 0.9 b + 2
