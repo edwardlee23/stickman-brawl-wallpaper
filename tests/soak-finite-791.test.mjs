@@ -119,7 +119,7 @@ const VIEWS = {
   },
   'move-off-ledge': {
     breaks: [jabbing({ x: 605, alt: 219, aloft: () => true }), dodging({ x: 605, alt: 219, aloft: () => true })],
-    clean: [jabbing({ x: 595 }), dodging({ x: 595 })],
+    clean: [jabbing({ x: 595 }), dodging({ x: 595 }), jabbing({ x: 605, alt: 219, va: 0, hover: true, aloft: () => true })],
   },
   'sunk': {
     // In the floor getting up, falling, frozen as it lay (#969) and as a ragdoll, and in the ledge it stands on
