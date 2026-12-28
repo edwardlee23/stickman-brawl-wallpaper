@@ -69,7 +69,7 @@
     "file": "rounds.js",
     "line": "const f = new Fighter(i, x, z, 0, hue);   // In no team yet: dealTeams puts it in one",
     "change": "0 -> 1",
-    "reason": "Makes no difference: the team is read only where there are sides, and is set there after this."
+    "reason": "Makes no difference: in teams it is set after this, and in free-for-all it only has to be the same for everyone."
   },
   {
     "file": "rounds.js",

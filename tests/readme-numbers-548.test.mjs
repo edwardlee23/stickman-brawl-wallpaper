@@ -62,7 +62,7 @@ test('the READMEs give main.js\'s item timer and heart', () => {
 });
 
 test('the READMEs give main.js\'s survival threshold and name length', () => {
-  const [ratio] = source(/o\.alive && r >= ([\d.]+)\)/, 'the survival threshold');
+  const [ratio] = source(/o\.alive && o\.hp \/ o\.maxHp >= ([\d.]+)\)/, 'the survival threshold');
   agree('the survival threshold', [Math.round(ratio * 100)], {
     en: /unless it is below (\d+)%/, tw: /低於 (\d+)%/, cn: /低于 (\d+)%/, ja: /(\d+)% 未満/ });
   agree('how long a name can be', source(/NAME_MAX = (\d+)/, 'NAME_MAX'), {

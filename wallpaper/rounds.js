@@ -147,9 +147,10 @@ function dealTeams(teams) {
   // team, so that no team is larger more often (issue #996)
   const n = fighters.length, sides = Math.min(teams, n), first = n % sides ? (roundNo - 1) % sides : 0;
   // Of three or four teams the larger ones have the ends of the row below, the best places, so who is
-  // in them is drawn anew each round (issue #998)
+  // in them is drawn anew each round (issue #998). So is who plays with whom where the fighters have main
+  // styles, which are not equally strong: the same teams every round let one win all session (issue #1015)
   const row = fighters.slice();
-  if (teams > 2 && n % sides) shuffle(row);
+  if (dealt.length || (teams > 2 && n % sides)) shuffle(row);
   const styleAt = f => row.findIndex(o => o.main === f.main);
   const order = row.slice().sort((a, b) => styleAt(a) - styleAt(b));
   for (const [i, f] of order.entries()) f.team = (i + first) % sides;
@@ -268,7 +269,7 @@ function checkRound(dt, real = dt) {
 // Round rules (issue #89). Normal changes nothing. King: one fighter a round has a crown
 // and health by the number it faces (issue #967), and everyone else targets it first. Ladder: two fighters fight at a time
 // while the rest wait at the sides cheering; the winner stays and the next steps in. Survival:
-// a round's winners keep their health into the next round, unless below 15%. Tournament: a
+// a round's winners keep their health into the next round, unless below 15% (carryHealth). Tournament: a
 // single-elimination bracket, one match a round (see tourneyNew). Boss: one fighter against all the
 // others (issue #936). King, Boss, Ladder and Tournament are free-for-all rules: in teams mode they
 // behave like Normal.
@@ -285,15 +286,24 @@ const KING_HP = 315, KING_HP_LESS = 960;
 // on; with only martial arts, say, it would win nearly every round, so each round it wins in a row
 // (bossWins) leaves it BOSS_WEAR of its strength, until the others can take it down (issue #949).
 const BOSS_HP = 70, BOSS_HP_MORE = 150, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86, BOSS_WEAR = 0.8;
+// Survival's health from the round before (prev). In teams the fighters may have changed color, and
+// the wounds stay with the color that won, which is the winner a viewer sees (issue #1016): a fighter
+// still in it keeps its own, and those new to it take over the others' (or, for want of anyone new, a
+// mate back at full health does). A team smaller than before may have no room for the last of them. In
+// free-for-all everyone is in team 0, so each keeps its own
+function carryHealth(prev) {
+  const wounded = prev.filter(o => o.alive && o.hp / o.maxHp >= 0.15);
+  const moved = ({ id }) => prev[id].team !== fighters[id].team;
+  const heirs = fighters.filter(f => f.team === wounded[0]?.team).sort((a, b) => moved(b) - moved(a));
+  for (const o of wounded.sort((a, b) => moved(a) - moved(b))) {
+    const own = heirs.indexOf(fighters[o.id]), [f] = heirs.splice(Math.max(own, 0), 1);
+    if (f) f.hp = o.hp / o.maxHp * f.maxHp;
+  }
+}
 function applyRoundRules(prev, decided) {
   ladderQueue = [];
   if (cfg.rules !== 'tournament' || teamCount()) tourney = null;
-  if (cfg.rules === 'survival' && decided && prev.length === fighters.length) {
-    for (const o of prev) {
-      const r = o.hp / o.maxHp;
-      if (o.alive && r >= 0.15) fighters[o.id].hp = Math.min(1, r) * fighters[o.id].maxHp;
-    }
-  }
+  if (cfg.rules === 'survival' && decided && prev.length === fighters.length) carryHealth(prev);
   if (teamCount()) return;
   if (cfg.rules === 'king') {
     // A new king each round where there is a choice

@@ -45,6 +45,29 @@ test('the styles are as even as they can be in every team and over all, for ever
   }
 });
 
+test('who plays with whom, and in which color, changes from round to round (#1015)', () => {
+  for (const [mode, teams] of [['teams', 2], ['teams3', 3], ['teams4', 4]]) for (let count = teams + 1; count <= 16; count++) {
+    const { game } = load(mode, count, STYLES), was = mains(game), at = mode + ', ' + count + ' fighters', rounds = 100;
+    const together = was.map(() => Array(count).fill(0)), colors = was.map(() => new Set());
+    for (let round = 0; round < rounds; round++, game.newRound(true)) for (const f of game.fighters) {
+      colors[f.id].add(f.team);
+      for (const o of game.fighters) if (o.team === f.team) together[f.id][o.id]++;
+    }
+    for (let a = 0; a < count; a++) {
+      assert.equal(colors[a].size, teams, at + ': the colors of #' + (a + 1));
+      // Two fighters of one style may always be apart, to keep the styles even
+      for (let b = 0; b < a; b++) if (was[a] !== was[b]) assert.ok(together[a][b] > 0 && together[a][b] < rounds, at + ': #' + (b + 1) + ' and #' + (a + 1) + ' together in ' + together[a][b] + ' rounds of ' + rounds);
+    }
+  }
+});
+
+test('without main styles, one style on included, even teams stay as they are (#1015)', () => {
+  for (const mode of ['teams', 'teams3', 'teams4']) {
+    const { game } = load(mode, 12, ['judo']), teams = game.fighters.map(f => f.team).join();
+    for (let round = 0; round < 5; round++, game.newRound(true)) assert.equal(game.fighters.map(f => f.team).join(), teams, mode);
+  }
+});
+
 test('a style turned off in mid-fight moves nobody to another team, and the next round is even again', () => {
   const w = load('teams', 8, ['judo', 'magic', 'sumo', 'boxing']), { game } = w, teams = game.fighters.map(f => f.team);
   w.window.wallpaperPropertyListener.applyUserProperties({ stylejudo: v(false) });
