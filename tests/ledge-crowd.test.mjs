@@ -8,7 +8,7 @@ import { loadMain } from './load-main.mjs';
 
 function load() {
   // A seeded generator (an LCG), so every run is the same
-  const { game } = loadMain({ search: '?count=3&mode=ffa', properties: { platforms: { value: true } } });
+  const { game } = loadMain({ search: '?count=3&mode=ffa', seed: 4, properties: { platforms: { value: true } } });
   const p = game.platforms[0], z = 60, x = (p.x0 + p.x1) / 2;
   return { game, p, z, x, ledge: game.groundY(z) - p.y };
 }

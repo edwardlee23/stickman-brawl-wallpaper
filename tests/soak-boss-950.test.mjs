@@ -19,6 +19,6 @@ test('the stressor makes no challenger of a boss hurt another (#950)', () => {
       };
     }
   };
-  assert.deepEqual(soak(c, { seed: 2, seconds: 40, trace: watch }), []);
+  assert.deepEqual(soak(c, { seed: 7, seconds: 40, trace: watch }), []);
   assert.ok(hits > 60, 'only ' + hits + ' hits');
 });

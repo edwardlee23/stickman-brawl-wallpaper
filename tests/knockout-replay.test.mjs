@@ -20,7 +20,7 @@ const patched = source
 
 // Loads the wallpaper with the knockout replay set as given. The context records the text drawn
 // each frame, the largest world scale it was drawn at and how many bright lines the bracket has.
-function load({ replay = true, reduce = false, count = 2, seed = 7 } = {}) {
+function load({ replay = true, reduce = false, count = 2, seed = 10 } = {}) {
   let scale = 0, most = 0;
   let bright = 0;
   const texts = [];

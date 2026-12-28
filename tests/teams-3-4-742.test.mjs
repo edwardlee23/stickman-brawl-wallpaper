@@ -81,7 +81,7 @@ for (const [mode, teams] of MODES) {
         assert.equal(new Set(row.map(f => f.team)).size, Math.min(teams, n), at);
         for (let i = 1; i < n; i++) assert.notEqual(row[i].team, row[i - 1].team, at + ': ' + row.map(f => f.team));
         // Fighters face right and left in turn, as with two teams, not each team one way (#788)
-        assert.deepEqual(Array.from(game.fighters, f => f.facing), Array.from(game.fighters, (_, i) => (i % 2 ? -1 : 1)), at + ': facing');
+        assert.deepEqual(row.map(f => f.facing), row.map((_, i) => (i % 2 ? -1 : 1)), at + ': facing');
         const gap = (game.worldW - 80) / n;
         for (const [i, f] of row.entries()) assert.ok(Math.abs(f.x - (40 + gap * (i + 0.5))) < 1e-6, at + ': #' + (f.id + 1) + ' at ' + f.x);
         // As even as the count allows
@@ -126,7 +126,7 @@ for (const [mode, teams] of MODES) {
         assert.equal(game.roundOver, true, at);
         assert.equal(game.winnerText, NAMES[team] + ' WINS!', at);
         assert.deepEqual([...game.score.wins], Array.from({ length: sides }, (_, t) => +(t === team)), at);
-        const drawn = draw(), color = game.colorOf(game.fighters[team], true);
+        const drawn = draw(), color = game.colorOf(game.fighters.find(f => f.team === team), true);
         assert.equal(drawn.find(o => o.title).text, NAMES[team] + ' WINS!', at);
         assert.equal(drawn.find(o => o.title).color, color, at);
         const line = drawn.filter(o => !o.title && NAMES.some(s => o.text.includes(s)));

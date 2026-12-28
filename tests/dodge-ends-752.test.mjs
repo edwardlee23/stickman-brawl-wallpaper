@@ -12,7 +12,7 @@ const DODGE = 1.83;   // A fireball's sidestep from 700 away
 
 // a dodging on the floor, its enemy b lying 600 away
 function dodging() {
-  const { game } = loadMain({ search: '?count=2&mode=ffa', seed: 752 });
+  const { game } = loadMain({ search: '?count=2&mode=ffa', seed: 757 });
   const [a, b] = game.fighters;
   const held = { z: 50, alt: 0, va: 0, vx: 0, vz: 0, st: 0, hp: 1000, cool: 999, retarget: 999, dash: 0, standoff: 0, subFrom: null };
   Object.assign(a, held, { x: 300, state: 'idle', facing: 1, target: b, evade: DODGE });

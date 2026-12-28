@@ -61,7 +61,7 @@
   },
   {
     "file": "rounds.js",
-    "line": "const x = 40 + (worldW - 80) * (i + 0.5) / n + (teams ? 0 : rand(-10, 10));",
+    "line": "const x = placeX(places[i], n) + (teams ? 0 : rand(-10, 10));",
     "change": "0 -> 1",
     "reason": "Makes no difference: dealTeams places every fighter in teams after this."
   },

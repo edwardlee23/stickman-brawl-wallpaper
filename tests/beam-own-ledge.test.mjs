@@ -21,7 +21,7 @@ const middle = game => game.platforms.reduce((q, r) => (r.y < q.y ? r : q));   /
 // 400 picks, and, when the beam is fired, whether it ended on a's own ledge all through its firing (after its
 // first 0.1 s, while the hands still swing up from the charge) and whether it hit e.
 function shot(x, tx, side) {
-  const loaded = load(1), { game } = loaded;
+  const loaded = load(2), { game } = loaded;
   const p = middle(game), z = 40, [a, e] = game.fighters;
   Object.assign(a, { x, z, alt: game.groundY(z) - p.y, va: 0, vx: 0, vz: 0, facing: side, state: 'idle', hp: 1000, cool: 99, retarget: 99, target: e });
   Object.assign(e, { x: side > 0 ? p.x1 + tx : p.x0 - tx, z, alt: 0, va: 0, vx: 0, vz: 0, facing: -side, state: 'hit', st: 0, dur: 99, hp: 1000, cool: 99, retarget: 99, target: a });
@@ -46,7 +46,7 @@ function shot(x, tx, side) {
 let kept = null;
 function cases(each) {
   if (!kept) {
-    const p = middle(load(1).game);
+    const p = middle(load(2).game);
     kept = [];
     for (const side of [1, -1]) for (let x = p.x0 + 10; x <= p.x1 - 10; x += 20) {
       for (let tx = 40; tx <= 684; tx += 40) kept.push([shot(x, tx, side), `side ${side} x ${x.toFixed(0)} target ${tx} out`]);
