@@ -19,7 +19,7 @@ import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
 import { bg, bgHash, drawRand, shownTheme, drawBackground, dropBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
-import { bannerSpot, drawTitle } from './letters.js';
+import { bannerSpot, asOne, drawTitle } from './letters.js';
 import { paused } from './main.js';
 
 // A shadowBlur of px device pixels as at 1280 x 720, dpr 1 and figure size 100% (a world scale
@@ -216,7 +216,7 @@ function drawNameTags(list) {
 const GEAR = ['headband', 'mask', 'cap', 'topknot'];
 const gearOf = f => GEAR[f.id % GEAR.length];
 // fac is the way the face looks: the body's, or a mirrored shadow clone's (issue #590)
-function drawHeadgear(f, J, col, alpha, fac = f.viewGear()) {
+function drawHeadgear(f, J, col, alpha, fac = f.viewGear(), g = ctx) {
   const h = J.head, r = L.head;
   // u points from the neck up through the head; v points the way the face looks, which is the
   // way the body is drawn, reversed in a spinning move (issue #250)
@@ -224,53 +224,69 @@ function drawHeadgear(f, J, col, alpha, fac = f.viewGear()) {
   const ux = dx / d, uy = dy / d, vx = -uy * fac, vy = ux * fac;
   const at = (a, b) => ({ x: h.x + (vx * a + ux * b) * r, y: h.y + (vy * a + uy * b) * r });
   const wave = Math.sin(f.time * 9) * 0.25;
-  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.globalAlpha = alpha;
+  g.strokeStyle = col; g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.globalAlpha = alpha;
   switch (gearOf(f)) {
     case 'headband':   // a band across the forehead, two tails flying from a knot at the back
-      path(at(-1, 0.4), at(1, 0.4));
-      path(at(-1, 0.4), at(-1.9, 0.5 + wave), at(-2.6, 0.2 + wave));
-      path(at(-1, 0.4), at(-1.8, 0 - wave), at(-2.4, -0.3 - wave));
+      pathOn(g, at(-1, 0.4), at(1, 0.4));
+      pathOn(g, at(-1, 0.4), at(-1.9, 0.5 + wave), at(-2.6, 0.2 + wave));
+      pathOn(g, at(-1, 0.4), at(-1.8, 0 - wave), at(-2.4, -0.3 - wave));
       break;
     case 'mask':       // an eye slit over the face and a short knot at the back
-      path(at(0, 0.4), at(1, 0.4)); path(at(0, -0.1), at(1, -0.1));
-      path(at(-1, 0.2), at(-1.7, 0.1 + wave));
+      pathOn(g, at(0, 0.4), at(1, 0.4)); pathOn(g, at(0, -0.1), at(1, -0.1));
+      pathOn(g, at(-1, 0.2), at(-1.7, 0.1 + wave));
       break;
     case 'cap':        // a band with a brim to the front and a button on top
-      path(at(-1, 0.3), at(1.9, 0.3)); path(at(0, 1), at(0, 1.3));
+      pathOn(g, at(-1, 0.3), at(1.9, 0.3)); pathOn(g, at(0, 1), at(0, 1.3));
       break;
     default:           // topknot: a small bun on a short stalk at the top of the head
-      path(at(-0.2, 1), at(-0.3, 1.3));
-      ctx.beginPath(); const k = at(-0.35, 1.65); ctx.arc(k.x, k.y, r * 0.35, 0, Math.PI * 2); ctx.stroke();
+      pathOn(g, at(-0.2, 1), at(-0.3, 1.3));
+      g.beginPath(); const k = at(-0.35, 1.65); g.arc(k.x, k.y, r * 0.35, 0, Math.PI * 2); g.stroke();
   }
 }
-function path(...pts) {
-  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.stroke();
+const path = (...pts) => pathOn(ctx, ...pts);
+function pathOn(g, ...pts) {
+  g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+  g.stroke();
 }
 // A boss is drawn in heavier lines than the others (issue #936)
 const BOSS_LINE = 1.8;
 const LIMB_UPPER = 0.9, LIMB_LOWER = 0.72;
-function drawSkeleton(J, col, alpha, width, headFill) {
-  ctx.strokeStyle = col; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const glow = musicGlow(); if (glow) { ctx.shadowColor = col; ctx.shadowBlur = glowBlur(10 * glow); }
+function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
+  g.strokeStyle = col; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round';
+  const glow = musicGlow(); if (glow) { g.shadowColor = col; g.shadowBlur = glowBlur(10 * glow); }
   // Line weight thins from the torso out, as a brush stroke does toward the hands and feet:
   // upper arms and thighs at LIMB_UPPER of the width, forearms and shins at LIMB_LOWER
   const limb = (a, b, c) => {
-    ctx.lineWidth = width * LIMB_UPPER; path(a, b);
-    ctx.lineWidth = width * LIMB_LOWER; path(b, c);
+    g.lineWidth = width * LIMB_UPPER; pathOn(g, a, b);
+    g.lineWidth = width * LIMB_LOWER; pathOn(g, b, c);
   };
-  ctx.globalAlpha = alpha * 0.55;
+  g.globalAlpha = alpha * 0.55;
   limb(J.sh, J.eB, J.hB); limb(J.hip, J.kB, J.fB);
-  ctx.lineWidth = width;
-  ctx.globalAlpha = alpha;
-  path(J.hip, J.sh, J.head);
-  ctx.beginPath(); ctx.arc(J.head.x, J.head.y, L.head, 0, Math.PI * 2);
-  if (headFill) { ctx.fillStyle = headSky ? bg.dayNightAt(headSky, J.head.x, J.head.y) : headCol; ctx.fill(); }
-  ctx.stroke();
+  g.lineWidth = width;
+  g.globalAlpha = alpha;
+  pathOn(g, J.hip, J.sh, J.head);
+  g.beginPath(); g.arc(J.head.x, J.head.y, L.head, 0, Math.PI * 2);
+  if (headFill) { g.fillStyle = headSky ? bg.dayNightAt(headSky, J.head.x, J.head.y) : headCol; g.fill(); }
+  g.stroke();
   limb(J.hip, J.kF, J.fF); limb(J.sh, J.eF, J.hF);
-  if (glow) ctx.shadowBlur = 0;
+  if (glow) g.shadowBlur = 0;
+}
+// Draws a body and what it wears, as paint(g, a) does, as one picture at alpha: a faded one, knocked out,
+// a shadow clone or in smoke, would show through itself stroke by stroke, dark at every joint, with the
+// neck in its head (asOne, issue #991). BODY_REACH: how far past its joints anything of it is drawn, the
+// tails of a headband the farthest; with the music, its glow of up to glowBlur(10) past that (glowClip).
+const BODY_REACH = 23;
+function drawWhole(J, alpha, paint) {
+  const [x0, y0, x1, y1] = boundsOf(J), r = BODY_REACH + musicGlow() * 15 + 2;
+  asOne(alpha, x0 - r, y0 - r, x1 + r, y1 + r, paint);
+}
+// The box around a body's joints: its left, top, right and bottom
+function boundsOf(J) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const k of JOINTS) { const p = J[k]; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  return [x0, y0, x1, y1];
 }
 // The compositing mode for a glow of color col. Glows add light on a dark backdrop and on a painted
 // theme. On a light Background color added light saturates to white, so there they darken it as ink
@@ -426,20 +442,23 @@ function drawFighter(f) {
     for (const c of f.md.clones) {
       const C = {};
       for (const k of JOINTS) C[k] = { x: c.x + (J[k].x - f.x) * c.fac, y: J[k].y - c.alt };
-      drawSkeleton(C, col, 0.5 * c.a, 3 * heft, true);
-      if (cfg.headgear) drawHeadgear(f, C, col, 0.5 * c.a, f.viewGear() * c.fac);
+      drawWhole(C, 0.5 * c.a, (g, a) => {
+        drawSkeleton(C, col, a, 3 * heft, true, g);
+        if (cfg.headgear) drawHeadgear(f, C, col, a, f.viewGear() * c.fac, g);
+      });
     }
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;
   const frozen = f.state === 'frozen';
-  drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, base, 3.2 * heft, true);
-  if (cfg.headgear) drawHeadgear(f, J, col, base);
-  if (f.king && f.alive) drawCrown(J, f.alpha);
-  if (f.boss && f.alive) drawHorns(J, f.alpha);
+  drawWhole(J, base, (g, a) => {
+    drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, a, 3.2 * heft, true, g);
+    if (cfg.headgear) drawHeadgear(f, J, col, a, f.viewGear(), g);
+    if (f.king && f.alive) drawCrown(J, a, g);
+    if (f.boss && f.alive) drawHorns(J, a, g);
+  });
   if (frozen) {
     // A block of ice around the body, its outline as readable as the body on any backdrop (#748)
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const k of JOINTS) { const p = J[k]; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    let [x0, y0, x1, y1] = boundsOf(J);
     x0 -= 8; y0 -= L.head + 4; x1 += 8; y1 += 4;
     ctx.globalAlpha = 0.18; ctx.fillStyle = ELEMENT.ice; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.globalAlpha = 0.6; ctx.strokeStyle = ink(ELEMENT.ice, 0.6); ctx.lineWidth = 1.2; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);

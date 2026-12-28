@@ -34,7 +34,8 @@ function load({ theme = 'arena', props = {}, search = '?count=4&mode=ffa&seed=3'
   };
 }
 // The images drawn, as { img, x, y, w, h, m }: the backdrop first, then the crowd's groups back to front
-const images = log => log.filter(e => e.k === 'drawImage').map(e => ({ img: e.a[0], x: e.a[1], y: e.a[2], w: e.a[3], h: e.a[4], m: e.m }));
+// (a faded body, laid down from a canvas of its own, takes a source box too: #991)
+const images = log => log.filter(e => e.k === 'drawImage' && e.a.length === 5).map(e => ({ img: e.a[0], x: e.a[1], y: e.a[2], w: e.a[3], h: e.a[4], m: e.m }));
 // Nobody moves or strikes, so nothing but what a test does excites the crowd
 const hold = game => { for (const f of game.fighters) if (f.alive) Object.assign(f, { state: 'hit', st: 0, dur: 999, alt: 0, va: 0, vx: 0 }); };
 const steps = (w, s, each = () => {}) => { for (let i = 0; i < Math.round(s / DT); i++) { hold(w.game); w.game.update(DT); each(); } };

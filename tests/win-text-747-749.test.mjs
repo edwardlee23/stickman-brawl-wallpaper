@@ -48,7 +48,7 @@ function load(search, props = {}, size = {}) {
 // Ends the round with the first fighter in it standing
 function win({ game }) {
   for (const f of game.fighters) f.W = f.joints();
-  for (const f of game.fighters.filter(f => f.alive && f.state !== 'wait').slice(1)) { f.hp = 0; f.ko(0, 0); }
+  for (const f of game.fighters.filter(f => f.alive && f.state !== 'wait').slice(1)) { f.hp = 0; f.ko(0, 0); f.invis = true; }   // Out of sight: it is laid down faded too (#991)
   game.checkRound(0);
   assert.ok(game.roundOver, 'the round did not end');
 }

@@ -13,7 +13,7 @@ const PEEK = 'window.__peek = code => eval(code);';
 // ['=name', value]; methods return the same recorder, so gradients log their stops too
 function recorder(log) {
   const self = new Proxy(function () {}, {
-    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'measureText' ? () => ({ width: 40 }) : (...args) => { log.push([k, ...args]); return self; }),
+    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'getTransform' ? () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) : k === 'measureText' ? () => ({ width: 40 }) : (...args) => { log.push([k, ...args]); return self; }),
     set: (_, k, v) => { log.push(['=' + String(k), v]); return true; },
   });
   return self;
@@ -328,10 +328,11 @@ test('shadow clones are drawn with filled heads (#507)', () => {
   f.md = { clones: [{ x: f.x + 120, fac: 1, alt: 0, a: 1 }] };
   w.render();
   const J = f.W, hx = f.x + 120 + (J.head.x - f.x), hy = J.head.y;
-  const i = w.screen.findIndex(e => e[0] === 'arc' && near(e[1], hx, 1e-6) && near(e[2], hy, 1e-6) && e[3] === w.game.L.head);
+  const { log } = w.made.at(-1);   // Faded, it is drawn on a canvas of its own (#991)
+  const i = log.findIndex(e => e[0] === 'arc' && near(e[1], hx, 1e-6) && near(e[2], hy, 1e-6) && e[3] === w.game.L.head);
   assert.ok(i >= 0, 'no clone head');
-  const stroke = w.screen.findIndex((e, k) => k > i && e[0] === 'stroke');
-  assert.ok(w.screen.slice(i, stroke).some(e => e[0] === 'fill'), 'the clone\'s head is hollow');
+  const stroke = log.findIndex((e, k) => k > i && e[0] === 'stroke');
+  assert.ok(log.slice(i, stroke).some(e => e[0] === 'fill'), 'the clone\'s head is hollow');
 });
 
 test('a fighter\'s shadow shrinks by a third of its height over 100 (#507)', () => {

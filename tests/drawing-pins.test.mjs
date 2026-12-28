@@ -8,7 +8,7 @@ import { loadMain, mulberry32, TITLES } from './load-main.mjs';
 // ['=name', value]; methods return the same recorder, so gradients log their stops too.
 function recorder(log) {
   const self = new Proxy(function () {}, {
-    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'measureText' ? () => ({ width: 40 }) : (...args) => { log.push([k, ...args]); return self; }),
+    get: (_, k) => (k === Symbol.toPrimitive ? () => '' : k === 'getTransform' ? () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) : k === 'measureText' ? () => ({ width: 40 }) : (...args) => { log.push([k, ...args]); return self; }),
     set: (_, k, v) => { log.push(['=' + String(k), v]); return true; },
   });
   return self;
@@ -120,9 +120,12 @@ test('head gear fades with its fighter', () => {
   f.alpha = 0.4;
   w.render();
   // drawHeadgear sets its 2 px line, then its alpha, after the head circle
-  const i = seq(w.screen, [['=lineWidth', 2], ['=lineCap', 'round'], ['=lineJoin', 'round'], e => e[0] === '=globalAlpha']);
-  assert.ok(i >= 0, 'no head gear drawn');
-  assert.ok(near(w.screen[i + 3][1], 0.4), `head gear alpha ${w.screen[i + 3][1]}`);
+  // on the canvas the faded body is drawn whole on, laid down at its alpha (#991)
+  const [own] = w.made;
+  assert.ok(seq(own.log, [['=lineWidth', 2], ['=lineCap', 'round'], ['=lineJoin', 'round'], ['=globalAlpha', 1]]) >= 0, 'no head gear drawn');
+  const laid = w.screen.findIndex(e => e[0] === 'drawImage' && e[1] === own);
+  const alpha = w.screen.slice(0, laid).filter(e => e[0] === '=globalAlpha').pop()[1];
+  assert.ok(near(alpha, 0.4), `head gear alpha ${alpha}`);
 });
 
 test('a frozen fighter is drawn in a filled and outlined block of ice', () => {
@@ -144,7 +147,8 @@ test('a shadow clone with fac -1 is drawn mirrored about its own x', () => {
   f.md.clones = [{ x: 300, alt: 0, fac: -1, a: 1 }];
   w.render();
   const J = f.W, at = p => ({ x: 300 - (p.x - f.x), y: p.y });
-  assert.ok(pathAt(w.screen, [at(J.hip), at(J.sh), at(J.head)]) >= 0, 'no mirrored clone torso');
+  // Faded, it is drawn on a canvas of its own (#991)
+  assert.ok(w.made.some(c => pathAt(c.log, [at(J.hip), at(J.sh), at(J.head)]) >= 0), 'no mirrored clone torso');
 });
 
 test('a charging fighter is drawn with an aura of 12 flickers', () => {

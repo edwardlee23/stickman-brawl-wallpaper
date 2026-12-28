@@ -124,14 +124,14 @@ function bannerSpot(text) {
   else spot.y = bottom + TITLE_UP * BANNER_PX;
   return spot;
 }
-// Lays down what paint(g) draws at alpha, within the box x0 to x1 and y0 to y1. At full opacity it
+// Lays down what paint(g, a) draws on the context g at the opacity a, at alpha in all, within the box x0 to x1 and y0 to y1. At full opacity it
 // is drawn straight on the screen. Fainter, its overlapping strokes would show through each other
 // in dark patches (#749), so it is drawn at full opacity on a canvas of its own, under the
 // screen's own transform moved by whole pixels, and that is laid down once at alpha.
 let layer = null;
 function asOne(alpha, x0, y0, x1, y1, paint) {
   ctx.globalAlpha = alpha;
-  if (alpha >= 1 || typeof document.createElement !== 'function') { paint(ctx); return; }
+  if (alpha >= 1 || typeof document.createElement !== 'function') { paint(ctx, alpha); return; }
   const m = ctx.getTransform();   // A scale and a move, never a turn
   const left = Math.floor(x0 * m.a + m.e), top = Math.floor(y0 * m.d + m.f);
   const w = Math.ceil(x1 * m.a + m.e) - left, h = Math.ceil(y1 * m.d + m.f) - top;
@@ -141,7 +141,7 @@ function asOne(alpha, x0, y0, x1, y1, paint) {
   const g = layer.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
   g.setTransform(m.a, 0, 0, m.d, m.e - left, m.f - top);
-  paint(g);
+  paint(g, 1);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(layer, 0, 0, w, h, left, top, w, h);
@@ -206,4 +206,4 @@ function drawTitle(text, x, y, px, max, align, color, edge, alpha = 1) {
   return { x0, x1: x0 + w, px };
 }
 
-export { GLYPHS, lettered, lettersWidth, titleWidth, bannerSpot, drawTitle };
+export { GLYPHS, lettered, lettersWidth, titleWidth, bannerSpot, asOne, drawTitle };
