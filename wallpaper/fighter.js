@@ -171,7 +171,7 @@ class Fighter extends HittingBody {
     // it about its feet, so a leg up in a kick would swing under the floor (#926)
     if (this.state === 'launched' || this.state === 'splat' || this.state === 'grabbed' || this.state === 'getup' || this.state === 'thrown' || this.state === 'fall' || (this.state === 'frozen' && this.iceHip) ||
         (this.state === 'attack' && this.md && this.md.ph === 'climb' && this.move && this.move.type === 'wallrun')) {
-      const fy = groundY(this.z) - (this.state === 'thrown' ? this.alt : this.surfaceAlt());
+      const fy = groundY(this.z) - (this.state === 'thrown' ? this.alt : this.state === 'grabbed' ? catchAlt(this.x, this.z, groundY(this.z) - this.alt) : this.surfaceAlt());   // A held one as hang() limits it (#1086)
       let low = -Infinity;
       for (const k in W) low = Math.max(low, W[k].y - (fy - (k === 'head' ? L.head : 1.5)));
       if (low > 0) for (const k in W) W[k].y -= low;

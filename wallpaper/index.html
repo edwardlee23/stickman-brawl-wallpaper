@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>火柴人格鬥 Stickman Brawl</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #111318; }
+  /* No touch-action: the browser would take a drag by touch for scrolling and cancel its pointer (#1085) */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111318; touch-action: none; }
   canvas { display: block; }
 </style>
 </head>

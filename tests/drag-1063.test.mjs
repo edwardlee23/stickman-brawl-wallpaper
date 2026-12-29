@@ -3,11 +3,12 @@
 // setting or its time, and no throw takes health.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60, MOST = 1100;
 const v = o => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }]));
-const EXPOSE = 'window.__in = { get hold() { return hold; }, get roundOver() { return roundOver; }, setFreeze, setSlowmoT, startReplay, replay, props, sparks, catchAlt, HAND_MOST, flungHits, get flung() { return flung; }, get S() { return S; }, get worldH() { return worldH; } };';
+const EXPOSE = 'window.__in = { get hold() { return hold; }, get roundOver() { return roundOver; }, setFreeze, setSlowmoT, startReplay, replay, props, sparks, catchAlt, maxAlt, HAND_MOST, flungHits, get flung() { return flung; }, get S() { return S; }, get worldH() { return worldH; } };';
 
 // Two fighters on the floor well apart, both held off from acting, and a pointer in world units. frame(ms) runs
 // the main loop, step() one step of the fight alone
@@ -91,7 +92,7 @@ test('a fighter unseen, knocked out, out of health or waiting for its turn is no
   assert.equal(q.a.state, 'grabbed', 'one point of health is enough');
 });
 
-test('the chest of a held fighter comes to the pointer and stays there, at no more than the limit (#1063)', () => {
+test('the chest of a fighter held by it comes to the pointer and stays there, at no more than the limit (#1063)', () => {
   const w = load();
   w.press(w.a); w.step();
   w.point('pointermove', 600, 150);
@@ -263,6 +264,104 @@ for (const [what, end] of Object.entries(ENDS)) {
   });
 }
 
+test('a move with no button down ends a hold only where the pointer has told of one before (#1085)', () => {
+  const none = { buttons: 0 };
+  const held = (...events) => { const w = load(); w.press(w.a, events[0]); for (const e of events.slice(1)) w.point('pointermove', 300, 200, e); return w; };
+  // A host that passes the buttons on: the release went elsewhere, whether the press or only a move told of one
+  assert.equal(held({}, none).in.hold, null);
+  assert.equal(held(none, {}, none).in.hold, null);
+  // One that does not: the body is dragged and thrown all the same, with buttons 0 or none at all
+  for (const e of [none, { buttons: undefined }]) {
+    const w = held(e, e, e);
+    w.step(4);
+    assert.equal(w.a.state, 'grabbed');
+    w.point('pointerup', 300, 200, e);
+    assert.deepEqual([w.a.state, w.in.hold], ['launched', null]);
+  }
+  for (const end of ['a cancelled pointer', 'the pointer going out of the window', 'the window losing the focus', 'five seconds']) {
+    const w = held(none, none);
+    w.step(60); ENDS[end](w);
+    assert.equal(w.in.hold, null, end);
+  }
+  const out = held(none);
+  out.point('pointermove', -1, 200, none);
+  assert.equal(out.in.hold, null, 'past the edge');
+});
+
+test('the page leaves touch gestures to the wallpaper, so a drag by touch is not cancelled for a scroll (#1085)', () => {
+  const html = readFileSync(new URL('../wallpaper/index.html', import.meta.url), 'utf8');
+  assert.match(html, /html, body \{[^}]*touch-action: none;/);
+});
+
+test('a press and release with no movement between never throws, whatever is pressed, for how long and at any Speed (#1087)', () => {
+  const from = {
+    stand: () => {}, turned: f => { f.facing = -1; }, wall: f => { f.x = 12; }, 'far wall': (f, w) => { f.x = w.game.worldW - 12; },
+    tumble: f => { f.alt = 60; f.launch(300, 100); f.rot = 3; }, 'tumble low': f => { f.launch(-300, 100); f.rot = 2.5; },
+    lie: f => f.knockDown(1, 0.1), high: f => { f.alt = 900; f.setState('air'); },
+  };
+  for (const speed of [25, 50, 100, 300]) for (const [what, set] of Object.entries(from)) for (const joint of ['head', 'hF', 'hip', 'fB']) for (const frames of [1, 2, 3, 6, 12, 30]) {
+    const w = load({ properties: { gamespeed: speed } }), { a } = w;
+    w.frame(); set(a, w); w.frame(); w.frame();
+    const j = a.W[joint];
+    w.point('pointerdown', j.x, j.y);
+    const name = [what, joint, frames, speed + '%'].join(' ');
+    assert.equal(a.state, 'grabbed', name);
+    for (let i = 0; i < frames; i++) w.frame();
+    w.point('pointerup', j.x, j.y);
+    assert.equal(a.state, 'air', name);
+  }
+  const w = load(), { a } = w, { head } = a.W;
+  w.point('pointerdown', head.x, head.y); w.step(3); w.point('pointerup', head.x, head.y);
+  for (let i = 0; i < 90 && a.state !== 'idle'; i++) { w.step(); assert.ok(['air', 'idle'].includes(a.state), a.state); }
+  assert.deepEqual([a.state, a.alt], ['idle', 0], 'it drops onto its feet');
+});
+
+test('a held body hangs from where it was taken: its chest keeps its distance from the pointer (#1087)', () => {
+  for (const joint of ['head', 'hF', 'hip', 'fB']) {
+    const w = load(), { a } = w, j = { ...a.W[joint] }, c = w.chest(a), hip = { ...a.W.hip };
+    w.point('pointerdown', j.x, j.y);
+    w.step(30);
+    assert.ok(Math.abs(a.W.hip.x - hip.x) < 1e-6 && a.W.hip.y - hip.y < 1e-6 && hip.y - a.W.hip.y < 6, joint + ': pulled with the pointer still');   // Up by what its hanging legs need
+    assert.deepEqual([a.vx, a.va], [0, 0], joint);
+    w.point('pointermove', j.x + 150, j.y - 150);
+    w.step(90);
+    const d = w.chest(a);
+    assert.ok(Math.hypot(d.x - c.x - 150, d.y - c.y + 150) < 6, joint + ': the chest is off by ' + (d.x - c.x - 150) + ', ' + (d.y - c.y + 150));
+  }
+  // At a wall and on the floor it stays inside them, whatever it is held by
+  const w = load(), { a } = w, { head } = a.W;
+  w.point('pointerdown', head.x, head.y);
+  for (const x of [0, w.game.worldW]) {
+    w.point('pointermove', x, w.in.worldH); w.in.hold.left = 9; w.step(200);
+    for (const [k, j] of Object.entries(a.W)) assert.ok(j.x >= 0 && j.x <= w.game.worldW && j.y <= w.game.groundY(a.z) + 0.01, k + ' at ' + j.x + ', ' + j.y);
+    assert.deepEqual([Math.abs(a.vx) < 1, Math.abs(a.va) < 1], [true, true], 'it is at rest');
+  }
+});
+
+// On a portrait screen the side ledges are shorter than a lying body at these sizes, and catch no held one
+test('held still anywhere in portrait at a large figure size, a body is at the pointer and at rest (#1086)', () => {
+  for (const scale of [150, 160, 175, 185, 200]) for (let gx = 1; gx < 16; gx++) {
+    const w = load({ width: 1080, height: 1920, properties: { platforms: true, figurescale: scale } }), { a, b, game } = w;
+    a.x = b.x = game.worldW / 2; a.W = a.joints();
+    const top = game.groundY(a.z) - w.in.maxAlt(a.z) - 14;   // The highest its hip goes
+    w.press(a);
+    for (let gy = 1; gy < 28; gy += 2) {
+      const X = game.worldW * gx / 16, Y = w.in.worldH * gy / 28, at = [scale, X.toFixed(0), Y.toFixed(0)].join(' ');
+      // Up the middle and down onto the place, as a hand would bring it there
+      for (const [x, y] of [[game.worldW / 2, 20], [X, 20], [X, Y]]) { w.point('pointermove', x, y); w.in.hold.left = 9; w.step(x === X && y === Y ? 120 : 25); }
+      const y = a.W.hip.y, c = w.chest(a);
+      let least = y, most = y;
+      for (let i = 0; i < 30; i++) { w.step(); least = Math.min(least, a.W.hip.y); most = Math.max(most, a.W.hip.y); }
+      assert.ok(most - least < 0.5 && Math.hypot(a.vx, a.va) < 5, at + ': it moves by ' + (most - least));
+      // Its nearest place: clear of the walls, under the top, and standing on what is under it
+      const x = Math.min(Math.max(X, game.L.torso), game.worldW - game.L.torso), feet = Math.max(a.W.fF.y, a.W.fB.y);
+      const under = game.groundY(a.z) - w.in.catchAlt(a.x, a.z, game.groundY(a.z) - a.alt);
+      assert.ok(Math.abs(c.x - x) < 6, at + ': the chest is at x ' + c.x);
+      assert.ok(Math.abs(c.y - Y) < 6 || (c.y > Y && Math.abs(y - top) < 1) || (c.y < Y && under - feet < 6), at + ': the chest is at y ' + c.y);
+    }
+  }
+});
+
 test('a hold ends as a new round starts, and nobody can be taken while the banner shows (#1063)', () => {
   const w = load();
   w.press(w.a); w.step(2);
@@ -407,13 +506,13 @@ test('the pose, the turn and the pace of a dragged body (#1063)', () => {
   };
   w.press(a); w.point('pointermove', 420, 180);
   w.step(4);
-  near('flying up', [257.75, 64.91, 852.95, 694.6, 0.53, 0.08, 0.16, 0.83, -0.49, 1.13, -0.14, -0.42, -0.71, -0.33]);
+  near('flying up', [258.02, 64.52, 864.86, 679.72, 0.53, 0.08, 0.16, 0.83, -0.49, 1.13, -0.15, -0.42, -0.71, -0.33]);
   w.step(12);
-  near('slowing down', [402.11, 185.64, 297.13, 148.74, 0.3, 0.05, -0.12, 0.34, -0.86, 0.4, -0.23, -0.49, -0.69, -0.39]);
+  near('slowing down', [409.01, 183.19, 268.59, 211.1, 0.39, 0.05, -0.14, 0.34, -0.89, 0.4, -0.26, -0.49, -0.71, -0.39]);
   w.step(28);
-  near('hanging still', [419.14, 188.62, 0.17, 0, 0, 0.05, 0.4, 0.3, -0.35, 0.35, 0.3, -0.5, -0.15, -0.4]);
+  near('hanging still', [417.96, 190.22, 0, 0, 0, 0.05, 0.4, 0.3, -0.35, 0.35, 0.3, -0.5, -0.15, -0.4]);
   w.point('pointermove', 420, 330); w.step(4);
-  near('going down', [419.15, 115.29, 0, -1100, 0, 0.05, 1.58, 0.3, -1.53, 0.35, 0.3, -0.5, -0.15, -0.4]);
+  near('going down', [417.96, 116.89, 0, -1100, 0, 0.05, 1.58, 0.3, -1.53, 0.35, 0.3, -0.5, -0.15, -0.4]);
 });
 
 test('a press 24 from a joint takes hold, one farther does not, and 250 is the least speed of a throw (#1063)', () => {
@@ -435,7 +534,7 @@ test('whom a thrown body knocks over: within 30 in depth, touched, at 250 or fas
   const thrown = (set = {}, speed = 800) => {
     const w = load(), { a, b } = w;
     w.press(a); w.point('pointermove', 300, 250); w.step(60);
-    Object.assign(a, { vx: 800, va: 0 }); w.fire('blur');
+    Object.assign(a, { x: 300, vx: 800, va: 0 }); w.fire('blur');
     Object.assign(b, { x: 300, alt: 120, ...set });
     a.W = a.joints(); b.W = b.joints();
     a.vx = speed; a.va = 0;

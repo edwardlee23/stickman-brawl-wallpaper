@@ -111,7 +111,7 @@ const boneThrough = (r, [a, b], q, m) => {
 // Whether an ease f started this step took joint k, of radius r, from over the top of ledge q, where the last step p left it
 const tookFrom = (f, p, k, r, q) => !!(p && p.ease !== f.ease && p.J && p.J[k]) && p.J[k].x > q.x0 && p.J[k].x < q.x1 && p.J[k].y + r <= q.y + 1;
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
-  ' get worldH() { return worldH; }, get scale() { return S; }, DEPTH, DEBRIS_G, platformAt, isEnemy, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
+  ' get worldH() { return worldH; }, get scale() { return S; }, DEPTH, DEBRIS_G, platformAt, catchAlt, isEnemy, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
   ' get weather() { return weather; }, get weatherT() { return weatherT; } };';
 
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
@@ -188,7 +188,7 @@ export function matrix() {
   for (const count of [2, 8, 16]) add({ count, drag: true });
   add({ platforms: false, drag: true });
   for (const scale of [50, 200]) add({ scale, drag: true });
-  add({ size: 'portrait', drag: true }); add({ size: '5:4', scale: 200, drag: true }); add({ size: 'upright', scale: 200, drag: true });
+  add({ size: 'portrait', drag: true }); add({ size: 'portrait', scale: 175, drag: true }); add({ size: '5:4', scale: 200, drag: true }); add({ size: 'upright', scale: 200, drag: true });
   add({ props: true, moving: true, drag: true });
   for (const rules of ['king', 'boss', 'ladder', 'tournament']) add({ rules, drag: true });
   add({ mode: 'teams', drag: true });
@@ -356,7 +356,8 @@ function dragger(point, S, rnd) {
       const all = game.fighters.filter((f) => f.alive && f.state !== 'wait' && f.W);
       if (!all.length || rnd() > 0.03) return null;
       const f = all[Math.floor(rnd() * all.length)], was = f.state;
-      ({ x, y } = f.bodyPoint());
+      const J = Object.values(f.W);
+      ({ x, y } = J[Math.floor(rnd() * J.length)]);   // By any part of it (#1087)
       left = Math.ceil(rnd() < 0.1 ? 360 : 4 + 90 * rnd()); vx = vy = 0;
       point('pointerdown', x, y);
       return 'press on #' + f.id + ' (' + was + ')';
@@ -604,7 +605,9 @@ export const INVARIANTS = [
         // Held by the hip or turned on its side, the body is lifted onto the surface under it (#496, #534, #908, #926)
         const lifted = HELD.has(f.state) || f.state === 'getup' || f.state === 'fall' || (f.state === 'frozen' && f.iceHip);
         // A thrown body follows its arc, held by the hip, which clears the ledges itself (#528)
-        const ledge = f.alt > 0 && !f.aloft() && f.state !== 'thrown' ? S.platformAt(f.x, floor - f.alt) : null;
+        // One held by the pointer hangs past a ledge too short to catch it (catchAlt(), #1086)
+        const past = f.state === 'thrown' || (f.state === 'grabbed' && !S.catchAlt(f.x, f.z, floor - f.alt));
+        const ledge = f.alt > 0 && !f.aloft() && !past ? S.platformAt(f.x, floor - f.alt) : null;
         for (const [k, j] of Object.entries(f.W)) {
           const r = k === 'head' ? L.head : 0;
           if (lifted && !ledge && j.y + r - floor > TOL.sink) out.push('#' + f.id + ' ' + f.state + ' ' + k + ' ' + (j.y + r - floor).toFixed(1) + ' below the floor');
