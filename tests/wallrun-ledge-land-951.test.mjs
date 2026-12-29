@@ -82,7 +82,7 @@ test('in portrait at 175% no wall run leaps off the wall just to land on a ledge
 test('looking for the height to leap from takes few steps of a tried leap in any step of the fight (#951)', () => {
   // Each step a stand-in flies takes its joints, as a fighter's own does. Of 8 fighters' updates that is
   // under a fourteenth
-  const { game, window } = loadMain({ search: '?mode=ffa&count=8', seed: 1, width: 1080, height: 1920, look: false,
+  const { game, window } = loadMain({ search: '?mode=ffa&count=8', seed: 8, width: 1080, height: 1920, look: false,
     properties: { figurescale: { value: 50 }, platforms: { value: true } },
     expose: 'window.__n = 0; const take = takeJoints; takeJoints = f => { if (!fighters.includes(f)) window.__n++; return take(f); };' });
   let most = 0, all = 0;

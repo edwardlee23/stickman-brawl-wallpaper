@@ -26,7 +26,7 @@ import {
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
 import {
-  segDist, hitOnPath, WARN_PAD, REACH, reachOf, inBand, reachable, inReach
+  segDist, hitOnPath, WARN_PAD, REACH, reachOf, inBand, reachable, inReach, afterDash
 } from './reach.js';
 import { pickTarget, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
@@ -380,9 +380,9 @@ class Fighter extends DrawnBody {
       this.dash -= dt;
       if (this.dash <= 0) {
         this.trailOn = false;
-        // A rush stops where it was aimed, in reach, instead of sliding on past the target, and
-        // walks on in depth from there (#494)
-        if (this.rushing) { this.vx = 0; this.vz = t ? clamp((t.z - this.z) * 4, -45, 45) : 0; }
+        this.vx = afterDash(this.vx, this.rushing);
+        // A rush stops where it was aimed, in reach, and walks on in depth from there (#494)
+        if (this.rushing) this.vz = t ? clamp((t.z - this.z) * 4, -45, 45) : 0;
       }
     }
     if (!t) {
@@ -512,7 +512,10 @@ class Fighter extends DrawnBody {
     this.cool -= dt * musicTempo();   // Music speeds the wait up as on the ground (#264)
     let t = this.target;
     if (!t || !t.alive) t = this.target = pickTarget(this);
-    if (this.dash > 0) { this.dash -= dt; if (this.dash <= 0) this.trailOn = false; return; }
+    if (this.dash > 0) {
+      if ((this.dash -= dt) <= 0) { this.trailOn = false; this.vx = afterDash(this.vx, this.rushing); }
+      return;
+    }
     if (!t) return;
     const dx = t.x - this.x;
     if (Math.abs(dx) > 1) this.facing = sgn(dx);
@@ -520,9 +523,9 @@ class Fighter extends DrawnBody {
     if (this.cool > 0) return;
     const r = rand(0, 1);
     if (!this.dashed && r < 0.3 && Math.abs(dx) > 80) {
-      // Air dash
+      // Air dash, no farther than 40 short of the target (#1065)
       this.dashed = true; this.vx = this.facing * 560; this.va = Math.max(this.va, 60);
-      this.dash = 0.25; this.trailOn = true; this.cool = rand(0.1, 0.3); this.rushing = false;
+      this.dash = Math.min(0.25, (Math.abs(dx) - 40) / 560); this.trailOn = true; this.cool = rand(0.1, 0.3); this.rushing = false;
     } else if (!this.dj && r < 0.45 && altSeen(this, t) > this.alt - 20) {
       // Double jump, at a target not below; its height is seen from this depth, as above (#386)
       this.dj = true; this.va = 560; this.cool = rand(0.1, 0.3);

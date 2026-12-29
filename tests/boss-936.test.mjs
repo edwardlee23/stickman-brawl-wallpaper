@@ -197,7 +197,7 @@ test('in teams nobody is the boss, and another rule makes everyone an enemy agai
 
 test('the boss takes most hits on its feet without a flinch, and the others go in a few at a time', () => {
   let hits = 0, held = 0, all = 0, steps = 0;
-  for (const seed of [7, 8, 9]) {
+  for (const seed of [7, 8, 9, 10]) {
     const game = boss(12, { seed });
     for (let i = 0; i < 60 * 40; i++) {
       const b = bossOf(game), on = b.state === 'idle' || b.state === 'attack', hp = b.hp, starts = b.starts;

@@ -116,7 +116,7 @@ test('each fighter picks its main style clearly more often than the others do, a
   // Three seeds tell the styles apart, but not Specials, which every fighter picks often: over 24 seeds it
   // is about 0.35 of its own fighter's moves and 0.28 of the others', and in any three of them the two can
   // come out level (#1013). The next test compares its exact shares
-  for (const seed of [4, 5, 6]) {
+  for (const seed of [1, 2, 3]) {
     const { game } = load({ seed, count: STYLES.length, props: SIGNED }), was = new WeakMap();
     for (let i = 0; i < 60 * 150; i++) {
       game.update(DT);

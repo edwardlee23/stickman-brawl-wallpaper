@@ -317,6 +317,9 @@ function clonesFit(me, t, R) {
 }
 // Specials that carry their fighter along at a speed of their own instead of slowing it
 const CARRIED = new Set(['barrage', 'rising', 'dive', 'slam', 'teleport', 'wallrun', 'clones', 'smoke']);
+// The speed a dash at speed vx leaves its fighter: at most its walking speed, or it would slide on
+// past the target (#1065), and none after a rush, which ends where it was aimed (#494)
+const afterDash = (vx, rushing) => rushing ? 0 : clamp(vx, -110, 110);
 // The x t will be at T seconds from now if it does nothing new (#750): a dash or a dodge runs for
 // what is left of it, then t slows to its walking speed, or stops, as after a dodge or a rush; a
 // leap slows to the speed it drifts at in the air until it lands; a strike lunges on until it is
@@ -334,6 +337,7 @@ function aheadX(t, T) {
   let tx = o ? o.x : 0;
   let { x, alt, va, vx, dash, evade } = t, air = t.state === 'air', dodged = false;
   for (let k = 1; k <= n; k++) {
+    if (dash > 0 && dash <= dt) vx = afterDash(vx, t.rushing);
     if (m) {
       if (m.type) vx = approach(vx, 0, 700 * dt);
       else vx = t.st + k * dt < out ? t.facing * m.lunge * 1.4 / out : approach(vx, 0, 500 * dt);
@@ -346,7 +350,7 @@ function aheadX(t, T) {
       if (va <= 0 && alt <= platformAlt(x, t.z, feet)) air = false;
     } else {
       if (evade > 0) { evade -= dt; vx = approach(vx, 0, 500 * dt); dodged = true; }
-      if (dash > 0) { dash -= dt; if (dash <= 0 && t.rushing) vx = 0; }
+      if (dash > 0) dash -= dt;
       if (evade <= 0 && dash <= 0) vx = approach(vx, dodged ? 0 : clamp(vx, -110, 110), 600 * dt);
     }
     x = placeOn(on, x + vx * dt);
@@ -420,5 +424,5 @@ function bombFits(me, t, R) {
 
 export {
   segDist, lineEnd, shotPath, hitTest, hitOnPath, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
-  reachable, inReach, aheadX, blastOn
+  reachable, inReach, afterDash, aheadX, blastOn
 };
