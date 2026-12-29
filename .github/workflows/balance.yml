@@ -1,0 +1,30 @@
+name: Balance
+
+# Who wins (#1013): scripts/balance.mjs plays thousands of rounds and fails when a fighter's number, a
+# team or a main style wins more or less than chance explains. The seeds are the same every week, so a
+# red run after a green one means that a change to the fight since then made it unfair. The log has a
+# table for each case; run one again with node scripts/balance.mjs --case "<case>". It is no required check.
+on:
+  schedule:
+    - cron: '17 5 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  balance:
+    name: balance
+    runs-on: ubuntu-latest
+    # The first full run took 49 minutes with 4 threads on a desktop machine, and the runner is slower; a hung
+    # run otherwise holds a runner for 6 hours.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node scripts/balance.mjs
