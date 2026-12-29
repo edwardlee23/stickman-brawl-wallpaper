@@ -1,7 +1,8 @@
 name: Balance
 
 # Who wins (#1013): scripts/balance.mjs plays thousands of rounds and fails when a fighter's number, a
-# team or a main style wins more or less than chance explains. The seeds are the same every week, so a
+# team or a main style wins more or less than chance explains, or the boss or the king more or less than
+# its health is tuned for (#1088). The seeds are the same every week, so a
 # red run after a green one means that a change to the fight since then made it unfair. The log has a
 # table for each case; run one again with node scripts/balance.mjs --case "<case>". It is no required check.
 on:

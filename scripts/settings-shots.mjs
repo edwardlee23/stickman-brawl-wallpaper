@@ -75,7 +75,7 @@ export const SHOTS = [
   { name: 'knockout-replay', seed: 1, query: '?count=2&mode=ffa', ko: 0.5, secs: 6.5,
     props: { knockoutreplay: v(true), reducemotion: v(false) }, shows: { ko: true, replay: true } },
   { name: 'king', seed: 259, query: '?count=5&mode=ffa', skip: 3, props: { roundrules: v('king') } },
-  { name: 'boss', seed: 24, query: '?count=6&mode=ffa', skip: 8, props: { roundrules: v('boss') } },
+  { name: 'boss', seed: 31, query: '?count=6&mode=ffa', skip: 8, props: { roundrules: v('boss') } },
   { name: 'ladder', seed: 1, query: '?count=5&mode=ffa', skip: 2, secs: 5, props: { roundrules: v('ladder') } },
   { name: 'tournament', seed: 1, query: '?count=6&mode=ffa', ko: 1, secs: 6, props: { roundrules: v('tournament'), showscore: v(true) },
     shows: { ko: true } },

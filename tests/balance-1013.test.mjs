@@ -37,7 +37,20 @@ test('the cases are those the balance is watched by: fighters, teams, styles and
     ['teams 4, fighters 6', 6, 4, all, 0, 4, 960],
     ['free-for-all 3', 3, 0, all, 0, 3, 3000],
     ['free-for-all 6', 6, 0, all, 0, 6, 1200],
+    ['boss, fighters 8', 8, 0, all, 0, 1, 1920],
+    ['king, fighters 6', 6, 0, all, 0, 1, 3000],
   ]);
+});
+
+test('the boss and the king each count their own wins, against the share their health is tuned for (#1088)', () => {
+  for (const [name, mark, fair] of [['boss, fighters 8', 'boss', 1 / 2], ['king, fighters 6', 'king', 1 / 3]]) {
+    const c = named(name), { game } = loadMain({ search: '?seed=1', random: null, look: false, properties: c.props });
+    const sides = game.fighters.map(c.side);
+    assert.equal(sides.filter(s => s === c.sides[0]).length, 1, name);
+    assert.equal(sides.indexOf(c.sides[0]), game.fighters.findIndex(f => f[mark]), name);
+    assert.equal(c.fair, fair, name);
+  }
+  for (const c of CASES.filter(o => o.sides.length > 1)) assert.equal(c.fair, 1 / c.sides.length, c.name);
 });
 
 test('the jobs of a case play its rounds, each from a seed of its own, on from the first (#1048)', () => {
@@ -60,9 +73,9 @@ test('the chance of so many wins is the binomial one, for thousands of rounds to
 test('honest runs of every case together raise a false alarm once in a hundred at most, and the limits are no wider than that asks', () => {
   let all = 0;
   for (const c of CASES) {
-    const n = c.rounds, k = c.sides.length, { min, max } = limits(n, k, c.band);
-    // The chance that a side as far from even as the case allows comes out over the most, or under the fewest
-    const over = w => atLeast(w + 1, n, (1 + c.band) / k), under = w => 1 - atLeast(w, n, (1 - c.band) / k);
+    const n = c.rounds, k = c.sides.length, { min, max } = limits(n, c.fair, c.band);
+    // The chance that a side as far from its fair share as the case allows comes out over the most, or under the fewest
+    const over = w => atLeast(w + 1, n, (1 + c.band) * c.fair), under = w => 1 - atLeast(w, n, (1 - c.band) * c.fair);
     all += k * (over(max) + under(min));
     for (const [at, next] of [[over(max), over(max - 1)], [under(min), under(min + 1)]]) {
       assert.ok(at < 0.005 / SHARES && next >= 0.005 / SHARES, c.name + ': ' + at + ', ' + next);
@@ -73,7 +86,7 @@ test('honest runs of every case together raise a false alarm once in a hundred a
 
 test('a side with the share the table names is reported 9 times in 10', () => {
   for (const c of CASES) {
-    const { max, seen } = limits(c.rounds, c.sides.length, c.band);
+    const { max, seen } = limits(c.rounds, c.fair, c.band);
     assert.ok(atLeast(max + 1, c.rounds, seen) >= 0.9 && atLeast(max + 1, c.rounds, seen - 0.001) < 0.9, c.name + ': ' + seen);
   }
 });
@@ -94,9 +107,19 @@ test('the tallies of the unfair rules found by hand are not fair, and even ones 
   assert.equal(judge(styles, tally(styles, [315, 315, 315, 315, 315, 315, 315, 315, 315, 165])).fair, false);
 });
 
+test('one side against all the others is judged alone, by its share of every round won (#1088)', () => {
+  // The shares with the others waiting each time it got up, as in a33c205, and without
+  for (const [name, bad, good] of [['boss, fighters 8', 0.635, 0.53], ['king, fighters 6', 0.415, 0.35]]) {
+    const c = named(name), n = c.rounds, won = share => new Map([[c.sides[0], Math.round(n * share)], ['others', n - Math.round(n * share)], [null, 5]]);
+    assert.equal(judge(c, won(bad)).fair, false, name);
+    assert.equal(judge(c, won(good)).fair, true, name);
+    assert.match(judge(c, won(good)).text, new RegExp('^' + name + ': ' + n + ' rounds won, 5 by nobody\\. Fair is ' + (100 * c.fair).toFixed(1) + '%'));
+  }
+});
+
 test('the table marks the sides that are not fair, and leaves out the rounds nobody won', () => {
   const c = named('duel magic'), won = tally(c, [700, 500]).set(null, 7), { text } = judge(c, won);
-  assert.match(text, /^duel magic: 1200 rounds won, 7 by nobody\. Even is 50\.0%/);
+  assert.match(text, /^duel magic: 1200 rounds won, 7 by nobody\. Fair is 50\.0%/);
   assert.match(text, /^ {2}#1 +700 +58\.3% {2}NOT FAIR$/m);
   assert.doesNotMatch(judge(c, tally(c, [600, 600])).text, /NOT FAIR/);
 });

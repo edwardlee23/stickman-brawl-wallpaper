@@ -40,6 +40,22 @@ test('the wait is for those who go for the one getting up, and shortens no longe
   assert.equal(a.cool, 0.8);
 });
 
+// Everyone goes for it, so all the others would stop at once, each time it got up: the boss won 58 to 70%
+// of its rounds and the king 42%, not the half and the third their health is tuned for
+test('nobody waits for a boss or a king getting up, who wait for the others as anyone does (#1088)', () => {
+  for (const role of ['boss', 'king']) {
+    const { up, a } = rising();
+    up[role] = true;
+    up.update(DT);
+    assert.equal(up.state, 'idle', role + ': the getup did not end');
+    assert.equal(a.cool, -5, 'the one going for the ' + role + ' waits');
+    const other = rising();
+    other.a[role] = true;
+    other.up.update(DT);
+    assert.equal(other.a.cool, 0.5, 'the ' + role + ' does not wait');
+  }
+});
+
 test('the one getting up waits 0.2 to 0.6 s before it strikes', () => {
   for (const [roll, wait] of [[0, 0.2], [1, 0.6]]) {
     const { up } = rising(roll);
