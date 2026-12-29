@@ -42,6 +42,9 @@ function lerpVia(a, via, b, u, out) {
   if (!via) return lerpPose(a, b, u, out);
   return u < 0.5 ? lerpPose(a, via, u * 2, out) : lerpPose(via, b, u * 2 - 1, out);
 }
+// The share of its wind-up in which a tornado kick has its back turned: the drawn body needs TURN_VIEW (motion.js)
+// for each half of the turn, and is round again before the leg goes out
+const WHIRL = [0.2, 0.65];
 const TMP = clonePose(GUARD);
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
@@ -597,7 +600,9 @@ class Fighter extends HittingBody {
     // Who the attack can reach comes from its reach (#626): as deep as it hits (#263), within its
     // height band (a strike or throw, the shadow clones, #382), its target alone when it strikes
     // only that (the clones, #415), and near enough to its line or flight (#343, #382)
-    const R = reachOf(this.move);
+    const R = reachOf(this.move), { again } = this.move;
+    // Until its last strike is through
+    const out = (this.move.wind || 0.3) + (this.move.act || 0.4) + (again ? again.wind + again.act : 0);
     for (const e of fighters) {
       if (!isEnemy(this, e) || e.state !== 'idle') continue;
       if (Math.abs(e.x - this.x) > reach || Math.abs(e.z - this.z) > R.depth) continue;
@@ -612,7 +617,7 @@ class Fighter extends HittingBody {
       if (guard && r < 0.25) {
         // A block ends a dash, so its speed and afterimages do not carry the blocker on (#169)
         if (e.dash > 0) e.vx = 0;
-        e.setState('block'); e.dur = (this.move.wind || 0.3) + (this.move.act || 0.4) + rand(0.05, 0.2) + fly;
+        e.setState('block'); e.dur = out + rand(0.05, 0.2) + fly;
         e.facing = sgn(this.x - e.x);
       } else if (r >= 0.25 && r < 0.37) {
         e.evade = 0.3; e.vx = sgn(e.x - this.x) * rand(160, 230);
@@ -644,7 +649,7 @@ class Fighter extends HittingBody {
           + (this.move.type === 'blast' ? (BLAST_SHOTS - 1) * BLAST_GAP : 0)
           + (this.move.type === 'clones' ? CLONES_RUSH : 0);
       } else if (!grab && r >= 0.55 && r < 0.63 && cfg.styles.ninjutsu) {
-        e.subFrom = this; e.subT = (this.move.wind || 0.3) + (this.move.act || 0.4) + 0.3 + fly;
+        e.subFrom = this; e.subT = out + 0.3 + fly;
       } else if (guard && !this.move.type && r >= 0.63 && r < 0.63 + MEET_CHANCE) {
         // Meets the strike with one of its own, thrown with the same kind of limb (fist, foot,
         // elbow or knee) so the two can clash: a strike of a style that is on, quick enough
@@ -679,7 +684,14 @@ class Fighter extends HittingBody {
   // The wait before its next move, after one of its own has ended or clashed
   rest() { this.cool = rand(0.15, 0.7) * musicDelay(); }
 
+  // A double kick (#1102): the move goes on as m.again, its second strike, which hits and misses on its own
+  strikeAgain() {
+    this.st -= this.move.wind + this.move.act; this.move = this.move.again;
+    this.from = clonePose(this.pose); this.hitDone = false; this.prevHP = null;
+  }
+
   updAttack(dt) {
+    if (this.move.again && this.st >= this.move.wind + this.move.act) this.strikeAgain();
     const m = this.move;
     if (m.type) {
       // A special holds its depth as a strike does, instead of gliding on at the walking speed
@@ -689,14 +701,14 @@ class Fighter extends HittingBody {
     }
     const st = this.st, T1 = m.wind, T2 = T1 + m.act, T3 = T2 + m.rec;
     // Once the impact has carried through, a combo cuts the recovery short with its next strike
-    if (this.chain && st >= T2 + m.rec * FOLLOW && this.chainOn()) return;
+    if (this.chain && st >= T2 + m.rec * FOLLOW && !this.aloft() && this.chainOn()) return;
     if (st < T1) lerpVia(this.from, m.U || m.V, m.W, ease(st / T1), this.pose);
     else if (st < T2) lerpPose(m.W, m.A, easeOut(Math.min(1, (st - T1) / (m.act * 0.5))), this.pose);
     else if (st < T2 + m.rec * FOLLOW) lerpPose(m.A, m.F, easeOut((st - T2) / (m.rec * FOLLOW)), this.pose);
-    else if (st < T3 || (m.lies && this.aloft())) lerpVia(m.F, m.V, m.lies ? LAID : GUARD, ease(Math.min(1, (st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW)))), this.pose);
+    else if (st < T3 || (m.lies && this.aloft())) lerpVia(m.F, this.hitDone ? m.V : m.miss || m.V, m.lies ? LAID : GUARD, ease(Math.min(1, (st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW)))), this.pose);
     else { this.endMove(); return; }
     if (this.md.held) this.carry(this.md.held);
-    this.spin = !!m.spin && !this.md.turned && st >= T1 && st < T2 + m.rec * 0.5;
+    this.spin = m.whirl ? st >= T1 * WHIRL[0] && st < T1 * WHIRL[1] : !!m.spin && !this.md.turned && st >= T1 && st < T2 + m.rec * 0.5;
     if (m.spin && st < T1) this.spinRoom(m, dt / (T1 - st + dt));
     this.handRoom(m, dt / (Math.max(0, T1 / 2 - st) + dt));
     // The stomp's foot comes down halfway through its active time: the floor shakes and dust flies (#622)

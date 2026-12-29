@@ -99,9 +99,11 @@ test('half way through the follow-through, the pose is half way from A to F', ()
     Object.assign(e, { x: 3000, state: 'hit', st: 0, dur: 999, hp: 1e3 });
     Object.assign(a, { x: 600, z: 60, alt: 0, va: 0, vx: 0, state: 'idle', facing: 1, cool: 99, rot: 0 });
     a.target = e; a.startMove(m);
-    a.st = m.wind + m.act + m.rec * FOLLOW * 0.5; a.updAttack(0);
+    const last = m.again ?? m;
+    if (m.again) { a.st = m.wind + m.act; a.updAttack(0); }   // A double kick's second strike has the follow-through (#1102)
+    a.st = last.wind + last.act + last.rec * FOLLOW * 0.5; a.updAttack(0);
     for (const k of Object.keys(GUARD)) {
-      const want = m.A[k] + (m.F[k] - m.A[k]) * easeOut(0.5);
+      const want = last.A[k] + (m.F[k] - last.A[k]) * easeOut(0.5);
       assert.ok(Math.abs(a.pose[k] - want) < 1e-6, m.id + ': ' + k + ' ' + a.pose[k] + ' vs ' + want);
     }
   }

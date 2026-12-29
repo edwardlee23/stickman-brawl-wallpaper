@@ -4,7 +4,7 @@ import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt, SOLID } from './world.js';
 import {
-  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, ledgeBetween, platformAlt
+  FLOOR, isFloor, surfaceOf, surfaceUnder, ledgeOf, topY, span, fits, placeOn, firstHitDown, ledgeBetween, platformAlt
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG, lob, fall } from './items.js';
@@ -96,7 +96,7 @@ const REACH = {
   // warning, chaining, a clash and the hit itself (sweepHit), which before #626 alone took any
   // body the fist met: the feet of a fighter jumping over, a few hits in a hundred, which no
   // strike is picked or warned for
-  strike: { depth: 16, alt: 35 },
+  strike: { depth: 16, alt: 35, ready: lungeReady },
   // checkHit's grab: within 14 in depth and 30 in height. A warning of a throw reaches as far
   // (#626), where it took the strikes' 16 and 35 before
   grab: { depth: 14, alt: 30 },
@@ -220,7 +220,17 @@ function wallrunSoonest(me, t, R) {
 function inReach(me, m, t) {
   const R = reachOf(m), dist = Math.abs(t.x - me.x);
   return dist >= m.range[0] && dist <= m.range[1] && (R.homing || Math.abs(t.z - me.z) <= R.depth) &&
-    inBand(R, t.alt - me.alt) && reachable(me, m, t) && (!R.ready || R.ready(me, t, R));
+    inBand(R, t.alt - me.alt) && reachable(me, m, t) && (!R.ready || R.ready(me, t, R, m));
+}
+// A strike's range counts on its lunge, which stops at the end of the ledge it stands on: a flying side
+// kick begun near one falls that much short (#1102)
+function lungeReady(me, t, R, m) {
+  const ledge = ledgeOf(me);
+  if (!ledge) return true;
+  const [x0, x1] = span(ledge), dir = sgn(t.x - me.x), room = dir > 0 ? x1 - me.x : me.x - x0;
+  // As far as it goes by the middle of its active time, at the speed updAttack() gives it
+  const go = m.lunge * 1.4 * (m.wind + m.act / 2) / (m.wind + m.act);
+  return Math.abs(t.x - me.x) <= m.range[1] - Math.max(0, go - room);
 }
 // The rising uppercut: from band below it up to its rise plus band above, not so high that its drift
 // carries it past the target before it rises there. Its rise stops at the jump ceiling.

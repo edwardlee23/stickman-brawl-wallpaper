@@ -34,15 +34,35 @@ const MOVES = [
     W: { t: -0.05, lB: -0.5, kB: -0.6 }, A: { t: -0.35, lB: 1.25, kB: 0.2, aB: -0.3, eB: 0.5 },
     F: { t: -0.45, lB: 1.5, kB: -0.15, aB: -0.5, eB: 0.6 } },
 
-  { id: 'sidekick', style: 'taekwondo', hit: 'fF', wind: 0.16, act: 0.12, rec: 0.26, dmg: 10, push: 80, lunge: 14, kd: 0.25, w: 3,
+  { id: 'sidekick', style: 'taekwondo', hit: 'fF', wind: 0.16, act: 0.12, rec: 0.26, dmg: 10, push: 80, lunge: 14, kd: 0.25, w: 1.2,
     W: { t: -0.4, lF: 1.95, kF: -2.3, aF: 1.0, eF: 2.0 }, A: { t: -1.0, lF: 1.65, kF: 0.05, aF: 0.6, eF: 1.0, aB: -0.4, eB: 0.5 },
     F: { t: -1.2, lF: 1.85, kF: 0, aF: 0.5, eF: 1.1, aB: -0.5, eB: 0.6 } },
-  { id: 'backkick', style: 'taekwondo', hit: 'fB', spin: true, wind: 0.2, act: 0.12, rec: 0.28, dmg: 13, push: 90, lunge: 10, kd: 0.35, w: 1.5,
+  { id: 'backkick', style: 'taekwondo', hit: 'fB', spin: true, wind: 0.2, act: 0.12, rec: 0.28, dmg: 13, push: 90, lunge: 10, kd: 0.35, w: 1,
     W: { t: 0.3, lB: -0.5, kB: -1.4, aF: 0.8, eF: 1.6 }, A: { t: 0.85, lB: -1.65, kB: 0.05, aF: -0.6, eF: 0.6, aB: 0.3, eB: 1.2, lF: 0.15, kF: -0.2 },
     F: { t: 1.05, lB: -1.88, kB: 0, aF: -0.75, eF: 0.7, aB: 0.2, eB: 1.3, lF: 0.15, kF: -0.25 } },
-  { id: 'axekick', style: 'taekwondo', hit: 'fF', wind: 0.2, act: 0.1, rec: 0.24, dmg: 11, push: 30, lunge: 8, kd: 0.2, down: 1, w: 1.5,
+  { id: 'axekick', style: 'taekwondo', hit: 'fF', wind: 0.2, act: 0.1, rec: 0.24, dmg: 11, push: 30, lunge: 8, kd: 0.2, down: 1, w: 0.9,
     W: { t: -0.35, lF: 2.7, kF: 0.05, aF: 0.7, eF: 1.5 }, A: { t: 0.1, lF: 1.0, kF: 0, aF: 0.9, eF: 1.6 },
     F: { t: 0.25, lF: 0.75, kF: -0.15, aF: 0.8, eF: 1.7, lB: -0.45, kB: -0.45 } },
+  // Three that leave the floor (#1102; hop, the speed of the jump) and land on their feet, in the crouch V. The double kick
+  // (narae) strikes a second time with the other leg: again takes over once the first has struck. The
+  // tornado kick (dolgae) turns all the way round as it jumps (whirl). The flying side kick runs a stride (U) into
+  // its leap, and lands in miss instead of V, a stumble, when it hit nobody
+  { id: 'narae', style: 'taekwondo', hit: 'fF', hop: 270, near: 40, far: 62, wind: 0.13, act: 0.1, rec: 0.26, dmg: 5, push: 8, lunge: 8, w: 1.2,
+    W: { t: -0.15, lF: 1.6, kF: -2.2, lB: -0.1, kB: -0.6, aF: 0.9, eF: 1.7 }, A: { t: -0.5, lF: 1.55, kF: 0, lB: -0.1, kB: -0.6, aF: 0.5, eF: 1.3, aB: 0.6, eB: 1.9 },
+    F: { t: -0.6, lB: 1.7, kB: -0.1, lF: -0.05, kF: -0.3, aF: 1.1, eF: 1.7, aB: -0.6, eB: 0.8 },
+    again: { hit: 'fB', wind: 0.12, lunge: 0,
+      W: { t: -0.2, lF: 0.5, kF: -1.1, lB: 1.7, kB: -2.2, aF: 0.9, eF: 1.6, aB: 0.1, eB: 1.5 }, A: { t: -0.55, lB: 1.6, kB: 0, lF: -0.1, kF: -0.4, aF: 1.1, eF: 1.6, aB: -0.5, eB: 0.7 } } },
+  { id: 'dolgae', style: 'taekwondo', hit: 'fF', whirl: true, hop: 330, near: 48, far: 68, wind: 0.36, act: 0.12, rec: 0.34, dmg: 12, push: 60, lunge: 18, kd: 0.3, w: 0.8,
+    U: { t: 0.1, lB: 1.3, kB: -1.8, lF: -0.05, kF: -0.35, aF: 1.5, eF: 0.3, aB: -1.3, eB: 0.3 },
+    V: { t: 0.35, lF: 0.8, kF: -1.3, lB: -0.2, kB: -1.1, aF: 1.1, eF: 1.2, aB: -0.3, eB: 1.0 },
+    W: { t: -0.4, lF: 2.75, kF: -1.55, lB: 0.4, kB: -1.2, aF: 0.9, eF: 0.8, aB: -0.8, eB: 0.6 }, A: { t: -0.75, lF: 2.0, kF: 0, lB: 0.1, kB: -1.2, aF: 0.3, eF: 0.5, aB: -1.2, eB: 0.3 },
+    F: { t: -0.75, lF: 1.6, kF: -0.4, lB: 0, kB: -0.9, aF: 0.4, eF: 0.8, aB: -1.2, eB: 0.4 } },
+  { id: 'flyingside', style: 'taekwondo', hit: 'fB', limb: ['fB', 'kB'], hop: 380, near: 110, far: 140, wind: 0.34, act: 0.14, rec: 0.4, dmg: 13, push: 110, lunge: 70, kd: 0.35, w: 0.9,
+    U: { t: 0.4, lF: -0.5, kF: -0.1, lB: 1.2, kB: -1.8, aF: -0.5, eF: 1.2, aB: 1.2, eB: 1.3 },
+    V: { t: 0.4, lF: 0.8, kF: -1.3, lB: -0.2, kB: -1.2, aF: 1.1, eF: 0.8, aB: -0.6, eB: 0.6 },
+    miss: { t: 0.85, lF: 1.1, kF: -0.9, lB: -0.7, kB: -0.6, aF: 2.3, eF: 0.3, aB: -1.6, eB: 0.2 },
+    W: { t: -0.4, lB: 1.8, kB: -2.2, lF: 1.0, kF: -2.3, aF: 0.9, eF: 1.4, aB: 0.6, eB: 1.8 }, A: { t: -0.95, lB: 1.6, kB: 0, lF: 0.75, kF: -2.4, aF: 0.5, eF: 0.9, aB: 1.2, eB: 0.4 },
+    F: { t: -1.12, lB: 1.65, kB: 0, lF: 0.8, kF: -2.45, aF: 0.4, eF: 0.9, aB: 1.2, eB: 0.5 } },
 
   { id: 'seoinage', style: 'judo', grab: 'over', spin: true, reach: 26, wind: 0.16, act: 0.25, rec: 0.35, dmg: 14, lunge: 10, w: 0.7,
     W: { t: 0.25, aF: 1.5, eF: 0.4, aB: 1.55, eB: 0.3, lF: 0.4, kF: -0.5 }, A: { t: 1.1, lF: 0.5, kF: -1.1, lB: -0.15, kB: -1.1, aF: 2.5, eF: 0.9, aB: 2.7, eB: 0.8 },
@@ -172,8 +192,9 @@ const FOLLOW = 1 / 3;   // Share of a move's recovery spent carrying the impact 
 const MOVE_BY = {};
 for (const m of MOVES) {
   MOVE_BY[m.id] = m;
-  for (const o of m.lift ? [m, m.lift] : [m]) for (const k of ['U', 'V', 'W', 'A', 'F']) if (o[k]) o[k] = P(o[k]);
-  if (m.lift) m.lift = Object.assign(Object.create(m), m.lift);
+  // The part of a move that takes over from it (lift, again) is the move itself but for what it changes, and has none after it
+  for (const k of ['lift', 'again']) if (m[k]) m[k] = Object.assign(Object.create(m), { [k]: null }, m[k]);
+  for (const o of [m, m.lift, m.again]) for (const k of ['U', 'V', 'W', 'A', 'F', 'miss']) if (o && Object.hasOwn(o, k)) o[k] = P(o[k]);
   if (m.grab) {
     m.range = [2, m.reach + m.lunge * 0.6];
   } else {

@@ -36,8 +36,9 @@ test('every move has a follow-through pose', () => {
 
 test('the recovery passes through F', () => {
   for (const m of MOVES) {
-    const a = begin(m);
-    near(poseAt(a, m.wind + m.act + m.rec * FOLLOW), m.F, m.id);
+    const a = begin(m), last = m.again ?? m;
+    if (m.again) poseAt(a, m.wind + m.act);   // A double kick's second strike has the follow-through (#1102)
+    near(poseAt(a, last.wind + last.act + last.rec * FOLLOW), m.F, m.id);
   }
 });
 
