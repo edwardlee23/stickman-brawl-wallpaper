@@ -320,6 +320,10 @@ const CARRIED = new Set(['barrage', 'rising', 'dive', 'slam', 'teleport', 'wallr
 // The speed a dash at speed vx leaves its fighter: at most its walking speed, or it would slide on
 // past the target (#1065), and none after a rush, which ends where it was aimed (#494)
 const afterDash = (vx, rushing) => rushing ? 0 : clamp(vx, -110, 110);
+// The depth speed a strike begun in a rush keeps, from vz with its target dz off in depth: at most the one
+// that updAttack's slowing (300 a second) brings to a stop there. The whole of it slid on past the target
+// (#1089), and none would leave the gap the rush was closing (#494)
+const rushDepth = (vz, dz) => sgn(dz) * Math.min(Math.abs(vz), Math.sqrt(2 * 300 * Math.abs(dz)));
 // The x t will be at T seconds from now if it does nothing new (#750): a dash or a dodge runs for
 // what is left of it, then t slows to its walking speed, or stops, as after a dodge or a rush; a
 // leap slows to the speed it drifts at in the air until it lands; a strike lunges on until it is
@@ -424,5 +428,5 @@ function bombFits(me, t, R) {
 
 export {
   segDist, lineEnd, shotPath, hitTest, hitOnPath, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
-  reachable, inReach, afterDash, aheadX, blastOn
+  reachable, inReach, afterDash, rushDepth, aheadX, blastOn
 };
