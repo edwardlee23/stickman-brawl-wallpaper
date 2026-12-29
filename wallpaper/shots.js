@@ -83,13 +83,13 @@ function burst(s) {
   addFx({ type: 'ring', x: s.x, y: s.y, r0: 3, r1: 22, dur: 0.2, w: 2, col: s.col });
   spawnSparks(s.x, s.y, s.col, 6);
 }
-// Sets the fill and the halo of a shot with a solid body, drawn at alpha. Its color is nearly white, so
-// where it does not stand 3:1 against a Plain Background color, inking it into the backdrop as a glow
-// would leave it as pale as that: there it is painted over it instead, in a color that stands out (#992)
+// Sets the paint and the halo of a shot with a solid body, drawn at alpha. Its color is pale, so where it
+// does not stand 3:1 against a Plain Background color, inking it into the backdrop as a glow would
+// leave it as pale as that: there it is painted over it instead, in a color that stands out (#992, #1021)
 function solidShot(s, alpha) {
   const col = ink(s.col, alpha);
   if (col !== s.col) ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = ctx.shadowColor = col; ctx.globalAlpha = alpha;
+  ctx.fillStyle = ctx.strokeStyle = ctx.shadowColor = col; ctx.globalAlpha = alpha;
 }
 // A shot in flight, with its glow; render() sets the compositing mode and clips it
 function drawShot(s) {
@@ -104,7 +104,7 @@ function drawShot(s) {
     ctx.closePath(); ctx.fill();
     return;
   }
-  if (s.kind === 'boomerang') { ctx.globalAlpha = 1; ctx.strokeStyle = s.col; ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); return; }
+  if (s.kind === 'boomerang') { solidShot(s, 1); ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); return; }
   if (s.kind === 'star') {
     // A spinning four-pointed star
     const a0 = s.life * 25;

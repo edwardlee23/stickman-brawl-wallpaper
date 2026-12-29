@@ -107,6 +107,7 @@ const FIXED = {
   'the ring': [BOLT, w => { hide(w); w.inner.addFx({ type: 'mark', x: 300, y: 400, z: 0, dur: 0.6, col: BOLT }).t = Math.PI / 60; }, e => e.lineWidth === 1.5 && near(e.globalAlpha, 0.7)],
   'a staff lying': [WOOD, w => { hide(w); w.game.items.push(item('staff')); }, e => e.lineWidth === 2.5],
   'a boomerang lying': [BOOMERANG, w => { hide(w); w.game.items.push(item('boomerang')); }, e => e.lineWidth === 3],
+  'a boomerang in flight': [BOOMERANG, w => { hide(w); w.game.shots.push({ kind: 'boomerang', x: 300, y: 300, vx: 300, vy: 0, z: 0, col: BOOMERANG, life: 1, age: 0.3, owner: w.game.fighters[0] }); }, e => e.lineWidth === 3],
   'a staff held': [WOOD, w => { w.game.fighters[0].held = { kind: 'staff', n: 3 }; }, e => e.lineWidth === 2.5],
   'a boomerang held': [BOOMERANG, w => { w.game.fighters[0].held = { kind: 'boomerang' }; }, e => e.lineWidth === 2.5],
 };
@@ -117,7 +118,7 @@ function fixed(name, bg, props) {
   assert.equal(drawn.length, 1, name + ': ' + drawn.length + ' strokes');
   return drawn[0];
 }
-test("on every backdrop the lightning's ring, the staff and the boomerang stand 3:1 or more (#781)", () => {
+test("on every backdrop the lightning's ring, the staff and the boomerang stand 3:1 or more (#781, #1021)", () => {
   const dim = [];
   for (const [name, bg] of Object.entries(BACKDROPS)) {
     for (const part of Object.keys(FIXED)) {

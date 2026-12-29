@@ -337,10 +337,10 @@ test('a boomerang in flight draws at full alpha, whatever the shot drawn before 
   const { game, rec } = load();
   park(game);
   game.shots.push({ x: 300, y: 200, vx: 100, vy: 0, z: 50, life: 1, col: '#00ffff', kind: 'ice' },
-    { x: 400, y: 200, vx: 100, vy: 0, z: 50, life: 1, age: 0.3, col: '#123456', kind: 'boomerang' });
+    { x: 400, y: 200, vx: 100, vy: 0, z: 50, life: 1, age: 0.3, col: '#d9a066', kind: 'boomerang' });
   rec.log.length = 0;
   game.render();
-  const ice = rec.log.find(c => c.op === 'fill' && c.fill === '#00ffff'), bm = rec.log.find(c => c.op === 'stroke' && c.stroke === '#123456');
+  const ice = rec.log.find(c => c.op === 'fill' && c.fill === '#00ffff'), bm = rec.log.find(c => c.op === 'stroke' && c.stroke === '#d9a066');
   assert.ok(ice && bm, 'a shot was not drawn');
   assert.equal(ice.alpha, 0.9);
   assert.equal(bm.alpha, 1, 'the boomerang drawn at alpha ' + bm.alpha);
