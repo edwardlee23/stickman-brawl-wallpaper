@@ -11,8 +11,8 @@
 //   ... --report <file>                                   add what the tests let through to file, as Markdown
 //
 // The mutants: a number moved by a quarter (a whole one by 1 or more), a comparison turned, <= and >=
-// against a whole number made strict, && and || swapped, an if's condition negated, and a statement
-// that is only a call or an assignment removed.
+// against a whole number made strict, && and || swapped, one operand of an && or || dropped, an if's
+// condition negated, and a statement that is only a call or an assignment removed.
 //
 // First every test file runs once with coverage, to learn what each executes; the result is kept in
 // node_modules/.cache/. A changed test file runs again alone; a change to any other file git does not
@@ -49,6 +49,9 @@ const ANCHOR = /no longer (has|ends|sets?|draws)\b|anchor not found|nothing to h
 // ---------- The mutants ----------
 const TURN = { '<': '>=', '>': '<=', '<=': '>', '>=': '<', '===': '!==', '!==': '===', '==': '!=', '!=': '==' };
 const ASSIGN = /^([-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=$/;
+// What an operand of && or || cannot reach past at its own depth, but for the operators themselves
+const BOUND = new Set([',', ';', '?', ':', '=>', '...']);
+const BOUND_WORDS = new Set(['return', 'throw', 'else', 'case', 'do', 'yield', 'of']);
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'return', 'throw', 'typeof', 'new', 'delete', 'void', 'await',
   'yield', 'super', 'do', 'else', 'case', 'default', 'break', 'continue', 'const', 'let', 'var', 'function', 'class', 'import', 'export', 'try', 'catch']);
 
@@ -96,6 +99,28 @@ export function mutants(file, text) {
     else if (!is(j - 1, ')')) return -1;
     return is(j, ';') ? j : -1;
   };
+  // Whether token j bounds an operand of the operator op: || binds looser than &&, so its operands hold &&s
+  const bounds = (j, op) => t[j]?.type === 'punct' && (BOUND.has(t[j].value) || ASSIGN.test(t[j].value) ||
+    t[j].value === '||' || t[j].value === '??' || t[j].value === op);
+  // The first token of the operand to the left of the && or || at i
+  const operandStart = i => {
+    let j = i;
+    for (;;) {
+      const p = j - 1;
+      if (p < 0 || p === inside[i] || bounds(p, t[i].value) || (t[p].type === 'name' && BOUND_WORDS.has(t[p].value) && !is(p - 1, '.'))) return j;
+      if (!open.has(p)) { j = p; continue; }
+      // The end of the statement before, or of the head of an if or a loop, is no part of it
+      if (is(p, '}') && j < i && (t[j].type !== 'punct' || is(j, '!'))) return j;
+      if (is(p, ')') && ['if', 'for', 'while'].some(v => name(open.get(p) - 1, v))) return j;
+      j = open.get(p);
+    }
+  };
+  // The token after the operand to its right
+  const operandEnd = i => {
+    let j = i + 1;
+    while (j < t.length && !open.has(j) && !bounds(j, t[i].value)) j = close.has(j) ? close.get(j) + 1 : j + 1;
+    return j;
+  };
   t.forEach((k, i) => {
     const end = k.at + k.value.length;
     if (k.type === 'num' && Number.isFinite(Number(k.value))) add('number', i, end, String(moved(Number(k.value))));
@@ -104,7 +129,15 @@ export function mutants(file, text) {
       const whole = n => t[n]?.type === 'num' && Number.isInteger(Number(t[n].value));
       if ((k.value === '<=' || k.value === '>=') && (whole(i - 1) || whole(i + 1))) add('strict', i, end, k.value[0]);
     }
-    if (is(i, '&&') || is(i, '||')) add('logic', i, end, k.value === '&&' ? '||' : '&&');
+    if (is(i, '&&') || is(i, '||')) {
+      add('logic', i, end, k.value === '&&' ? '||' : '&&');
+      // Each operand of a chain once: the first with the operator after it, the others with the one before.
+      // The id names the operator, as in a && b || c both chains have a first operand that starts at a
+      const drop = k.value === '&&' ? 'dropand' : 'dropor', first = operandStart(i), next = operandEnd(i);
+      // An object after an arrow would become the arrow's block
+      if (!is(first - 1, k.value) && !(is(first - 1, '=>') && is(i + 1, '{'))) add(drop, first, t[i + 1].at, '');
+      add(drop, i, k.at + text.slice(k.at, t[next]?.at).trimEnd().length, '');
+    }
     if (name(i, 'if') && is(i + 1, '(')) {
       const c = close.get(i + 1), inner = t.slice(i + 2, c).filter(x => x.type === 'punct').map(x => x.value);
       // Of one comparison alone, turning it is the same change
@@ -117,7 +150,7 @@ export function mutants(file, text) {
 }
 
 const flat = s => s.replace(/\s+/g, ' ').trim();
-export const change = m => m.op === 'remove' || m.op === 'negate' ? m.op + ' ' + flat(m.old) : m.old + ' -> ' + m.new;
+export const change = m => m.op === 'remove' || m.op === 'negate' ? m.op + ' ' + flat(m.old) : m.op.startsWith('drop') ? 'drop ' + flat(m.old) : m.old + ' -> ' + m.new;
 
 // The mutants the accepted list does not name, and the entries that name none
 export function applyAccepted(all, accepted) {

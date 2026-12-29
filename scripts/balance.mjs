@@ -119,15 +119,19 @@ export function play(c, seed, rounds) {
   }
   return won;
 }
-// Plays case c in worker threads, each a seed at a time; returns the wins by side, with the rounds nobody won under null
-async function tallyOf(c, seed, jobs) {
-  const seeds = Math.ceil(c.rounds / SEED_ROUNDS), tally = new Map();
-  let at = 0;   // The seeds handed out
+// The jobs of case c, one for a worker each: its rounds SEED_ROUNDS at a time, each from a seed of its own
+export function jobsOf(c, seed) {
+  const index = CASES.findIndex(o => o.name === c.name);
+  return Array.from({ length: Math.ceil(c.rounds / SEED_ROUNDS) }, (_, i) => ({ index, seed: seed + i, rounds: Math.min(SEED_ROUNDS, c.rounds - i * SEED_ROUNDS) }));
+}
+// Plays case c in worker threads; returns the wins by side, with the rounds nobody won under null
+async function tallyOf(c, seed, threads) {
+  const jobs = jobsOf(c, seed), tally = new Map();
+  let at = 0;   // The jobs handed out
   const run = worker => new Promise((resolve, reject) => {
     const next = () => {
-      if (at === seeds) return resolve();
-      worker.postMessage({ index: CASES.findIndex(o => o.name === c.name), seed: seed + at, rounds: Math.min(SEED_ROUNDS, c.rounds - at * SEED_ROUNDS) });
-      at++;
+      if (at === jobs.length) return resolve();
+      worker.postMessage(jobs[at++]);
     };
     worker.on('error', reject);
     worker.on('message', won => {
@@ -136,7 +140,7 @@ async function tallyOf(c, seed, jobs) {
     });
     next();
   });
-  const workers = Array.from({ length: Math.min(jobs, seeds) }, () => new Worker(new URL(import.meta.url)));
+  const workers = Array.from({ length: Math.min(threads, jobs.length) }, () => new Worker(new URL(import.meta.url)));
   try { await Promise.all(workers.map(run)); } finally { for (const w of workers) w.terminate(); }
   return tally;
 }

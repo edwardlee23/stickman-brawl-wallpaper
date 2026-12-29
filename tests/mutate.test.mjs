@@ -28,11 +28,37 @@ test('comparisons turn, and a boundary at a whole number is made strict', () => 
 });
 
 test('&& and || swap, and a condition is negated unless turning its one comparison does the same', () => {
-  assert.deepEqual(changes('if (a && b) { }'), ['negate a && b', '&& -> ||']);
+  assert.deepEqual(changes('if (a && b) { }'), ['negate a && b', '&& -> ||', 'drop a &&', 'drop && b']);
   assert.deepEqual(changes('if (a()) { }'), ['negate a()']);
   assert.deepEqual(changes('if (a > b) { }'), ['> -> <=']);
   const [m] = mutants('a.js', 'if (a && b) { }');
   assert.equal(m.new, '!(a && b)');
+});
+
+test('each operand of an && or || is dropped once, and no more than the operand (#1048)', () => {
+  // The text with each drop made, compared without its spaces
+  const bare = s => s.replace(/\s+/g, '');
+  const drops = text => mutants('a.js', text).filter(m => m.op.startsWith('drop')).map(m => bare(text.slice(0, m.at) + m.new + text.slice(m.at + m.old.length)));
+  for (const [text, ...want] of [
+    ['x = a && b && c;', 'x = b && c;', 'x = a && c;', 'x = a && b;'],
+    // && binds tighter: an operand of || holds the whole of its &&s
+    ['x = a && b || c;', 'x = b || c;', 'x = a || c;', 'x = c;', 'x = a && b;'],
+    ['x = a || b && c;', 'x = b && c;', 'x = a;', 'x = a || c;', 'x = a || b;'],
+    ['x = a || b ? c : d;', 'x = b ? c : d;', 'x = a ? c : d;'],
+    ['x = c ? !a.of(1)[2] && b : d;', 'x = c ? b : d;', 'x = c ? !a.of(1)[2] : d;'],
+    ['f(a, b < 1 || (c, d), e);', 'f(a, (c, d), e);', 'f(a, b < 1, e);'],
+    // A return, an arrow, a declaration, a loop's list and the head of an if come before the operand
+    ['return a || b;', 'return b;', 'return a;'],
+    ['const f = n => n || 1;', 'const f = n => 1;', 'const f = n => n;'],
+    ['for (const c of a || b) { }', 'for (const c of b) { }', 'for (const c of a) { }'],
+    ['if (a) b || c();', 'if (a) c();', 'if (a) b;'],
+    ['if (a) { } !b && c();', 'if (a) { } c();', 'if (a) { } !b;'],
+    ['const v = { k: 1 }[k] || 2;', 'const v = 2;', 'const v = { k: 1 }[k];'],
+    ['x = a &&\n  b', 'x = b', 'x = a'],
+    ['const f = o => o && { x: 1 };', 'const f = o => o;'],
+  ]) assert.deepEqual(drops(text), want.map(bare), text);
+  const ids = mutants('a.js', 'x = a && b || c;').map(m => m.id);
+  assert.equal(new Set(ids).size, ids.length, ids.join(' '));
 });
 
 test('a statement that is only a call or an assignment is removed, and nothing else is', () => {

@@ -43,8 +43,8 @@ change comes at a third and two thirds of the length, #830; `--stress 0`
 for a plain fight, `--list` for the cases).
 
 The mutation runner (`scripts/mutate.mjs`, #779) changes one thing at a time in
-`wallpaper/` (a number moved, a comparison turned, `&&` and `||` swapped, a
-condition negated, a call or an assignment removed), runs the tests that execute
+`wallpaper/` (a number moved, a comparison turned, `&&` and `||` swapped, one operand
+of an `&&` or `||` dropped, a condition negated, a call or an assignment removed), runs the tests that execute
 that place, and prints each change every one of them lets through, and each place
 no test executes. The change is made in memory by `tests/load-main.mjs`: nothing
 writes to `wallpaper/`. Run `--changed` before opening a pull request that changes

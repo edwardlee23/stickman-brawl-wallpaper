@@ -192,6 +192,25 @@ test('a bomb picked up is lobbed at a target in range, lands beside it, burns do
   assert.equal(a.hp, 100, 'the thrower was out of its reach');
 });
 
+test('a bomb and a boomerang wait for the cooldown, and for a target on about the same line of depth (#1048)', () => {
+  // Whether a, holding kind, throws it at a target dz deeper, with cool to go
+  const thrown = (kind, cool, dz) => {
+    const { game, M, a, e } = load();
+    throws(game, a);
+    Object.assign(a, { held: { kind, n: 1 }, cool }); e.z = a.z + dz;
+    M.updateItems(DT);
+    return a.state === 'attack' && a.move === M.MOVE_BY[kind];
+  };
+  for (const kind of ['bomb', 'boomerang']) {
+    assert.ok(thrown(kind, 0, 0), kind + ' not thrown');
+    assert.ok(!thrown(kind, 0.1, 0), kind + ' thrown before its time');
+    for (const side of [1, -1]) {
+      assert.ok(thrown(kind, 0, 8.9 * side), kind + ' not thrown at a target ' + 8.9 * side + ' deeper');
+      assert.ok(!thrown(kind, 0, 9 * side), kind + ' thrown at a target ' + 9 * side + ' deeper');
+    }
+  }
+});
+
 test('a bomb throws everyone near it outward, its thrower and teammates too, and nobody farther', () => {
   const { game, M, a, e } = load({ search: '?count=4&mode=teams' });
   const [, , c, d] = game.fighters, R = M.REACH.bomb.radius;
@@ -603,6 +622,20 @@ test('a blast breaks a prop when its middle is in reach', () => {
     return !game.props.length;
   };
   assert.ok(breaks(-0.1)); assert.ok(!breaks(0.1));
+});
+
+test('a blast reaches a prop from the height of its middle, within its reach in depth, and flings the planks away (#1048)', () => {
+  const { game, M } = load({ properties: { props: true } });
+  // Breaks a crate at x 400 from dx beside its middle, at the height of it, dz deeper: which way the first
+  // planks fly after those that go back, or 0 for a crate that stands
+  const blast = (dx, dz) => {
+    game.props.length = 0; game.fx.length = 0;
+    M.addProp('crate', M.FLOOR, 1, 400, 50);
+    const p = game.props[0];
+    M.breakPropsNear(p.x + dx, M.propBase(p) - p.h / 2, p.z + dz, { depth: 20, radius: 100 });
+    return game.props.length ? 0 : Math.sign(game.fx.find(o => o.type === 'planks').bits[1].vx);
+  };
+  assert.deepEqual([[-99.9, 0], [99.9, 0], [-100, 0], [-50, 20], [50, -20], [-50, 20.1], [50, -20.1]].map(([dx, dz]) => blast(dx, dz)), [1, -1, 0, 1, -1, 0, 0]);
 });
 
 test('a blast pushes a body\'s points away and up, and wakes one at rest', () => {
