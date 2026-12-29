@@ -1,5 +1,5 @@
 // Who wins (#1013): plays rounds without drawing and tells whether every fighter, team and main style
-// has a fair chance. Six rules that were not fair (#793, #982, #993, #996, #997, #998) were each found by
+// has a fair chance, and the boss and the king the one they are tuned for. Six rules that were not fair (#793, #982, #993, #996, #997, #998) were each found by
 // a script written for the occasion; the soak test and npm run check look at physical rules only. The
 // weekly workflow .github/workflows/balance.yml runs this.
 //
@@ -12,9 +12,9 @@
 //
 // Exits 1 when a share of the wins is not fair, and 2 on a bad argument or a run that cannot judge.
 //
-// The statistics. A case counts who won each round: by fighter number, by team or by main style. With n
-// rounds won and k sides, a fair side's wins are binomial with chance 1/k, since each round draws its
-// numbers from a sequence of its own. The limits of a case are the counts beyond which a fair side comes
+// The statistics. A case counts who won each round: by fighter number, by team, by main style, or whether
+// the one in the middle did. Of n rounds won, a fair side's wins are binomial, with the chance that is
+// its fair share (1/k with k sides), since each round draws its numbers from a sequence of its own. The limits of a case are the counts beyond which a fair side comes
 // with a chance of FALSE_ALARM / 2 / SHARES at each end. SHARES counts the shares of every case, also when
 // only some run, so all of them together raise a false alarm once in 1 / FALSE_ALARM runs at most
 // (Bonferroni) and a case run alone is judged as in the full run. The seeds are fixed, so a run changes
@@ -23,6 +23,13 @@
 // The numbers and the teams are fair by symmetry, so they are held to exactly 1/k. The main styles are
 // not: their weights (SIGNATURE in wallpaper/ai.js) were tuned by such runs, and can only bring them near
 // each other, not level. They may be BAND from even, and fail only beyond what chance adds to that.
+//
+// Under Boss and King one fighter stands against all the others, and its health (KING_HP and BOSS_HP in
+// wallpaper/rounds.js) is tuned for a share of its rounds: half for the boss, a third for the king (#1088).
+// Only its own share is judged, against that one. One formula sets the health for 2 to 16 fighters, so
+// it comes near the share with each number of them, not to it: a side may be MIDDLE_BAND from it. A boss
+// that wins stays and is weaker in the next round, so its rounds hang together, but a win makes the next
+// one less likely: the count strays from its mean less than a binomial one, and the limits are wide enough.
 //
 // What a run cannot see: each table names the share a side must have for the run to report it 9 times
 // in 10. A smaller lead may pass, so a pass says "no lead larger than this", not "even".
@@ -36,7 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { loadMain } from '../tests/load-main.mjs';
 
-const FALSE_ALARM = 0.01, BAND = 0.15;
+const FALSE_ALARM = 0.01, BAND = 0.15, MIDDLE_BAND = 0.1;
 // The rounds of one seed, a job of one worker: every team is the larger one equally often in them (#996)
 const SEED_ROUNDS = 24;
 // A round of 10 fighters takes about 70 s of the fight. One that goes on for an hour never ends
@@ -47,18 +54,23 @@ const TEAMS = ['RED', 'BLUE', 'YELLOW', 'GREEN'];
 const v = value => ({ value });
 const numbers = n => Array.from({ length: n }, (_, i) => '#' + (i + 1));
 
-// name; sides: what the wins are counted by; side(f): which of them fighter f is; props: the settings;
-// band: how far from even a side may be
-const ffa = (count, rounds, props = {}) => ({ name: 'free-for-all ' + count, rounds, sides: numbers(count), side: f => '#' + (f.id + 1), band: 0,
+// name; sides: the ones judged; side(f): what a win of fighter f counts for, one of the sides or another
+// name; fair: the share of the wins each side should have; band: how far from it, as a part of it, a side
+// may be; props: the settings
+const ffa = (count, rounds, props = {}) => ({ name: 'free-for-all ' + count, rounds, sides: numbers(count), side: f => '#' + (f.id + 1), fair: 1 / count, band: 0,
   props: { gamemode: v('ffa'), fightercount: v(count), ...props } });
 const duel = (style, rounds) => ({ ...ffa(2, rounds, Object.fromEntries(STYLES.map(s => ['style' + s, v(!style || s === style)]))), name: 'duel ' + (style ?? 'all styles') });
-const teams = (n, count, rounds) => ({ name: 'teams ' + n + ', fighters ' + count, rounds, sides: TEAMS.slice(0, n), side: f => TEAMS[f.team], band: 0,
+const teams = (n, count, rounds) => ({ name: 'teams ' + n + ', fighters ' + count, rounds, sides: TEAMS.slice(0, n), side: f => TEAMS[f.team], fair: 1 / n, band: 0,
   props: { gamemode: v(n === 2 ? 'teams' : 'teams' + n), fightercount: v(count) } });
+// rule: 'boss' or 'king', which is also the name of its fighter's mark
+const middle = (rule, count, rounds, fair) => ({ ...ffa(count, rounds, { roundrules: v(rule) }), name: rule + ', fighters ' + count,
+  sides: [rule], side: f => (f[rule] ? rule : 'others'), fair, band: MIDDLE_BAND });
 export const CASES = [
   { ...ffa(STYLES.length, 3000, { signaturestyles: v(true) }), name: 'main styles', sides: STYLES, side: f => f.main, band: BAND },
   duel(null, 3000), duel('super', 3000), duel('magic', 3000), duel('ninjutsu', 3000),
   teams(2, 6, 960), teams(2, 5, 960), teams(3, 6, 960), teams(3, 4, 960), teams(4, 8, 960), teams(4, 6, 960),
   ffa(3, 3000), ffa(6, 1200),
+  middle('boss', 8, 1920, 1 / 2), middle('king', 6, 3000, 1 / 3),
 ];
 const SHARES = CASES.reduce((n, c) => n + c.sides.length, 0);
 
@@ -78,25 +90,25 @@ function first(lo, hi, ok) {
   while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (ok(mid)) hi = mid; else lo = mid + 1; }
   return lo;
 }
-// Of n rounds won and k sides, each at most band from even: the fewest and the most wins that chance
-// explains, and the share of the wins a side needs to be reported 9 times in 10
-export function limits(n, k, band = 0) {
+// Of n rounds won, for a side at most band from its fair share: the fewest and the most wins that chance
+// explains, and the share of the wins it needs to be reported 9 times in 10
+export function limits(n, fair, band = 0) {
   const tail = FALSE_ALARM / 2 / SHARES;
-  const max = first(0, n + 1, w => atLeast(w, n, (1 + band) / k) < tail) - 1;
-  const min = first(0, n, w => 1 - atLeast(w + 1, n, (1 - band) / k) >= tail);
+  const max = first(0, n + 1, w => atLeast(w, n, (1 + band) * fair) < tail) - 1;
+  const min = first(0, n, w => 1 - atLeast(w + 1, n, (1 - band) * fair) >= tail);
   const seen = first(0, 1000, m => m === 1000 || atLeast(max + 1, n, m / 1000) >= 0.9) / 1000;
   return { min, max, seen };
 }
 // A case's table, and whether each side's wins are within the limits. tally: the wins by side, with the
 // rounds nobody won under null
 export function judge(c, tally) {
-  const wins = c.sides.map(s => tally.get(s) ?? 0), n = wins.reduce((a, b) => a + b, 0), none = tally.get(null) ?? 0;
-  const { min, max, seen } = limits(n, c.sides.length, c.band);
+  const wins = c.sides.map(s => tally.get(s) ?? 0), none = tally.get(null) ?? 0, n = [...tally.values()].reduce((a, b) => a + b, 0) - none;
+  const { min, max, seen } = limits(n, c.fair, c.band);
   // Too few rounds to tell a side that wins them all from a fair one: a pass would say nothing
   if (max >= n) throw new Error(c.name + ': ' + n + ' rounds won are too few to judge');
   const pct = w => (100 * w / n).toFixed(1) + '%';
   const rows = c.sides.map((s, i) => '  ' + s.padEnd(10) + String(wins[i]).padStart(6) + pct(wins[i]).padStart(8) + (wins[i] < min || wins[i] > max ? '  NOT FAIR' : ''));
-  const text = c.name + ': ' + n + ' rounds won, ' + none + ' by nobody. Even is ' + pct(n / c.sides.length) + ', chance explains ' + pct(min) + ' to ' + pct(max) +
+  const text = c.name + ': ' + n + ' rounds won, ' + none + ' by nobody. Fair is ' + pct(n * c.fair) + ', chance explains ' + pct(min) + ' to ' + pct(max) +
     ' (sees ' + pct(seen * n) + ' 9 times in 10)\n' + rows.join('\n');
   return { fair: wins.every(w => w >= min && w <= max), text };
 }

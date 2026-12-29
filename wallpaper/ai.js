@@ -46,9 +46,11 @@ function pickTarget(me) {
 }
 // Those who go for f, just up from the floor, let it act first: they waited for it to stand, so they were
 // long ready, and struck in that very step, time after time (#1066). Longer than most of its own waits
-// then (0.2 to 0.6 s)
+// then (0.2 to 0.6 s). Nobody waits for a boss or a king: everyone goes for it, so they would all stop at
+// once, and its health is tuned for a crowd that keeps pressing it (#1088)
 const RISE_WAIT = 0.5;
 function letAct(f) {
+  if (f.boss || f.king) return;
   for (const o of fighters) if (o.target === f) o.cool = Math.max(o.cool, RISE_WAIT);
 }
 // The target's altitude seen from me's depth: its height above the surface it stands on or
