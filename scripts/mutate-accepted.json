@@ -36,8 +36,8 @@
     "reason": "Makes no difference: fk() puts the hip at x 0."
   },
   {
-    "file": "fighter.js",
-    "line": "if (base > 0) { const [a, b] = span(surfaceUnder(this.x, this.z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }",
+    "file": "platforms.js",
+    "line": "if (base > 0) { const [a, b] = span(surfaceUnder(x, z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }",
     "change": "0 -> 1",
     "reason": "Makes no difference: no ledge is as low as 1 above the floor, and a body over the short ledge is higher than that, so it neither lands on 1 nor is held up by it. Below the ledge the floor catches it."
   },

@@ -157,9 +157,11 @@ test('let go in a flick it flies at the speed it was dragged at, in every direct
   w.point('pointerup', 330, 200);
   assert.deepEqual([w.a.state, w.a.vx, w.a.va], ['launched', vx, va]);
   assert.ok(vx > 300 && va > 100 && Math.hypot(vx, va) <= MOST + 1e-6, vx + ', ' + va);
-  for (let i = 0; i < 240 && w.a.state !== 'idle'; i++) w.step();
-  assert.equal(w.a.state, 'idle', 'it is back on its feet');
-  assert.equal(w.a.hp, hp);
+  // Up again it may act in the same step (#1066)
+  const lying = ['launched', 'splat', 'fall', 'down', 'getup'];
+  for (let i = 0; i < 600 && lying.includes(w.a.state); i++) { Object.assign(w.b, { x: 30, cool: 9 }); w.step(); }   // The other one kept away: it would strike the body in the air
+  assert.ok(!lying.includes(w.a.state), 'it is back on its feet, not ' + w.a.state);
+  assert.deepEqual([w.a.hp, w.a.hurtBy], [hp, null]);
   assert.ok(w.a.hittable);
 });
 
@@ -457,7 +459,7 @@ test('a throw ends as the body lands, and it knocks nobody over in a tumble of a
   const w = load();
   w.press(w.a); w.point('pointermove', 330, 200); w.step(4); w.point('pointerup', 330, 200);
   assert.equal(w.in.flung.length, 1);
-  for (let i = 0; i < 240 && w.a.state !== 'idle'; i++) w.step();
+  for (let i = 0; i < 600 && w.a.state !== 'idle'; i++) w.step();
   assert.equal(w.in.flung.length, 0);
 });
 

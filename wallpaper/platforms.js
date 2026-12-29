@@ -1,7 +1,7 @@
 // Surfaces: the floor, the walls and the floating platforms, moving ones included (issue #620)
 import { cfg } from './config.js';
 import { clamp, rand } from './util.js';
-import { L } from './skeleton.js';
+import { L, DOWN, fk } from './skeleton.js';
 import { ctx, worldW, floorTop, G, groundY, FIG_TOP, fighters, fx } from './world.js';
 import { DEBRIS_G } from './fx.js';
 import { items } from './items.js';
@@ -128,6 +128,15 @@ function topY(s, z) {
 // a ledge top's, or 0 for the floor
 function platformAlt(x, z, feet) {
   return groundY(z) - topY(surfaceUnder(x, z, feet), z);
+}
+// The same for a body held by its hip, tumbling or dragged. A ledge shorter than the lying hip is from
+// the feet (a side ledge at large figure sizes on a portrait screen) does not catch it: lying on it, the
+// body slides off an end at once (offLedge, #633), and with a side wall beside the other end that took
+// the hip across the whole ledge in one step, past a body length (#625). It falls past to the floor instead.
+function catchAlt(x, z, feet) {
+  const base = platformAlt(x, z, feet);
+  if (base > 0) { const [a, b] = span(surfaceUnder(x, z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }
+  return base;
 }
 // Whether b is in the air: above the floor or, with ledges, above the top it would stand on
 function inAir(b) {
@@ -572,7 +581,7 @@ function chipRests(o, b, on) {
 
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, settleFx, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
-  platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown, ledgeBetween,
+  platformAlt, catchAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown, ledgeBetween,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, crackRoom, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

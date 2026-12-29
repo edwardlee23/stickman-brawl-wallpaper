@@ -15,7 +15,7 @@ import {
   fighters, shots, shake, setShake, hitStop, victoryOf, setLastKO, stats
 } from './world.js';
 import {
-  FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, inAir, span,
+  FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, catchAlt, inAir, span,
   fits, placeOn, stopAtEnds, ceilingOver, inLedge, ragOnLedge, driftReach, jumpAt
 } from './platforms.js';
 import {
@@ -1418,16 +1418,6 @@ class Fighter extends DrawnBody {
     }
   }
 
-  // The altitude of the surface that catches a body held by its hip, with its feet at the screen height feet
-  catchAlt(feet) {
-    const base = platformAlt(this.x, this.z, feet);
-    // A ledge shorter than the lying hip is from the feet (a side ledge at large figure sizes on a
-    // portrait screen) does not catch a tumbling body: lying on it, the body slides off an end at
-    // once (offLedge, #633), and with a side wall beside the other end that took the hip across the
-    // whole ledge in one step, past a body length (#625). It falls past to the floor instead.
-    if (base > 0) { const [a, b] = span(surfaceUnder(this.x, this.z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }
-    return base;
-  }
   updLaunched(dt) {
     const feet = groundY(this.z) - this.alt;
     this.va -= G * dt;
@@ -1464,7 +1454,7 @@ class Fighter extends DrawnBody {
       this.alt = top;
       if (this.va > 0) { this.va = -this.va * 0.4; setShake(Math.max(shake, 5)); }
     }
-    const base = this.catchAlt(feet);
+    const base = catchAlt(this.x, this.z, feet);
     if (this.alt <= base && this.va < 0) {
       this.alt = base;
       const gy = groundY(this.z) - base;

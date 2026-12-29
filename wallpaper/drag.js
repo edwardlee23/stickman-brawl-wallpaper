@@ -11,7 +11,7 @@ import { cfg } from './config.js';
 import { clamp, approach, mid } from './util.js';
 import { L, HANG, clonePose, lerpPose } from './skeleton.js';
 import { SW, SH, worldW, groundY, maxAlt, worldAt, fighters } from './world.js';
-import { FLOOR, placeOn } from './platforms.js';
+import { FLOOR, placeOn, catchAlt } from './platforms.js';
 import { impact, shatterIce } from './fx.js';
 import { hitOnPath } from './reach.js';
 import { roundOver } from './rounds.js';
@@ -102,7 +102,7 @@ function hang(f, dt) {
   const dx = clamp(hold.at.x, L.torso, worldW - L.torso) - chest.x, dy = hold.at.y - chest.y;
   const v = Math.min(PULL, HAND_MOST / Math.hypot(dx, dy));
   f.x = placeOn(FLOOR, x + dx * v * dt);
-  f.alt = clamp(alt - dy * v * dt, f.catchAlt(groundY(f.z) - alt), maxAlt(f.z));
+  f.alt = clamp(alt - dy * v * dt, catchAlt(f.x, f.z, groundY(f.z) - alt), maxAlt(f.z));
   f.vx = (f.x - x) / dt; f.va = (f.alt - alt) / dt;
   // The legs trail behind the movement, and the arms fly up as it goes down
   const lean = f.vx * f.facing / HAND_MOST, drop = Math.max(0, -f.va / HAND_MOST), p = clonePose(HANG);
