@@ -4,7 +4,7 @@ import { clamp, approach, ease, easeOut, sgn, shakeRand, mid } from './util.js';
 import { L, JOINTS } from './skeleton.js';
 import { ELEMENT, SMOKE, WOOD } from './moves.js';
 import {
-  ctx, SW, SH, dpr, S, worldW, worldH, floorTop, DEPTH, groundY, setRedraw, TEAM_COLOR, fighters,
+  ctx, SW, SH, dpr, S, worldW, worldH, floorTop, DEPTH, G, groundY, maxAlt, setRedraw, TEAM_COLOR, fighters,
   sparks, fx, shots, shake, view, setView, slowmoView
 } from './world.js';
 import { platformAlt, crackRoom, drawPlatforms } from './platforms.js';
@@ -177,16 +177,33 @@ const tagSize = () => Math.max(9, TEXT_MIN / S);
 const tagGap = () => tagSize() / 3;
 // Near the top of the screen a tag has no room above its health bar and goes beside it: right of it,
 // or left where the longest name (NAME_MAX characters of a full width) would not fit before the
-// right wall; in a narrow world, on the side with more room. f.tag is where it is: 0 above the bar,
-// 1 right of it, -1 left of it, and between them on its way, a part TAG_PACE a second (about 3 units
-// a step), so that a head swaying right where the tag changes places does not make the text hop
-// (issue #990). Undefined, the tag is where it goes. It leaves a place beside the bar only once the
-// head is TAG_STAY past where it would have gone there.
-const TAG_PACE = 4, TAG_STAY = 12;
+// right wall; in a narrow world, on the side with more room. A head swaying right where the tag
+// changes places does not make the text hop (issue #990): the tag goes at a pace of its own, TAG_PACE
+// places a second, and it leaves a place beside the bar only once the head is TAG_STAY past where it
+// would have gone there.
+// f.tag is where it is on a loop of four places round the bar, so that the text goes round the bar and
+// not across it (issue #1035): 0 above it, 1 right, 2 under and 3 left of it, then 4, above it again;
+// -1 is left too. It rests at all but the one under, which it passes from one side to the other: at the
+// top of the screen there is no room over the bar. Undefined, the tag is where it goes.
+const TAG_PACE = 3, TAG_STAY = 12;
+// The states in which a body stands, or is about to: on the ledge under it, if in the air
+const UPRIGHT = new Set(['idle', 'air', 'attack', 'hit', 'block', 'getup']);
+// The room there will be above the health bar once a jump or a launch is at its peak and once the body
+// stands on what is under it: a tag that waited for the bar to come up would be caught over it
+function roomSoon(f) {
+  const peak = f.va > 0 ? f.alt + f.va * f.va / (2 * G) : -Infinity;
+  return maxAlt(f.z) - Math.max(peak, UPRIGHT.has(f.state) ? f.surfaceAlt() : -Infinity);
+}
+// The place a tag at at goes to
 function tagGoal(f, at) {
-  if (hpBarY(f) >= HP_BAR_UP + tagGap() + tagSize() + (at ? TAG_STAY : 0)) return 0;
+  const top = Math.floor(at / 4) * 4, from = at - top;
+  // One getting up stands at its x, far from where its head lay
+  const x = f.state === 'getup' ? f.x : tagJoints(f).head.x;
   const turn = Math.max(worldW / 2, worldW - 16 - NAME_MAX * tagSize() - TAG_STAY);
-  return tagJoints(f).head.x <= turn + TAG_STAY * at ? 1 : -1;
+  const right = x <= turn + TAG_STAY * (from ? sgn(2 - from) : 0);
+  const room = Math.min(hpBarY(f) - HP_BAR_UP, roomSoon(f) + tagGap());
+  if (room >= tagGap() + tagSize() + (from ? TAG_STAY : 0)) return from <= 1 || (from < 3 && right) ? top : top + 4;
+  return right ? top + 1 : from ? top + 3 : top - 1;
 }
 const tagAt = f => f.tag ?? tagGoal(f, 0);
 // Moves a tag on by a step of dt. One out of sight has no way to go: it comes back in its place
@@ -195,20 +212,31 @@ function stepTag(f, dt) {
   f.tag = f.invis ? undefined : approach(at, tagGoal(f, at), dt * TAG_PACE);
 }
 function drawNameTags(list) {
-  const size = tagSize(), gap = tagGap();
+  const size = tagSize(), gap = tagGap(), tall = size * 0.8;
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.font = '700 ' + size + 'px sans-serif';
   for (const f of list) {
     const name = nameOf(f);
     if (!name || !f.alive || !f.W || f.invis) continue;
-    const hx = tagJoints(f).head.x, bx = hpBarX(f), bar = hpBarY(f) - HP_BAR_UP, at = tagAt(f), part = Math.abs(at);
-    ctx.globalAlpha = 0.85 * f.alpha; ctx.fillStyle = colorOf(f);
-    // Centred on the head above the bar, or beside the bar, which a wall may have moved in from the
-    // head. Either way it is kept inside the side walls (issue #248) and its text below the top edge
+    const hx = tagJoints(f).head.x, bx = hpBarX(f), bar = hpBarY(f) - HP_BAR_UP;
+    // Centred on the head above or under the bar, or beside the bar, which a wall may have moved in from
+    // the head. Either way it is kept inside the side walls (issue #248) and its text below the top edge.
+    // Between two places it goes all the way across before it goes down or up beside the bar, and back
+    // the other way
     const m = ctx.measureText(name).width, w = typeof m === 'number' ? m : 0;   // A test's stub canvas may give no number
     const inside = x => Math.max(0, Math.min(x, worldW - w));
-    const above = inside(hx - w / 2), beside = inside(at > 0 ? bx + 29 : bx - 3 - w);
-    ctx.fillText(name, above + (beside - above) * part, Math.max(bar - gap + (gap + 5) * part, size));
+    const at = tagAt(f), from = at - Math.floor(at / 4) * 4;
+    const mid = inside(hx - w / 2), beside = inside(from < 2 ? bx + 29 : bx - 3 - w);
+    const y0 = from > 1 && from < 3 ? bar + 4.5 + tall : bar - gap, y1 = bar + 5, across = Math.abs(beside - mid);
+    const gone = (1 - Math.abs(from % 2 - 1)) * (across + Math.abs(y1 - y0));
+    const x = approach(mid, beside, gone), y = Math.max(approach(y0, y1, Math.max(gone - across, 0)), size);
+    // A body may leap to the top faster than the text gets out of the way: on its way, the text fades
+    // where it comes within 2 of the bar, rather than lie across it. So it does beside one getting up,
+    // whose head may swing toward a wall. In place it never fades, not even where a wall pushes it over
+    // the bar in a narrow world
+    const off = Math.max(bx - x - w, x - bx - 26, bar - y, y - tall - bar - 2.5);
+    ctx.globalAlpha = 0.85 * f.alpha * (from % 1 || f.state === 'getup' ? clamp(off / 2, 0, 1) : 1); ctx.fillStyle = colorOf(f);
+    ctx.fillText(name, x, y);
   }
   ctx.globalAlpha = 1;
 }
