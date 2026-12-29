@@ -6,6 +6,7 @@ import { loadMain, mulberry32 } from './load-main.mjs';
 import { logCanvas } from './draw-log.mjs';
 
 const DT = 1 / 120;
+const BOOMERANG = '#d9a066';
 const ELEMENT = { fire: '#ff8a3d', ice: '#9fe8ff', bolt: '#fff3a0', star: '#d8dde6' };
 
 // '#rgb', '#rrggbb', 'rgb()', 'rgba()' or 'hsl()' as [r, g, b, a] with r, g, b in 0 to 255
@@ -92,6 +93,7 @@ const EFFECTS = {
   fireball: w => w.game.shots.push({ kind: 'fire', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: ELEMENT.fire, life: 1, age: 0, owner: w.f }),
   'ice shard': w => w.game.shots.push({ kind: 'ice', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: ELEMENT.ice, life: 1, age: 0, owner: w.f }),
   star: w => w.game.shots.push({ kind: 'star', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: ELEMENT.star, life: 1, age: 0, owner: w.f }),
+  boomerang: w => w.game.shots.push({ kind: 'boomerang', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: BOOMERANG, life: 1, age: 0.3, owner: w.f }),
   'energy blast shot': w => w.game.shots.push({ x: 400, y: 300, vx: 300, vy: 0, z: 0, col: w.game.cfg.line, life: 1, age: 0, owner: w.f }),
   bolt: w => w.game.fx.push({ type: 'bolt', t: 0, dur: 0.25, col: ELEMENT.bolt, pts: [[400, 100], [410, 200], [395, 300]] }),
   shield: w => Object.assign(w.f, { move: { type: 'shield' }, md: { ph: 'up' } }),
@@ -146,16 +148,16 @@ test('on a dark background the glows still add light, with their white cores (#5
 // The contrast (WCAG) of two colors, [r, g, b] in 0 to 255
 const lum = c => c.map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 const ratio = (a, b) => { const [p, q] = [lum(a), lum(b)].sort((m, n) => n - m); return (p + 0.05) / (q + 0.05); };
-test('the body of a shuriken and of an ice shard stands 3:1 against any Background color (#992)', () => {
+test('the body of a shuriken, of an ice shard and of a boomerang in flight stands 3:1 against any Background color (#992, #1021)', () => {
   const faint = [], steps = [0, 0.2, 0.4, 0.5, 0.6, 0.8, 1];
-  for (const name of ['star', 'ice shard']) {
+  for (const name of ['star', 'ice shard', 'boomerang']) {
     const w = load();
     EFFECTS[name](w);
     for (const r of steps) for (const g of steps) for (const b of steps) {
       const B = [r, g, b].map(v => Math.round(v * 255));
       w.game.cfg.bg = 'rgb(' + B + ')';
       const { draws } = w.draw();
-      assert.equal(draws.length, 1, name + ': the body is one fill');
+      assert.equal(draws.length, 1, name + ': the body is one draw');
       const [op, a, [c]] = draws[0], C = parse(c), is = ratio(blend(op, B, C, a * C[3]), B);
       if (is < 3) faint.push(name + ' on ' + B + ' (' + is.toFixed(2) + ')');
     }
@@ -163,8 +165,8 @@ test('the body of a shuriken and of an ice shard stands 3:1 against any Backgrou
   assert.deepEqual(faint, []);
 });
 
-test('on the dark default and on a drawn scene a shuriken and an ice shard keep their color and add light (#992)', () => {
-  for (const [name, col] of [['star', ELEMENT.star], ['ice shard', ELEMENT.ice]]) for (const theme of ['plain', 'dojo']) {
+test('on the dark default and on a drawn scene a shuriken, an ice shard and a boomerang in flight keep their color and add light (#992, #1021)', () => {
+  for (const [name, col] of [['star', ELEMENT.star], ['ice shard', ELEMENT.ice], ['boomerang', BOOMERANG]]) for (const theme of ['plain', 'dojo']) {
     const w = load();
     w.game.cfg.bgTheme = theme;
     EFFECTS[name](w);
@@ -184,5 +186,22 @@ test('a shuriken is drawn at 0.95 with a halo of 6, an ice shard at 0.9 with one
     // At 1280 x 720 and figure size 100% a blur is as many device pixels as it is given
     assert.deepEqual([e.globalAlpha, Math.round(e.shadowBlur * 1e6) / 1e6, e.shadowColor], [alpha, blur, e.fillStyle], kind);
     assert.equal(e.fillStyle === col, !light, kind);
+  }
+});
+
+test('a boomerang in flight is one round-capped line, 3 wide, with a halo of 14 in its own color (#1021)', () => {
+  for (const light of [false, true]) {
+    const canvas = logCanvas(), { game } = loadMain({ canvas, properties: light ? { backgroundcolor: { value: LIGHT } } : {} });
+    for (const f of game.fighters) f.invis = true;
+    game.shots.push({ kind: 'boomerang', x: 400, y: 300, vx: 300, vy: 0, z: 0, col: BOOMERANG, life: 1, age: 0.3, owner: game.fighters[0] });
+    canvas.log.length = 0; game.render();
+    const [e, ...more] = canvas.log.filter(o => o.shadowBlur > 0);
+    assert.equal(more.length, 0);
+    assert.deepEqual([e.k, e.globalAlpha, e.lineWidth, e.lineCap, Math.round(e.shadowBlur * 1e6) / 1e6, e.shadowColor], ['stroke', 1, 3, 'round', 14, e.strokeStyle]);
+    // Two arms 8 long, 1 rad to each side of its turn, 20 rad a second
+    const tip = a => [400 + Math.cos(a) * 8, 300 + Math.sin(a) * 8];
+    assert.deepEqual(e.path, [[tip(0.3 * 20 - 1), [400, 300], tip(0.3 * 20 + 1)]]);
+    if (light) assert.notEqual(e.strokeStyle, BOOMERANG);
+    else assert.deepEqual([e.strokeStyle, e.globalCompositeOperation], [BOOMERANG, 'lighter']);
   }
 });

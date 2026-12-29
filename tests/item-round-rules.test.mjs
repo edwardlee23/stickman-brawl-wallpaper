@@ -189,7 +189,7 @@ test('a thrown boomerang spins as it flies (#271)', () => {
   assert.ok(s, 'not thrown');
   const arm = () => {
     calls.length = 0; game.render();
-    const c = after(calls, [['strokeStyle', BOOMERANG_COL], ['lineWidth', 3], ['lineCap', 'round']], 'moveTo');
+    const c = after(calls, [['strokeStyle', BOOMERANG_COL], ['fillStyle', BOOMERANG_COL], ['globalAlpha', 1], ['lineWidth', 3], ['lineCap', 'round']], 'moveTo');
     assert.ok(c, 'the flying boomerang was not drawn');
     return Math.atan2(c[2] - s.y, c[1] - s.x);
   };

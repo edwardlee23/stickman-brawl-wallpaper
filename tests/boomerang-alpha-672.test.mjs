@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadMain, mulberry32 } from './load-main.mjs';
 
 const DT = 1 / 120;
-const MARK = '#13579b';   // The boomerang's color, so its stroke can be told from every other
+const MARK = '#d99b57';   // The boomerang's color, so its stroke can be told from every other; it stands out on the dark default, so it is drawn as it is (#1021)
 
 // A 2D context that keeps globalAlpha (with save and restore) and logs the alpha of each
 // stroke drawn in the boomerang's color
