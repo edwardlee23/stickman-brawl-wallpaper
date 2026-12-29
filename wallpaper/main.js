@@ -39,7 +39,7 @@ import {
 } from './props.js';
 import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './weather.js';
 import { parseNames, nameOf, gearOf, colorOf, stepTag, render } from './render.js';
-import { bg, loadPicture, repaint, crowd, crowdStep } from './background.js';
+import { bg, loadPicture, repaint, crowd, crowdStep, stepScene, shownTheme } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
 import { newLeapSteps, LATE } from './specials.js';
 
@@ -172,6 +172,7 @@ function update(dt, real = dt) {
   }
   checkRound(dt, real);
   crowdStep(dt, roundOver);
+  stepScene(dt);
 }
 
 // ---------- Main loop ----------
@@ -423,7 +424,7 @@ function clickBlast(e) {
   impact(x, y, true);
   // The dojo, rooftop, day-and-night and arena themes paint floor from the floor's back edge to the
   // bottom of the screen, so there a click anywhere below that edge cracks the floor (issue #257)
-  const paintedFloor = ['dojo', 'rooftop', 'daynight', 'arena'].includes(cfg.bgTheme);
+  const paintedFloor = ['dojo', 'rooftop', 'daynight', 'arena'].includes(shownTheme());
   const onFloor = y >= floorTop - 6 && (paintedFloor || y <= floorTop + DEPTH + 6);
   // A click a little above the back edge counts as on it, so the crack starts there (#989)
   if (onFloor) crack(x, Math.max(y, floorTop), 'ground', 60); else crack(x, y, 'wall', 60);

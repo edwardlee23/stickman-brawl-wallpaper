@@ -3,7 +3,7 @@ import { cfg } from './config.js';
 import { rand } from './util.js';
 import { ctx, S, worldW, worldH, floorTop, DEPTH } from './world.js';
 import { clearer } from './render.js';
-import { bgHash, dojoPanes } from './background.js';
+import { bgHash, dojoPanes, shownScenes } from './background.js';
 
 // This round's weather ('' clear, 'rain' or 'snow'; see Weather below) and the game seconds it has
 // fallen for, which move the drops and flakes
@@ -34,16 +34,9 @@ function pickWeather() {
 // swaying; light on a dark backdrop (every theme, Day and night included) and dark on a light
 // Background color, whichever stands out more, so it reads on either and on a medium one (#745).
 // Each is one path, stroked or filled once.
-function drawWeather() {
+function drawFall() {
   const t = weatherT, wide = worldW + 60;
   const wrap = x => ((x % wide) + wide) % wide - 30;
-  const indoors = cfg.bgTheme === 'dojo';
-  if (indoors) {
-    // The panes are in screen pixels, a world unit being S of them, as the backdrop is drawn
-    ctx.save(); ctx.beginPath();
-    for (const p of dojoPanes()) ctx.rect(p.x / S, p.y / S, p.w / S, p.h / S);
-    ctx.clip();
-  }
   ctx.beginPath();
   if (weather === 'rain') {
     const n = Math.min(WEATHER_MAX, Math.round(worldW * worldH / RAIN_AREA));
@@ -68,7 +61,25 @@ function drawWeather() {
     ctx.fillStyle = clearer('rgba(235,240,248,0.8)', 'rgba(105,120,148,0.7)');
     ctx.fill();
   }
-  if (indoors) ctx.restore();
+}
+// Draws the weather clipped to the dojo's panes, or to all the screen but them, at alpha
+function drawFallBy(panes, alpha) {
+  // The panes are in screen pixels, a world unit being S of them, as the backdrop is drawn
+  ctx.save(); ctx.beginPath();
+  for (const p of dojoPanes()) ctx.rect(p.x / S, p.y / S, p.w / S, p.h / S);
+  if (panes) ctx.clip();
+  else { ctx.rect(-worldW, -worldH, 3 * worldW, 3 * worldH); ctx.clip('evenodd'); }
+  ctx.globalAlpha = alpha;
+  drawFall();
+  ctx.restore();
+}
+// In a fade of the Random background from or to the dojo (#1031) it falls behind the windows, as in
+// both scenes, and over the rest as far as the other scene shows
+function drawWeather() {
+  const indoors = shownScenes().find(s => s.theme === 'dojo')?.share ?? 0;
+  if (indoors === 0) { drawFall(); return; }
+  drawFallBy(true, 1);
+  if (indoors < 1) drawFallBy(false, 1 - indoors);
 }
 
 export {

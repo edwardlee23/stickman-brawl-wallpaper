@@ -20,7 +20,7 @@
 //   node scripts/bench.mjs --main old/main.js     # time a single-file main.js from before the modules
 //   node scripts/bench.mjs --main old/wallpaper   # time another copy of the wallpaper folder
 //   node scripts/bench.mjs --weather rain         # with Weather on too: rain, snow or random (#625)
-//   node scripts/bench.mjs --theme arena          # another Background: plain, dojo, rooftop, comic, arena (#954) or picture (#988)
+//   node scripts/bench.mjs --theme arena          # another Background: plain, dojo, rooftop, comic, arena (#954), picture (#988) or random (#1031)
 //
 // Chrome records what a canvas draws and paints it later, so each frame reads one pixel back to
 // have it painted inside the frame's time. By default the canvas is drawn in software, as the
@@ -132,7 +132,7 @@ export function parseArgs(argv) {
       opt.weather = v;
     }
     else if (a === '--theme') {
-      if (!['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena', 'picture'].includes(v)) throw new Error('--theme takes plain, dojo, rooftop, comic, daynight, arena or picture');
+      if (!['plain', 'dojo', 'rooftop', 'comic', 'daynight', 'arena', 'picture', 'random'].includes(v)) throw new Error('--theme takes plain, dojo, rooftop, comic, daynight, arena, picture or random');
       opt.theme = v;
     }
     else throw new Error('Unknown argument: ' + a);

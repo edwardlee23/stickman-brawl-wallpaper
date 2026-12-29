@@ -14,7 +14,7 @@ function load(search, props = {}, opts = {}) {
   const document = { createElement: () => { const c = logCanvas(); layers.push(c); return c; } };
   const { game, window } = loadMain({
     search, canvas, document, ...opts, properties: props,
-    expose: 'window.__in = { colorOf, tint, inkOn, breakProp, fx, drawReplayTag, get S() { return S; }, get floorTop() { return floorTop; } };',
+    expose: 'window.__in = { colorOf, tint, inkOn, breakProp, fx, drawReplayTag, repaint, get S() { return S; }, get floorTop() { return floorTop; } };',
   });
   return { game, window, canvas, log: canvas.log, layers, inner: window.__in, set: p => window.wallpaperPropertyListener.applyUserProperties(p) };
 }
@@ -129,7 +129,7 @@ function backdrop(theme, width, height) {
   w.game.bg.now = () => new Date(2026, 0, 1, 23, 0);
   w.set({ backgroundtheme: v(theme) });
   for (const c of w.layers) c.log.length = 0;
-  w.game.bg.key = '';
+  w.inner.repaint();
   w.game.render();
   const log = w.layers.map(c => c.log).find(l => l.length);
   assert.ok(log, theme + ' painted nothing');
