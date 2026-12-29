@@ -124,7 +124,7 @@ test('a prop on a ledge that a resize leaves shorter than the prop goes (#792)',
   M.props.length = 0;
   const s = game.platforms[0];
   M.addProp('crate', s, 0, (s.x0 + s.x1) / 2, 60);
-  resize(200, 1280);
+  resize(293, 1280);   // About the narrowest world with side ledges (#1038)
   const [a, b] = M.span(game.platforms[0]);
   assert.ok(b - a < 30, 'the ledge is ' + (b - a) + ' long, room for the crate');
   assert.equal(M.props.length, 0);

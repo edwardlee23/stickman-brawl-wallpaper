@@ -25,7 +25,8 @@ import { lineInk } from './render.js';
 // middle one is left out when it does not. add() keeps a ledge at least 25 above the back of the
 // floor, a margin no figure size from 50 to 200% comes down to. The middle one also needs a world
 // at least 700 wide, so a narrow world has only the two side ledges, whether a large figure size
-// or the screen's shape (5:4, portrait) makes it narrow.
+// or the screen's shape (5:4, portrait) makes it narrow. A world under about 122 wide has none: its
+// side ledges would end too near the wall for a body to lean there (#1038).
 const WALL = 14;                 // How close to a side wall a fighter's x comes
 const FLOOR = { floor: true };   // The floor, as a surface
 const isFloor = s => !s || s.floor;
@@ -40,7 +41,9 @@ function layoutPlatforms() {
     // bx0, bx1, by: where the ledge is laid out; ox, oy: how far it has drifted from there (#625); was: its top before the step (#820)
     const add = (a, b, y) => { if (y >= FIG_TOP && y <= floorTop - 25) platforms.push({ x0: worldW * a, x1: worldW * b, y, bx0: worldW * a, bx1: worldW * b, by: y, was: y, ox: 0, oy: 0, drift: null }); };
     const low = Math.max(FIG_TOP, floorTop - 60);
-    add(0.1, 0.32, low); add(0.68, 0.9, low);
+    // Left out where a body at its inner end that leans to the wall, in a throw say, would have its
+    // whole head past the wall: a ledge nobody can bend on is no place to fight (#1038)
+    if (worldW * 0.32 >= L.torso + L.neck) { add(0.1, 0.32, low); add(0.68, 0.9, low); }
     if (worldW >= 700) add(0.4, 0.6, floorTop - 125);
   }
   // A drifting ledge drifts on over the new layout, from where its drift has it now, and one that
