@@ -52,7 +52,7 @@ function pickUp(f) {
   const { hip } = f.W, rot = Math.atan2(Math.sin(f.rot), Math.cos(f.rot));   // The short way back upright
   f.clearMove();
   f.setState('grabbed');
-  f.th = null; f.subFrom = null; f.juggle = 0; f.rot = rot;
+  f.th = null; f.juggle = 0; f.rot = rot;
   f.vx = f.va = f.vz = 0;
   holdHip(f, hip);
   for (const e of fighters) if (e.target === f) e.retarget = 0;
@@ -75,12 +75,11 @@ function dragTo(e) {
 function endDrag(e) {
   if (hold && e.pointerId === hold.id) letGo();
 }
-// Ends the hold, if there is one: the body flies or drops on from where it hangs. A round that started
-// meanwhile has other fighters, and the one held is gone
+// Ends the hold, if there is one: the body flies or drops on from where it hangs
 function letGo() {
   const f = hold?.f;
   hold = null;
-  if (!f || !fighters.includes(f)) return;
+  if (f?.state !== 'grabbed') return;
   if (Math.hypot(f.vx, f.va) >= THROW_LEAST) {
     f.launch(f.vx, f.va);
     flung.push({ f, starts: f.starts, met: new Set() });
@@ -101,21 +100,21 @@ function hang(f, dt) {
   const J = f.joints(), chest = mid(J.sh, J.hip), { x, alt } = f;
   // No nearer to a wall than the head reaches from the chest, whichever way the body turns
   const dx = clamp(hold.at.x, L.torso, worldW - L.torso) - chest.x, dy = hold.at.y - chest.y;
-  const v = Math.min(PULL, HAND_MOST / (Math.hypot(dx, dy) || 1));
+  const v = Math.min(PULL, HAND_MOST / Math.hypot(dx, dy));
   f.x = placeOn(FLOOR, x + dx * v * dt);
   f.alt = clamp(alt - dy * v * dt, f.catchAlt(groundY(f.z) - alt), maxAlt(f.z));
   f.vx = (f.x - x) / dt; f.va = (f.alt - alt) / dt;
   // The legs trail behind the movement, and the arms fly up as it goes down
-  const lean = f.vx * f.facing / HAND_MOST, drop = Math.max(0, -f.va) / HAND_MOST, p = clonePose(HANG);
+  const lean = f.vx * f.facing / HAND_MOST, drop = Math.max(0, -f.va / HAND_MOST), p = clonePose(HANG);
   f.rot = approach(f.rot, lean, HANG_TURN * dt);
   for (const k of ['aF', 'aB', 'lF', 'lB']) p[k] -= lean;
   p.aF += drop * 2; p.aB -= drop * 2;
-  lerpPose(f.pose, p, Math.min(1, dt * 12), f.pose);
+  lerpPose(f.pose, p, dt * 12, f.pose);
   // With its feet on the surface, place() lifts the body off it. That lift is made its altitude, so that it
   // rises with the pointer at once, and stands still while the pointer pulls it down. Not past the top, which
   // would take it down again the next step: a ledge in a low world has just room for a body
-  const lift = Math.min(groundY(f.z) - 14 - f.joints().hip.y, maxAlt(f.z)) - f.alt;
-  if (lift > 0) { f.alt += lift; if (f.va < 0) f.va = Math.min(0, f.va + lift / dt); }
+  const lift = Math.max(0, Math.min(groundY(f.z) - 14 - f.joints().hip.y, maxAlt(f.z)) - f.alt);
+  f.alt += lift; f.va = Math.max(f.va, Math.min(0, f.va + lift / dt));
 }
 
 // A thrown body knocks over whom it flies into, once each, friend or foe, as a click blast does: no health is lost
@@ -124,7 +123,7 @@ function flungHits() {
   for (const { f, met } of flung) {
     for (const e of fighters) {
       if (Math.hypot(f.vx, f.va) < FLUNG_LEAST) break;
-      if (e === f || met.has(e) || !e.hittable || !e.W || Math.abs(e.z - f.z) > FLUNG_DEPTH || !hitOnPath(f.W.sh, f.W.hip, e.W, 6)) continue;
+      if (e === f || met.has(e) || !e.hittable || Math.abs(e.z - f.z) > FLUNG_DEPTH || !hitOnPath(f.W.sh, f.W.hip, e.W, 6)) continue;
       met.add(e);
       const at = e.bodyPoint();
       impact(at.x, at.y, false);

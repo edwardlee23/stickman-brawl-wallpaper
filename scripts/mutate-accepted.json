@@ -12,6 +12,12 @@
     "reason": "Makes no difference: the first round begins before anything is drawn, and sets it."
   },
   {
+    "file": "drag.js",
+    "line": "f.retake();",
+    "change": "remove f.retake()",
+    "reason": "Holds only until the next step takes the joints again, and the ease lifts what is under the surface meanwhile. Without it the ease would start from where the body is not."
+  },
+  {
     "file": "ease.js",
     "line": "return { lift, dx: lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2 };",
     "change": "2 -> 3",

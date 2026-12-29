@@ -126,7 +126,7 @@ test('a held fighter stays inside the walls, above the floor and under the top (
     assert.equal(w.a.state, 'grabbed');
   }
   // Pressed to the floor it stands still, and rises with the pointer at once
-  assert.ok(Math.abs(w.a.va) < 1, 'it is still, at ' + w.a.va);
+  assert.ok(Math.abs(w.a.va) < 1e-6, 'it is still, at ' + w.a.va);
   const y = w.chest(w.a).y;
   w.point('pointermove', 100, y - 30);
   w.step(3);
@@ -352,17 +352,21 @@ test('taken from a tumble, a fall, a lie, the ice, a wall, a dash or a throw, th
   const from = {
     tumble: f => { f.alt = 100; f.launch(300, 300); }, fall: f => f.knockDown(1, 0.3),
     lie: f => { f.knockDown(1, 0.1); }, ice: f => { f.setState('frozen'); f.dur = 2; },
-    dash: f => { f.dash = 0.3; f.trailOn = true; f.evade = 0.2; },
+    dash: f => { Object.assign(f, { dash: 0.3, trailOn: true, evade: 0.2, aura: 1, vx: 500, vz: 40 }); },
     throw: (f, w) => { Object.assign(w.b, { x: f.x + 20, move: w.game.MOVE_BY.hipthrow ?? w.game.MOVES.find(m => m.grab === 'over') }); w.b.applyGrab(f); w.b.move = null; w.b.x = 900; },
   };
   for (const [what, set] of Object.entries(from)) {
     const w = load(), { a } = w;
     w.step(); set(a, w); w.step(what === 'lie' ? 20 : 8);
-    const hp = a.hp, J = Object.fromEntries(Object.entries(a.W).map(([k, j]) => [k, { ...j }]));
+    const hp = a.hp, { rot } = a, J = Object.fromEntries(Object.entries(a.W).map(([k, j]) => [k, { ...j }]));
     w.press(a);
     assert.equal(a.state, 'grabbed', what);
     for (const k of ['hip', 'sh', 'head']) assert.ok(Math.hypot(a.W[k].x - J[k].x, a.W[k].y - J[k].y) < (what === 'lie' ? 9 : 2), what + ': ' + k + ' jumped');   // One lying flat is lifted by as much as the floor's hold of a hung hip
-    assert.deepEqual([a.dash, a.trailOn, a.evade, a.th, a.subFrom, a.juggle, a.hp], [0, false, 0, null, null, 0, hp], what);
+    const own = a.joints().hip;
+    if (what !== 'lie') assert.ok(Math.hypot(own.x - J.hip.x, own.y - J.hip.y) < 2, what + ': it is held elsewhere');   // From the floor it is eased up
+    assert.ok(Math.abs(Math.sin((a.rot - rot) / 2)) < 1e-9 && Math.abs(a.rot) <= Math.PI, what + ': turned from ' + rot + ' to ' + a.rot);
+    assert.deepEqual([a.dash, a.trailOn, a.evade, a.aura, a.th, a.juggle, a.hp], [0, false, 0, 0, null, 0, hp], what);
+    assert.deepEqual([a.vx, a.va, a.vz], [0, 0, 0], what);
     w.point('pointermove', 400, 200); w.step(60);
     assert.ok(Math.abs(a.rot) < 0.1, what + ': it hangs at ' + a.rot);
   }
@@ -391,12 +395,14 @@ test('the pose, the turn and the pace of a dragged body (#1063)', () => {
   const w = load(), { a } = w;
   const near = (name, want) => {
     const got = [a.x, a.alt, a.vx, a.va, a.rot, ...['t', 'aF', 'eF', 'aB', 'eB', 'lF', 'kF', 'lB', 'kB'].map(k => a.pose[k])];
-    got.forEach((n, i) => assert.ok(Math.abs(n - want[i]) < (i < 4 ? 0.5 : 0.02), name + ': ' + i + ' is ' + n + ', not ' + want[i]));
+    got.forEach((n, i) => assert.ok(Math.abs(n - want[i]) < (i < 4 ? 0.5 : 0.008), name + ': ' + i + ' is ' + n + ', not ' + want[i]));
   };
   w.press(a); w.point('pointermove', 420, 180);
   w.step(4);
   near('flying up', [257.75, 64.91, 852.95, 694.6, 0.53, 0.08, 0.16, 0.83, -0.49, 1.13, -0.14, -0.42, -0.71, -0.33]);
-  w.step(40);
+  w.step(12);
+  near('slowing down', [402.11, 185.64, 297.13, 148.74, 0.3, 0.05, -0.12, 0.34, -0.86, 0.4, -0.23, -0.49, -0.69, -0.39]);
+  w.step(28);
   near('hanging still', [419.14, 188.62, 0.17, 0, 0, 0.05, 0.4, 0.3, -0.35, 0.35, 0.3, -0.5, -0.15, -0.4]);
   w.point('pointermove', 420, 330); w.step(4);
   near('going down', [419.15, 115.29, 0, -1100, 0, 0.05, 1.58, 0.3, -1.53, 0.35, 0.3, -0.5, -0.15, -0.4]);
@@ -467,4 +473,32 @@ test('in a Tournament too nobody goes for the one held (#1063)', () => {
   assert.equal(w.game.pickTarget(b), a);
   a.W = a.joints(); w.press(a);
   assert.equal(w.game.pickTarget(b), null);
+});
+
+test('taken with its hip in a wall, over the top or under the floor, it hangs inside them (#1063)', () => {
+  const at = hip => { const w = load(); Object.assign(w.a.W.hip, hip); w.point('pointerdown', w.a.W.head.x, w.a.W.head.y); return w.a; };
+  assert.ok(at({ x: 1 }).x > 10);
+  assert.ok(at({ y: -200 }).alt < 400);
+  assert.equal(at({ y: 2000 }).alt, 0);
+  // Let go at once, one taken as it lies stands up: its feet are on the floor, not under it
+  const w = load(), { a } = w;
+  a.knockDown(1, 0.1); w.step(20);
+  w.press(a); w.point('pointerup', 0, 0);
+  assert.deepEqual([a.state, a.alt], ['air', 0]);
+  for (const [k, j] of Object.entries(a.W)) assert.ok(j.y <= w.game.groundY(a.z) + 0.01, k + ' at ' + j.y);
+});
+
+test('a hold ends on the step its time is up, and a throw is over with its round (#1063)', () => {
+  const w = load();
+  w.press(w.a); w.in.hold.left = DT; w.step();
+  assert.equal(w.in.hold, null);
+  const q = load();
+  q.press(q.a); q.point('pointermove', 330, 200); q.step(4); q.point('pointerup', 330, 200);
+  const old = q.a.W;
+  q.game.newRound();
+  const [n] = q.game.fighters;
+  Object.assign(n, { x: old.hip.x, z: q.a.z, alt: q.a.alt, W: old });
+  q.in.flungHits();
+  assert.notEqual(n.state, 'launched');
+  assert.equal(q.in.flung.length, 0);
 });
