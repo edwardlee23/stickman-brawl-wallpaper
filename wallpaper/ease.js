@@ -159,7 +159,7 @@ function stepEase(f, dt) {
 function snapJoints(f) {
   f.ease = f.drawn = null;
 }
-// For a throw or a click blast, which ends a turned body's move and stands it upright: called before it,
+// For a throw or a blast (blow), which ends a turned body's move and stands it upright: called before it,
 // returns what to call after it. A launched body keeps its turn, and tumbles about where its hip was
 // (#819); an upright one is left alone
 function keepTumble(f) {

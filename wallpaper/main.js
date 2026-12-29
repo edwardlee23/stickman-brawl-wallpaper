@@ -16,7 +16,7 @@ import {
   layoutPlatforms, relandThrows, settleFx, ledgeOf, span, firstHitDown, ragPlatform, ragCorners, ledges, driftSetting,
   driftKeep, driftLedges
 } from './platforms.js';
-import { shatterIce, crack, impact, blastThrow } from './fx.js';
+import { crack, impact, blastThrow } from './fx.js';
 import { snd, sfx, soundSetVolume, soundSetPaused } from './sound.js';
 import { pushRag, ragView } from './ragdoll.js';
 import { hitTest } from './reach.js';
@@ -28,7 +28,7 @@ import {
   roundOver, roundTime, setRoundTime, score, newRound, winnerText, checkRound, tourney, bracketBox,
   roundRulesStep, dealStyles
 } from './rounds.js';
-import { takeJoints, keepTumble } from './ease.js';
+import { takeJoints } from './ease.js';
 import { updateShots } from './shots.js';
 import {
   items, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, withStaff, steerBoomerang,
@@ -432,12 +432,8 @@ function clickBlast(e) {
     if (!f.alive || f.invis || f.state === 'thrown' || f.state === 'wait') continue;
     const c = f.bodyPoint(), dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy);
     if (d >= BLAST_R) continue;
-    if (f.state === 'frozen') shatterIce(c);   // The blast shatters the ice as a hit does (issue #354)
-    const keep = keepTumble(f);
-    f.clearMove();
     const { vx, va } = blastThrow(dx, dy, d, BLAST_R);
-    f.launch(vx, va);
-    keep();   // From how a tumbling, lying or climbing body was drawn (#819)
+    f.blow(vx, va);
   }
 }
 window.addEventListener('pointerdown', clickBlast);

@@ -341,13 +341,15 @@ function explode(it) {
   spawnSparks(it.x, y - BOMB_R, ELEMENT.fire, 26, false, 1.8);
   puff(it.x, y - 14, 1.6);
   breakPropsNear(it.x, y, it.z, REACH.bomb);
+  // Read from the fighters, not from the setting: in teams Boss plays as Normal, and nobody is a boss (#1034)
+  const bossRound = fighters.some(f => f.boss);
   for (const f of fighters) {
     if (f.rag) { if (Math.abs(f.z - it.z) <= REACH.bomb.depth) pushRag(f.rag, it.x, y, R); continue; }
     const b = f.hittable && f.W && blastOn(it, f);
     if (!b) continue;
     const launch = blastThrow(b.dx, b.dy, b.d, R);
     // In a Boss round health is lost only to the other side (#936): the thrower's own side is thrown unhurt
-    if (cfg.rules === 'boss' && f.boss === it.by.boss) f.launch(launch.vx, launch.va);
+    if (bossRound && f.boss === it.by.boss) f.blow(launch.vx, launch.va);
     else f.takeHit({ facing: sgn(b.dx), owner: it.by }, BOMB, 'body', f.bodyPoint(), { launch });
   }
 }
