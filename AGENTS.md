@@ -270,6 +270,8 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/world.js` | Canvas, world size, resize, and the shared fight state (fighters, shake, hit stops, slow motion, stats) with its setters. |
 | `wallpaper/platforms.js` | Floor, walls, floating and moving platforms. |
 | `wallpaper/fighter.js`, `ai.js`, `reach.js` | The Fighter class; target and move choice, with the weight of a main style (#741); hit detection and each move's reach. |
+| `wallpaper/hits.js` | A fighter's hits and holds, which the Fighter class extends (#1084): what its strikes and throws meet, combos, clashes and parries, and what a hit does to the one it lands on. |
+| `wallpaper/walls.js` | What keeps a fighter's body inside the side walls and on its ledge, which `hits.js` extends (#1084). |
 | `wallpaper/ease.js` | The one ease of the game's joints: from how the last step left a body into any state, turn, landing or ledge that would move it at once (#846). |
 | `wallpaper/motion.js` | The drawn body: the spring, lag, breath and taunts over the game pose, and the drawn turn from one facing to the other (#815). |
 | `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the throw of a held item (boomerang, bomb) is in `items.js`. |

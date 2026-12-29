@@ -32,8 +32,8 @@ export function cutTests(part, parts) {
     if (i % parts !== part) return;
     test('the soak notices when the table loses: ' + cut + ' (#628)', () => {
       const patch = (src) => {
-        if (!src.includes('\nclass Fighter extends DrawnBody {')) throw new Error('fighter.js no longer has class Fighter');
-        return src.replace('\nclass Fighter extends DrawnBody {', () => '\n' + cut + '\nclass Fighter extends DrawnBody {');
+        if (!src.includes('\nclass Fighter extends HittingBody {')) throw new Error('fighter.js no longer has class Fighter');
+        return src.replace('\nclass Fighter extends HittingBody {', () => '\n' + cut + '\nclass Fighter extends HittingBody {');
       };
       // The fights the soak runs, a minute each, until one breaks the rule: most do within seconds
       // Only the pointer brings a fighter into 'grabbed', so its cut starts with the cases that have one (#1063)

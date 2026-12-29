@@ -1,0 +1,406 @@
+// The hits and holds of a fighter (issue #1084): what its strike or throw meets, how a hit lands, and
+// what it does to the one it lands on: clashes, parries, combos, throws and loss of health.
+//
+// A class Fighter extends, as DrawnBody is (motion.js), and not functions that take the fighter, as the
+// specials are (specials.js): the methods call the fighter's own by name (launch, setState, startMove),
+// and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
+// this one extends the walls' (walls.js), of which it uses nothing itself
+import { clamp, ease, sgn, rand, pick } from './util.js';
+import { clonePose, DOWN, fk } from './skeleton.js';
+import { MOVES, MOVE_BY } from './moves.js';
+import {
+  worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
+} from './world.js';
+import { isFloor, surfaceUnder, topY, span, fits, placeOn, ceilingOver, inLedge } from './platforms.js';
+import {
+  spawnSparks, shatterIce, addFx, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER, RING_VA,
+  BELT_THROW, reelSlide, dust
+} from './fx.js';
+import { sfx } from './sound.js';
+import { segDist, hitOnPath, REACH, reachOf, inBand } from './reach.js';
+import { favored } from './ai.js';
+import { setRoundTime } from './rounds.js';
+import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
+import { colorOf } from './render.js';
+import { keepTumble } from './ease.js';
+import { WalledBody } from './walls.js';
+
+// Combos: a strike that lands and leaves its target reeling may run straight on into the next
+// strike of a chain, cancelling the rest of its recovery. Each strike lists what it can lead on
+// to; the uppercut, back kick and axe kick end a chain, as they launch or knock down.
+const COMBO_NEXT = {
+  jab: ['jab', 'cross', 'hook', 'lowkick'],
+  cross: ['hook', 'uppercut', 'lowkick', 'roundhouse'],
+  hook: ['uppercut', 'cross', 'elbow', 'roundhouse'],
+  elbow: ['knee', 'uppercut', 'hook'],
+  knee: ['elbow', 'uppercut'],
+  lowkick: ['roundhouse', 'cross', 'sidekick'],
+  teep: ['roundhouse', 'sidekick', 'backkick'],
+  roundhouse: ['backkick', 'axekick', 'cross'],
+  sidekick: ['backkick', 'axekick'],
+  tsuppari: ['harite', 'tsuppari', 'oshidashi'],
+  harite: ['tsuppari', 'oshidashi'],
+  tachiai: ['tsuppari', 'harite', 'oshidashi'],
+  cabecada: ['rasteira', 'armada'],
+  armada: ['meialua', 'rasteira', 'aubatido'],
+};
+const COMBO_MAX = 4;        // Strikes at most in one combo
+const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
+// The share of plain hits a boss takes on its feet without a flinch (issue #936)
+const BOSS_POISE = 0.8;
+
+class HittingBody extends WalledBody {
+  // Of the enemies within R's depth and height band, the one touched first by the points sweeping
+  // from those in from to those in to, the nearer along x when two are touched at once: the first in
+  // the list took the hit before, through a nearer body (#966). As [enemy, zone, the point that hit it]
+  sweepHit(from, to, pad = 0, R = REACH.strike) {
+    let best = null, first = Infinity, near = Infinity;
+    for (const e of fighters) {
+      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - this.alt) || !e.W) continue;
+      const d = Math.abs(e.x - this.x);
+      to.forEach((P, i) => {
+        const h = hitOnPath(from[i], P, e.W, pad);
+        if (h && (h.u < first || (h.u === first && d < near))) { best = [e, h.zone, P]; first = h.u; near = d; }
+      });
+    }
+    return best;
+  }
+
+  // The special under way hits e at H, from the side dir faces: kept for landHit(), which lands it once
+  // every fighter has taken the step. Landed at once, of two who hit each other in one step the first
+  // in the list cut the other's special short, and won up to 56% of the rounds (#993)
+  strike(e, zone, H, o, dir = this.facing) {
+    this.struck.push({ m: this.move, e, zone, H, o, dir, order: this.hitOrder(e) });
+  }
+  // When among the hits of a step one on e lands: before the others where a substitution waits for it
+  hitOrder(e) { return e.subFrom === this ? 1 : 2; }
+
+  // What this fighter's strike or throw meets in this step, or null, for landHit(): its move m, the
+  // enemy e, and when among what the others meet it lands (order). Looked up for every fighter before any of
+  // them lands, so neither of two who strike each other in one step is first (#982)
+  checkHit() {
+    if (this.state !== 'attack' || this.hitDone || this.move.type) return null;
+    const m = this.move, T1 = m.wind;
+    if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return null; }
+    // In the wind-up the strike's point is only followed, so its first sweep starts where the
+    // wind-up left it: from where its first step carried it, a body close in was passed unhit (#626)
+    if (this.st < T1) { this.prevHP = this.W ? this.hitPoints(m).map(p => ({ x: p.x, y: p.y })) : null; return null; }
+    if (m.grab) {
+      if (this.st < T1 + m.act * 0.35) return null;
+      let best = null, bd = Infinity;
+      for (const e of fighters) {
+        if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > REACH.grab.depth || !inBand(REACH.grab, e.alt - this.alt)) continue;
+        const dx = e.x - this.x, d = Math.abs(dx);
+        if (d < m.reach && (sgn(dx) === this.facing || d < 8) && d < bd) { bd = d; best = e; }
+      }
+      return best && { m, e: best, order: 3 };
+    }
+    const pts = this.hitPoints(m);
+    const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
+    this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
+    const R = reachOf(m), r = this.sweepHit(prev, pts, R.pad, R);
+    const c = this.clashWith(P0, H, r && r[0]);
+    if (c) return { m, e: c[0], H, E: c[1], order: 0 };
+    return r && { m, e: r[0], zone: r[1], H: r[2], order: this.hitOrder(r[0]) };
+  }
+
+  // Lands what checkHit() or a special (strike()) found. The clashes come first, as strikes that meet land
+  // on nobody, then the hits a substitution waits for, as whoever slips away strikes nobody, then the other
+  // hits, and then the throws of those no strike has shaken off (order). A strike lands even when its thrower
+  // was hit in this step: the two trade blows
+  landHit({ m, e, zone, H, E, order, o, dir }) {
+    // Away from there by a substitution
+    if (!e.hittable || this.move?.type === 'substitute') return;
+    if (m.type) { e.takeHit({ facing: dir, owner: this }, m, zone, H, o); return; }
+    if (this.hitDone) return;   // Clashed already
+    if (order === 0) { clash(this, e, H, E); return; }
+    if (order === 3) {
+      if (!this.move) return;
+      // Each has hold of the other: neither throws, and they break apart as strikes that meet do
+      if (e.move?.grab && e.checkHit()?.e === this) { clash(this, e, this.W.hF, e.W.hF); return; }
+      this.hitDone = true; this.applyGrab(e);
+      return;
+    }
+    this.hitDone = true;
+    if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;
+    this.combo++;
+    // Only a target still reeling on its feet can be caught by the next strike
+    if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
+  }
+
+  // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole
+  // length, from the tip back to the hand, not with its tip alone: in the hook the forearm points
+  // up and the tip passes over the head (#582)
+  hitPoints(m) {
+    return toolPoints(this.W, m) ?? [this.W[m.hit]];
+  }
+
+  // An enemy striking back at this one whose fist or foot (or tool's tip) is within CLASH_DIST
+  // of this strike's point as it moved from P0 to H, or struck, the enemy it is landing on, as
+  // [enemy, its point]: the two strikes meet
+  clashWith(P0, H, struck) {
+    for (const e of fighters) {
+      const n = e.move;
+      if (!isEnemy(this, e) || e.state !== 'attack' || !n || n.type || n.grab || e.hitDone || !e.W) continue;
+      if (e.st < n.wind || e.st > n.wind + n.act * 0.85 || e.facing !== -this.facing) continue;
+      if (Math.abs(e.z - this.z) > REACH.strike.depth || !inBand(REACH.strike, e.alt - this.alt)) continue;
+      // Measured against this step's sweep of the point, P0 to H: fists closing at speed pass
+      // each other between two steps
+      const E = e.hitPoints(n)[0];
+      // or the enemy this strike is about to land on strikes back with the same kind of limb
+      if (segDist(E.x, E.y, P0, H) < CLASH_DIST || (e === struck && n.hit[0] === this.move.hit[0])) return [e, E];
+    }
+    return null;
+  }
+
+  // A block made in time turns att's strike aside at H: no damage, the attacker thrown off
+  // balance, and this fighter strikes straight back with a martial-arts strike that reaches it
+  parry(att, H) {
+    stats.parries++;
+    addFx({ type: 'ring', x: H.x, y: H.y, r0: 3, r1: 30, dur: 0.2, w: 2.5 });
+    spawnSparks(H.x, H.y, '#ffffff', 10);
+    sfx('block', H.x, 1.4); hitStop(0.06);
+    att.clearMove(); att.chain = null; att.combo = 0;
+    att.setState('hit'); att.dur = PARRY_STAGGER; att.vx = -att.facing * 90;
+    this.setState('idle');
+    const dist = Math.abs(att.x - this.x);
+    // The staggered attacker slides back and leans away, so a counter reaches past where it will
+    // be when the strike lands, halfway through its active time, by a margin of 10 (#583). Each
+    // as it is thrown: with a staff held, a staff swing with its own reach, short of its far end
+    // by more where the swing leans over a leaning target (lean, #689)
+    const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(this, n))
+      .filter(n => dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);
+    if (!fits.length) return;
+    if (dist > 1) this.facing = sgn(att.x - this.x);
+    this.target = att; stats.counters++;
+    // A surprise: the staggered attacker gets no warning to block it
+    this.startMove(pick(favored(this, fits)), true);
+  }
+
+  // Starts the next strike of a combo at this.chain, from those of this strike's chain whose
+  // style is on and that reach the target; false when none can be thrown, which ends the combo
+  chainOn() {
+    const e = this.chain, m = this.move;
+    this.chain = null;
+    if (!e.alive || !e.hittable || Math.abs(e.z - this.z) > REACH.strike.depth || !inBand(REACH.strike, e.alt - this.alt)) return false;
+    const dx = e.x - this.x, dist = Math.abs(dx);
+    // A reeling target slides on, slowing at 520 a second each second (update()), so a strike is
+    // aimed at where it will be when the strike lands, halfway through its active time
+    const away = e.vx * sgn(dx), slide = T => reelSlide(away, T);
+    // Each candidate as it would be thrown: with a staff held, a staff strike with its own reach
+    const next = COMBO_NEXT[(m.bare || m).id].filter(id => martialOn(MOVE_BY[id].style)).map(id => withStaff(this, MOVE_BY[id]));
+    const fits = next.filter(n => {
+      const T = n.wind + n.act * 0.5, d = dist + slide(T);
+      // In the far half of the reach, short of its very end: thrown from closer, the fist or foot
+      // sweeps past the target's body between two frames, and at its farthest it can fall short
+      const span = n.range[1] - n.range[0];
+      return d >= n.range[0] + span * 0.5 && d <= n.range[1] - span * 0.1;
+    });
+    if (!fits.length) return false;
+    if (dist > 1) this.facing = sgn(e.x - this.x);
+    this.target = e; stats.combos++;
+    const n = pick(favored(this, fits));
+    // The combo keeps its target reeling until the next strike lands, or it would be back on
+    // guard and walk out of reach of a slower strike. Its time in the flinch is stretched with
+    // it, so its pose (st / dur) holds where it was and recovers on from there (#465)
+    const keep = n.wind + n.act * 0.5 + 0.05;
+    if (e.state === 'hit' && e.st < e.dur && e.dur - e.st < keep) {
+      const p = e.st / e.dur;
+      e.dur = keep / (1 - p); e.st = p * e.dur;
+    } else e.dur = Math.max(e.dur, e.st + keep);
+    this.startMove(n, false, true);
+    return true;
+  }
+
+  applyGrab(e) {
+    const m = this.move, af = this.facing, keep = keepTumble(e);
+    if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
+    e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12; e.clearMove();
+    e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
+    stats.hits[m.id] = (stats.hits[m.id] || 0) + 1; stats.throws++;
+    spawnSparks(e.W.sh.x, e.W.sh.y, '#ffe28a', 6);
+    if (m.grab === 'over') {
+      // The hip lands on the highest surface under it at or below the thrower's feet: its
+      // platform, say, with the body pulled back to lie on it, or the floor (issue #165). A
+      // landing just past a platform's end is moved out until the arc clears its corner.
+      const feet = groundY(this.z) - this.alt, hx0 = e.W.hip.x, hy0 = e.W.hip.y;
+      // The body lies from the hip by the lying pose's hip height, not the one at the grab:
+      // a crouched victim's hip is lower than once it lies down (issue #216)
+      const lie = -fk(DOWN).hip.y;
+      let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc, to;
+      // The surface q under a hip at x, the x that lays the body on it, and whether q holds that hip
+      const lay = x => {
+        const q = surfaceUnder(x, e.z, feet);
+        // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
+        // from the hip again on landing can round to just past it, over the floor (#634)
+        if (!isFloor(q)) x = placeOn(q, x - af * lie, 0.5) + af * lie;
+        return { q, x, holds: isFloor(q) || fits(q, x) };
+      };
+      for (let n = 0; n < 80; n++) {
+        let { q, x: hx, holds } = lay(hx1);
+        hx1 = hx;
+        // A ledge shorter than the hip is from the feet (a side ledge at large figure sizes on a
+        // portrait screen) holds no lying hip: the body lands on the surface below, beside the
+        // ledge, with its feet just past the end in front or its hip just past the end behind,
+        // whichever is nearer and inside the walls (issue #633). In a world so narrow that neither
+        // is, or that the one inside is over the other side ledge, as short, it lands on the floor
+        // in the middle, between the two (#952)
+        if (!holds) {
+          const [a, b] = span(q), front = af > 0 ? b : a, back = af > 0 ? a : b;
+          const ok = [front + af * (lie + 4), back - af * 4].filter(x => x >= 40 && x <= worldW - 40 && lay(x).holds);
+          ({ q, x: hx1 } = lay(ok.length ? ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m)) : worldW / 2));
+        }
+        land = groundY(e.z) - topY(q, e.z); to = q;
+        hy1 = groundY(e.z) - land - 5;
+        // The arc over the thrower's head, lower on a short screen: the health bar can be
+        // about 70 above the spinning hip, and stays on screen
+        arc = clamp(Math.min(hy0, hy1) - 72, 0, 150);
+        // A ledge above the thrower's feet is one it stands under: the arc is kept low enough that
+        // the hip passes under its top, or it would rise up through the ledge and come back down
+        // through it from above (issue #528)
+        for (let k = 1; k < 40; k++) {
+          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u);
+          const c = ceilingOver(feet, x);
+          if (c > -Infinity) arc = Math.min(arc, Math.max(0, (y - c - 10) / Math.sin(Math.PI * u)));
+        }
+        let hits = false;
+        for (let k = 1; k <= 40 && !hits; k++) {
+          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u) - Math.sin(Math.PI * u) * arc;
+          if (inLedge(x, y, feet)) hits = true;
+        }
+        const nx = clamp(hx1 - af * 2, 40, worldW - 40);
+        // The search ends on a landing this pass laid out, feet on its surface: at the wall, with
+        // the feet at a ledge's end (the next pass would only pull them back), or out of passes,
+        // the arc still hitting (#634)
+        if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx - af * lie, 0.5)) break;
+        hx1 = nx;
+      }
+      e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
+      // on: the ledge it lands on, which carries the landing with it as it drifts (#625)
+      e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie, on: isFloor(to) ? null : to };
+    } else if (m.grab === 'belt') {
+      // Lifted by the belt and swung on out in front, low: out toward the wall or off its ledge,
+      // as a shove's ring-out (#622)
+      e.launch(af * BELT_THROW.vx, BELT_THROW.va);
+    } else {
+      e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
+    }
+    keep();   // From how a tumbling body was drawn, not upright in one step (#819)
+  }
+
+  // Every loss of health goes through here: it restarts the round's time-out, which ends only a
+  // round in which nobody is hurt (issue #744)
+  loseHp(n, by) { this.hp -= n * by.might; this.hurtBy = by; setRoundTime(0); }
+
+  // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
+  // Returns 'sub' when a readied substitution took the hit instead.
+  takeHit(att, m, zone, H, o = {}) {
+    const dir = att.facing, src = att.owner || att;
+    if (this.subFrom === src && src.alive && !this.invis && SUB_STATES.has(this.state)) {
+      spawnSparks(H.x, H.y, '#ffe28a', 6); sfx('hit', H.x);
+      this.substitute(src);
+      return 'sub';
+    }
+    // A star of a fan whose first star broke this shield is stopped too: the fan is one hit
+    const fanBroke = o.fan && this.state === 'attack' && this.move && this.move.type === 'shield' && this.md.fan === o.fan;
+    if (!o.unblockable && fanBroke && this.facing === -dir) {
+      spawnSparks(H.x, H.y, colorOf(this), 6); sfx('shield', H.x, 0.4);
+      return;
+    }
+    if (!o.unblockable && this.shieldUp() && this.facing === -dir) {
+      // The shield takes the hit in full and breaks
+      this.md.ph = 'rec'; this.md.t0 = this.st; this.md.fan = o.fan;
+      addFx({ type: 'ring', x: H.x, y: H.y, r0: 6, r1: 40, dur: 0.25, w: 2.5, col: colorOf(this) });
+      spawnSparks(H.x, H.y, colorOf(this), 12); stats.shielded++; sfx('shield', H.x);
+      this.vx = dir * 60;
+      return;
+    }
+    if (!o.unblockable && this.state === 'block' && this.facing === -dir) {
+      // A martial-arts strike blocked in time is parried, from the attacker itself (not a shot)
+      if (!m.type && att === src && att.state === 'attack' && att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H); return; }
+      this.loseHp((o.dmg ?? m.dmg) * 0.15, src);
+      this.vx = dir * (o.launch ? Math.abs(o.launch.vx) * 0.5 : (m.push || 30) * 1.2 + 60);
+      spawnSparks(H.x, H.y, '#9fd4ff', 8); stats.blocked++; sfx('block', H.x);
+      if (this.hp <= 0) this.ko(dir * 300, -250);
+      return;
+    }
+    const dmg = (o.dmg ?? m.dmg) * (zone === 'head' ? 1.35 : zone === 'leg' ? 0.8 : 1) * rand(0.85, 1.15) * 0.85;
+    this.loseHp(dmg, src); this.flash = 0.1;
+    // Any hit shatters the ice; another ice shard does not freeze again, so nobody is frozen in a loop
+    const wasFrozen = this.state === 'frozen';
+    if (wasFrozen) shatterIce(H);
+    // A boss on its feet takes most hits without so much as a flinch, or a crowd would never let it strike (#936)
+    else if (this.boss && this.hp > 0 && (this.state === 'idle' || this.state === 'attack') && !this.aloft() && rand(0, 1) < BOSS_POISE) {
+      stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
+      impact(H.x, H.y, false);
+      return;
+    }
+    // A hit that launches or freezes a tumbling fighter keeps its spin; only a special's own
+    // rotation is dropped (#347, #389). A wall runner turned sideways in its climb keeps its turn
+    // too, and is held by its hip from where it was, so it does not stand upright in one frame (#631)
+    const climb = this.state === 'attack' && this.move && this.move.type === 'wallrun' && this.md.ph === 'climb';
+    const spin = this.move && !climb ? 0 : this.rot, tumbling = this.state === 'launched', trail = this.trailOn;
+    const J0 = climb ? this.joints() : null;
+    const keep = () => { if (J0) this.holdAt(J0.hip); };
+    // A body frozen in the air in a move (a dive, a leap) is held by its hip in the ice as well,
+    // from where it was: its feet, in no stance, stood the move's pose on them as it came down,
+    // and the next hit moved its hip up to 20 in one frame (#626). So is one launched from the air,
+    // whose hip dropped by 23 in the step it was hit (#850)
+    const Jair = !climb && (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints() : null;
+    this.clearMove();
+    stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
+    let Lv = o.launch;
+    // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
+    // flinch would stand it on its feet in one frame (#629)
+    if (!Lv && !o.hold && (this.aloft() || tumbling || rand(0, 1) < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
+      Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : m.up ? 620 : m.ring ? RING_VA : 200 + rand(0, 240) };
+    }
+    const big = o.big || (Lv && Math.hypot(Lv.vx, Lv.va) > 650);
+    impact(H.x, H.y, big);
+    if (this.hp <= 0) {
+      const v = Lv || { vx: dir * 520, va: 380 };
+      hitStop(0.16); setShake(Math.max(shake, 12));
+      addFx({ type: 'focus', x: H.x, y: H.y, dur: 0.4 });
+      this.ko(v.vx * 1.4, -v.va * 1.3 - 150);
+      return;
+    }
+    if (o.freeze && !wasFrozen) {
+      // A body tumbling or splatted, held by its hip, is held by it in the ice too, so it does not jump (#534)
+      this.iceHip = this.state === 'launched' || this.state === 'splat' || climb || !!Jair;
+      this.setState('frozen'); this.dur = o.freeze;
+      this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin; keep();
+      if (Jair) this.holdAt(Jair.hip);
+      return;
+    }
+    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; keep(); if (Jair) this.holdAt(Jair.hip); return; }
+    // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
+    // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
+    // does not snap upright in one frame (#535)
+    if (o.hold && tumbling) {
+      this.rot = spin; this.trailOn = trail; this.vx = dir * 20; this.va = Math.max(this.va, 90);
+      return;
+    }
+    // One on a fighter splatted against a wall leaves it pinned there, and one that shatters the
+    // ice round a body held in it by its hip sets it tumbling from there, so neither body is
+    // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
+    // that ice the same way (#629), and leaves a splatted body pinned as a hold hit does: stood
+    // by its feet, a body that hit the wall tumbling in the same step jumped (#622)
+    if (this.state === 'splat') { this.rot = spin; return; }
+    if ((wasFrozen && this.iceHip) || climb) {
+      this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin; keep();
+      return;
+    }
+    this.setState('hit');
+    if (o.hold) {
+      this.dur = 0.22; this.vx = dir * 20;
+      if (this.aloft()) this.va = Math.max(this.va, 90);
+      return;
+    }
+    this.dur = 0.16 + dmg * 0.025;
+    this.vx = dir * ((m.push || 30) + dmg * 2) * 2.2;
+    // A hard push slides the feet back over the floor, kicking up dust
+    if (!this.aloft() && Math.abs(this.vx) > 150) dust(this.x, groundY(this.z) - this.alt, 3, dir, 0.8);
+  }
+}
+
+export { COMBO_NEXT, COMBO_MAX, HittingBody };
