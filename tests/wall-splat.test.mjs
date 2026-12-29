@@ -34,6 +34,23 @@ function splat(game, W, f, side, facing) {
   return frames;
 }
 
+test('a splatted body is moved off its wall as far as a joint is short of 4 from it, and no farther (#1084)', () => {
+  const { W, f } = load();
+  for (const side of [-1, 1]) {
+    // The nearest joint gap from the wall
+    const at = gap => {
+      Object.assign(f, { state: 'splat', splatSide: side, facing: -side, rot: 0, x: W / 2 });
+      const xs = Object.values(f.joints()).map(p => p.x);
+      f.x += side < 0 ? gap - Math.min(...xs) : W - gap - Math.max(...xs);
+      const x = f.x;
+      f.offWall();
+      return -side * (f.x - x);
+    };
+    assert.equal(Math.abs(at(4.5)), 0);
+    assert.ok(Math.abs(at(3.5) - 0.5) < 1e-9);
+  }
+});
+
 for (const scale of [1, 2]) {
   for (const side of [-1, 1]) {
     for (const facing of [-1, 1]) {

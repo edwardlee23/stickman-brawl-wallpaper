@@ -268,5 +268,23 @@
     "line": "if (!f.alive || f.invis || f.state === 'thrown' || f.state === 'grabbed' || f.state === 'wait') continue;",
     "change": "drop !f.alive ||",
     "reason": "Makes no difference: a knocked-out fighter has a ragdoll, which the line above has dealt with."
+  },
+  {
+    "file": "walls.js",
+    "line": "for (const k in J) d = Math.max(d, side < 0 ? 4 - J[k].x : J[k].x - (worldW - 4));",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: a wall's side is -1 or 1."
+  },
+  {
+    "file": "hits.js",
+    "line": "if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;",
+    "change": "drop || !LANDED.has(e.state)",
+    "reason": "Makes no difference, as for its || -> && above: a strike that did not land leaves no target flinching to run on at."
+  },
+  {
+    "file": "hits.js",
+    "line": "spawnSparks(H.x, H.y, colorOf(this), 12); stats.shielded++; sfx('shield', H.x);",
+    "change": "12 -> 15",
+    "reason": "How many sparks a broken shield throws, chosen by eye."
   }
 ]
