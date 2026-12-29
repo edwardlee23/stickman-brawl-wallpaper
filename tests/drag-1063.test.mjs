@@ -7,7 +7,7 @@ import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60, MOST = 1100;
 const v = o => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }]));
-const EXPOSE = 'window.__in = { get hold() { return hold; }, get roundOver() { return roundOver; }, setFreeze, setSlowmoT, startReplay, replay, props, HAND_MOST, get S() { return S; }, get worldH() { return worldH; } };';
+const EXPOSE = 'window.__in = { get hold() { return hold; }, get roundOver() { return roundOver; }, setFreeze, setSlowmoT, startReplay, replay, props, sparks, HAND_MOST, flungHits, get flung() { return flung; }, get S() { return S; }, get worldH() { return worldH; } };';
 
 // Two fighters on the floor well apart, both held off from acting, and a pointer in world units. frame(ms) runs
 // the main loop, step() one step of the fight alone
@@ -373,4 +373,87 @@ test('a held body comes to rest on a ledge, passes one from below, and does not 
   w.point('pointerup', x, w.in.worldH);
   assert.equal(w.a.state, 'launched');
   for (let i = 0; i < 40; i++) { w.step(); assert.ok(w.game.groundY(w.a.z) - w.a.alt <= p.y + 0.01, 'it fell through'); }
+});
+
+// ---- Numbers a viewer would see change ----
+test('the pose, the turn and the pace of a dragged body (#1063)', () => {
+  const w = load(), { a } = w;
+  const near = (name, want) => {
+    const got = [a.x, a.alt, a.vx, a.va, a.rot, ...['t', 'aF', 'eF', 'aB', 'eB', 'lF', 'kF', 'lB', 'kB'].map(k => a.pose[k])];
+    got.forEach((n, i) => assert.ok(Math.abs(n - want[i]) < (i < 4 ? 0.5 : 0.02), name + ': ' + i + ' is ' + n + ', not ' + want[i]));
+  };
+  w.press(a); w.point('pointermove', 420, 180);
+  w.step(4);
+  near('flying up', [257.75, 64.91, 852.95, 694.6, 0.53, 0.08, 0.16, 0.83, -0.49, 1.13, -0.14, -0.42, -0.71, -0.33]);
+  w.step(40);
+  near('hanging still', [419.14, 188.62, 0.17, 0, 0, 0.05, 0.4, 0.3, -0.35, 0.35, 0.3, -0.5, -0.15, -0.4]);
+  w.point('pointermove', 420, 330); w.step(4);
+  near('going down', [419.15, 115.29, 0, -1100, 0, 0.05, 1.58, 0.3, -1.53, 0.35, 0.3, -0.5, -0.15, -0.4]);
+});
+
+test('a press 24 from a joint takes hold, one farther does not, and 250 is the least speed of a throw (#1063)', () => {
+  for (const [d, state] of [[23.9, 'grabbed'], [24.1, 'idle']]) {
+    const w = load(), h = w.a.W.head;
+    w.point('pointerdown', h.x, h.y - d);
+    assert.equal(w.a.state, state, d + ' away');
+  }
+  for (const [vx, va, state] of [[250, 0, 'launched'], [0, -250, 'launched'], [180, 180, 'launched'], [249, 0, 'air'], [0, 249, 'air']]) {
+    const w = load();
+    w.press(w.a); w.point('pointermove', 300, 200); w.step(60);
+    Object.assign(w.a, { vx, va });
+    w.fire('blur');
+    assert.equal(w.a.state, state, vx + ', ' + va);
+  }
+});
+
+test('whom a thrown body knocks over: within 30 in depth, touched, at 250 or faster, and how hard (#1063)', () => {
+  const thrown = (set = {}, speed = 800) => {
+    const w = load(), { a, b } = w;
+    w.press(a); w.point('pointermove', 300, 250); w.step(60);
+    Object.assign(a, { vx: 800, va: 0 }); w.fire('blur');
+    Object.assign(b, { x: 300, alt: 120, ...set });
+    a.W = a.joints(); b.W = b.joints();
+    a.vx = speed; a.va = 0;
+    w.game.fx.length = 0;
+    w.in.flungHits();
+    return { ...w, hit: b.state === 'launched' };
+  };
+  const { a, b, hit, game } = thrown();
+  assert.ok(hit);
+  assert.deepEqual([a.vx, b.vx, b.va].map(Math.round), [480, 560, 180]);
+  assert.ok(game.fx.length > 0, 'nothing shows the blow');
+  for (const [set, want] of [[{ z: 90 }, true], [{ z: 91 }, false], [{ z: 30 }, true], [{ z: 29 }, false], [{ x: 380 }, false], [{ invis: true }, false]]) assert.equal(thrown(set).hit, want, JSON.stringify(set));
+  // How near: a hair more than the body's own thickness away from the thrown one's
+  const w = thrown({ x: 800 }), reach = [];
+  for (let x = 300; x < 360; x++) if (thrown({ x }).hit) reach.push(x);
+  assert.deepEqual([w.hit, reach.at(-1)], [false, 325]);
+  assert.deepEqual([thrown({}, 250).hit, thrown({}, 249).hit], [true, false]);
+});
+
+test('a throw ends as the body lands, and it knocks nobody over in a tumble of another cause after it (#1063)', () => {
+  const w = load();
+  w.press(w.a); w.point('pointermove', 330, 200); w.step(4); w.point('pointerup', 330, 200);
+  assert.equal(w.in.flung.length, 1);
+  for (let i = 0; i < 240 && w.a.state !== 'idle'; i++) w.step();
+  assert.equal(w.in.flung.length, 0);
+});
+
+test('one taken from the ice breaks it, and those after it look for another at once (#1063)', () => {
+  const w = load({ count: 3 }), [a, b, c] = w.game.fighters;
+  a.setState('frozen'); a.dur = 2; b.target = a; c.target = b;
+  const n = w.in.sparks.length;
+  w.press(a);
+  assert.equal(w.in.sparks.length, n + 12);
+  assert.deepEqual([b.retarget, c.retarget], [0, 99]);
+  const q = load();
+  q.press(q.a);
+  assert.equal(q.in.sparks.length, 0, 'no ice, no splinters');
+});
+
+test('in a Tournament too nobody goes for the one held (#1063)', () => {
+  const w = load({ count: 4, properties: { roundrules: 'tournament' } });
+  const [a, b] = w.game.fighters.filter(f => f.state !== 'wait');
+  assert.equal(w.game.pickTarget(b), a);
+  a.W = a.joints(); w.press(a);
+  assert.equal(w.game.pickTarget(b), null);
 });
