@@ -88,6 +88,19 @@ test('the nightly soak reads the repository and nothing more (#629)', () => {
   assert.match(soak, /^ {4}- cron: /m, 'the soak runs on a schedule');
 });
 
+// A job cut off at its limit is red for no fault of the fight, and its last cases never run. The
+// matrix grows with every setting: whoever times it again writes the new time in both places
+test('the nightly soak may take half again the time a busy machine needs, and the docs give that time (#1075)', () => {
+  const soak = read('soak.yml');
+  const TIME = /about (\d+) minutes on a quiet machine, (\d+) on a busy one/;
+  const said = soak.replace(/\n\s*# /g, ' ').match(TIME);
+  assert.ok(said, 'soak.yml says how long the matrix takes');
+  const limit = Number(soak.match(/^ {4}timeout-minutes: (\d+)$/m)[1]);
+  assert.ok(limit >= 1.5 * Number(said[2]), 'a limit of ' + limit + ' minutes for a run of ' + said[2]);
+  const agents = readFileSync(new URL('../AGENTS.md', import.meta.url), 'utf8');
+  assert.equal(agents.match(/^node scripts\/soak\.mjs .*$/m)[0].match(TIME)?.[0], said[0], 'AGENTS.md gives the same time');
+});
+
 test('the weekly mutation run reads the repository and nothing more, and has a time limit (#779)', () => {
   const mutate = read('mutate.yml');
   const perms = topBlock(mutate, 'permissions');
