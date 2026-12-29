@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60;
-const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, updateItems, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
+const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, updateItems, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, MOVE_FIELDS, ELEMENT, sparks, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
 
 // Two fighters facing each other gap apart; both are held where they are (a hit that lasts), so only
 // what the test does moves them. random 0.99: no jump, no dash, nobody heeds a bomb
@@ -149,6 +149,55 @@ test('in a Boss round a bomb takes no health from the side of its thrower, but t
       if (f.boss !== by.boss) { assert.ok(f.hp < f.maxHp, 'the other side'); continue; }
       assert.equal(f.hp, f.maxHp); assert.equal(f.state, 'launched');
     }
+  }
+});
+
+test('a bomb of its own side leaves a body as a click on the same spot does (#1032)', () => {
+  const doing = {
+    'with an aura': f => { f.setState('air'); f.alt = 30; f.aura = 1; },
+    frozen: f => { f.setState('frozen'); f.dur = 1; },
+    tumbling: f => { f.setState('launched'); f.alt = 30; f.rot = 1; },
+    'in mid-move': (f, M) => { f.startMove(M.MOVE_BY.dive, true); f.alt = 30; f.rot = 0.6; f.trailOn = true; },
+  };
+  for (const [what, set] of Object.entries(doing)) {
+    const [bomb, click] = [true, false].map(byBomb => {
+      const on = {};
+      const { game, M } = load({ search: '?count=3&mode=ffa', properties: { roundrules: 'boss', clickblast: true },
+        window: { addEventListener: (type, fn) => { (on[type] ??= []).push(fn); } } });
+      const [f, by] = game.fighters.filter(o => !o.boss);
+      game.fighters.forEach((o, i) => put(o, { x: 900 + i * 60 }));
+      put(f, { x: 530 });
+      set(f, M); f.W = f.joints();
+      const y = game.groundY(50), S = 720 / 540;
+      M.sparks.length = 0;
+      if (byBomb) M.explode(lay(game, by, 500));
+      else for (const fn of on.pointerdown) fn({ clientX: 500 * S, clientY: y * S, button: 0, timeStamp: 1e6 });
+      assert.equal(f.state, 'launched', what);
+      assert.equal(f.hp, 100, what);
+      const { x, alt, rot, rotV, juggle, W } = f;
+      return { x, alt, rot, rotV, juggle, W, ice: M.sparks.filter(s => s.col === M.ELEMENT.ice).length,
+        ...Object.fromEntries(Object.keys(M.MOVE_FIELDS).map(k => [k, f[k]])) };
+    });
+    assert.equal(JSON.stringify(bomb), JSON.stringify(click), what);
+    assert.equal(bomb.ice > 0, what === 'frozen', what + ': the ice');
+    assert.equal(bomb.rot, what === 'tumbling' ? 1 : what === 'in mid-move' ? 0.6 : 0, what + ': its turn');
+    assert.equal(bomb.move, null, what);
+  }
+});
+
+test('in teams, where Boss plays as Normal, a bomb takes the health it takes there (#1034)', () => {
+  for (const mode of ['teams', 'teams3', 'teams4']) {
+    const [normal, boss] = ['normal', 'boss'].map(roundrules => {
+      const { game } = load({ search: '?count=8&mode=' + mode, properties: { roundrules } });
+      const by = game.fighters[0], e = game.fighters.find(f => f.team !== by.team);
+      game.fighters.forEach((f, i) => put(f, { x: 700 + i * 20 }));
+      put(by, { x: 490 }); put(e, { x: 510 });
+      lay(game, by, 500);
+      game.update(DT);
+      return [by.hp, e.hp];
+    });
+    assert.ok(normal.every(hp => hp < 100), mode + ': ' + normal);
+    assert.deepEqual(boss, normal, mode);
   }
 });
 

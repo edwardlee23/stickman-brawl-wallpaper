@@ -1186,6 +1186,16 @@ class Fighter extends DrawnBody {
     this.trailOn = !quiet;
   }
 
+  // Thrown by a blast that takes no health (a click, a bomb of its own side in a Boss round): it ends
+  // whatever the body was doing, as a hit does (#1032)
+  blow(vx, va) {
+    if (this.state === 'frozen') shatterIce(this.bodyPoint());   // As a hit does (issue #354)
+    const keep = keepTumble(this);
+    this.clearMove();
+    this.launch(vx, va);
+    keep();   // From how a tumbling, lying or climbing body was drawn (#819)
+  }
+
   // Moves a splatted fighter out from its wall until no joint of the given pose is closer than
   // 4 to it, where a ragdoll's points stop, so a knockout during the splat leaves the body where it was
   offWall(pose = this.pose) {
