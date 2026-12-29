@@ -12,7 +12,7 @@ const v = value => ({ value });
 // The game with Random on, from a seed of the fight's own generator
 function load(seed, { mode = 'ffa', count = 4, rules = 'random' } = {}) {
   const { game, window } = loadMain({ search: '?mode=' + mode + '&count=' + count + '&seed=' + seed, random: null, look: false,
-    expose: 'window.__in = { get rule() { return rule; }, explode };', properties: { roundrules: v(rules) } });
+    expose: 'window.__in = { get rule() { return rule; }, get left() { return roundsLeft; }, get time() { return roundTime; }, blow() { setRoundTime(0); }, explode };', properties: { roundrules: v(rules) } });
   return { game, M: window.__in, set: p => window.wallpaperPropertyListener.applyUserProperties(p) };
 }
 const standing = game => game.fighters.filter(f => f.alive && f.state !== 'wait');
@@ -219,4 +219,25 @@ test('a decided round counts also when a settings change cuts its banner short',
   assert.equal(w.M.rule, 'king');
   end(w.game);
   assert.notEqual(w.M.rule, 'king');
+});
+
+test('a settings change just as a blow lands, or in the replay of the last one, draws no rule played already (#1064)', () => {
+  // A blow sets the round's time-out back to 0, and the last one of a round leaves it there
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = load(seed);
+    while (w.M.left !== 1) end(w.game);
+    const { rule } = w.M;
+    w.game.update(1 / 60);
+    w.M.blow();
+    for (const f of w.game.fighters.slice()) if (f !== standing(w.game)[0]) knockOut(f);
+    w.game.checkRound(0);
+    assert.ok(w.game.roundOver && w.M.time === 0);
+    w.set({ fightercount: v(5) });
+    assert.notEqual(w.M.rule, rule, 'seed ' + seed);
+    const k = load(seed, { rules: 'king' });
+    k.game.update(1 / 60);
+    k.M.blow();
+    k.set({ roundrules: v('random') });
+    assert.notEqual(k.M.rule, 'king', 'seed ' + seed + ': after a blow in mid-round');
+  }
 });

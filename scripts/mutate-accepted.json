@@ -204,6 +204,12 @@
     "reason": "Makes no difference: a chance of 1 is certain already."
   },
   {
+    "file": "items.js",
+    "line": "if (items.filter(it => !isLit(it) && !(it.rest && it.alt > 0) && usable(it.kind)).length < 2) spawnItem(pick(ITEM_KINDS.filter(usable)), dropX());",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: a ledge's top is never within 1 of the floor, so no item rests between 0 and 1 above it."
+  },
+  {
     "file": "reach.js",
     "line": "for (let s = it.fuse; s > 0 && !it.rest; s -= 1 / 60) fall(it, 1 / 60);",
     "change": "&& -> ||",
