@@ -34,7 +34,7 @@ export const TOL = {
   jump: 99,         // One body length (torso, neck, head and leg): the hip moves no farther in a step past its speed
   flinch: 20,       // A flinch on the feet moves the hip no farther past its speed (pose changes reach about 19)
   turn: 20,         // A lying body's head moves no farther along x from its hip in a step
-  land: 30,         // Degrees a body turns in a step as it settles from a landing: half a turn takes the 9 steps of its ease (ease.js), and its pose eases meanwhile
+  land: 24,         // A landing body's head moves no farther round its hip in a step: 30 degrees of a whole body, half a turn taking the 9 steps of its ease (ease.js) while its pose eases. Not the angle itself: a body turning round is edge on for a step, its head a few units from its hip, and the 5 the head moves then swing that line by up to 80 degrees (#1081)
   snap: 45,         // The hip, head and shoulders move no farther in a step past the body's speed: half a turn eased over 5 steps swings a head 36
   drawn: 40,        // The same of the drawn body while no ease runs, knockouts included (#962)
   stuck: 12,        // Seconds a fighter may hold one state and spot (outside waiting and the banner)
@@ -172,6 +172,7 @@ export function matrix() {
   for (const count of [2, 8, 16]) add({ count, props: true, moving: true });
   for (const s of STYLES) add({ styles: [s], moving: true });
   for (const scale of [50, 200]) for (const size of Object.keys(SIZES)) add({ scale, size, moving: true });
+  add({ scale: 150, moving: true });   // Where a body landed edge on (#1081)
   add({ size: 'portrait', moving: true }); add({ size: '5:4', moving: true });
   for (const rules of RULES) add({ rules, moving: true });
   add({ mode: 'teams', moving: true });
@@ -533,9 +534,8 @@ export const INVARIANTS = [
         // Launched at the very end of the last step (st 0), its joints are still those of the state
         // before, a spinning kick drawn turned round, say
         if (f.state === 'down' && ((p.state === 'launched' && p.st > 0) || (p.state === 'down' && p.st <= 0.1))) {
-          const angle = (J) => Math.atan2(J.head.y - J.hip.y, J.head.x - J.hip.x) * 180 / Math.PI;
-          const d = Math.abs(((angle(f.W) - angle(p.J)) % 360 + 540) % 360 - 180);
-          if (d > TOL.land) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' turned ' + d.toFixed(0) + ' degrees as it landed at x ' + f.x.toFixed(1));
+          const d = Math.hypot((f.W.head.x - f.W.hip.x) - (p.J.head.x - p.J.hip.x), (f.W.head.y - f.W.hip.y) - (p.J.head.y - p.J.hip.y));
+          if (d > TOL.land) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' turned at once as it landed at x ' + f.x.toFixed(1) + ', its head moving ' + d.toFixed(1) + ' round its hip');
           continue;
         }
         if (p.state !== 'getup' && p.state !== 'down') continue;
