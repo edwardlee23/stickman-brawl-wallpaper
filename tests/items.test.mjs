@@ -127,8 +127,10 @@ test('items drop every 8 to 15 s, at most two at once, and none exist after newR
   let most = 0;
   for (let t = 0; t < 60; t += 1 / 60) {
     game.update(1 / 60);
-    for (const it of game.items) seen.add(it);
-    most = Math.max(most, game.items.length);
+    // A bomb thrown is in the list too, with its fuse lit, and holds no slot of the drops (#1046)
+    const drops = game.items.filter(it => it.fuse === undefined);
+    for (const it of drops) seen.add(it);
+    most = Math.max(most, drops.length);
     if (t < 7.9) assert.equal(game.items.length, 0, 'nothing before 8 s');
   }
   assert.ok(seen.size >= 2, 'items dropped: ' + seen.size);
