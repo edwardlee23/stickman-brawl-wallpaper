@@ -12,7 +12,7 @@ import { shotPath, REACH, inReach, blastOn } from './reach.js';
 import { roundOver } from './rounds.js';
 import { burst } from './shots.js';
 import { props, clearOfProps, moveClear, breakPropsNear } from './props.js';
-import { path, ink, lineInk } from './render.js';
+import { pathOn, ink, lineInk } from './render.js';
 
 // ---------- Items ----------
 // Optional pick-ups (the Items setting): every 8 to 15 s one of the kinds in ITEMS
@@ -146,13 +146,13 @@ const ITEMS = {
     swing: staffSwing, swings: staffSwings, tip: staffTip, hits: STAFF_HITS,
     draw(x, y) {
       ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
-      path({ x: x - 18, y: y + 3 }, { x: x + 18, y: y - 3 });
+      pathOn(ctx, { x: x - 18, y: y + 3 }, { x: x + 18, y: y - 3 });
     },
     // Along the forearm of the striking (or front) hand
-    hold(J, f) {
+    hold(J, f, g = ctx) {
       const hit = f.move && f.move.staff ? f.move.hit : 'hF', H = J[hit], T = staffTip(J, hit);
-      ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
-      path({ x: H.x - (T.x - H.x) * 0.35, y: H.y - (T.y - H.y) * 0.35 }, T);
+      g.strokeStyle = ink(WOOD); g.lineWidth = 2.5;
+      pathOn(g, { x: H.x - (T.x - H.x) * 0.35, y: H.y - (T.y - H.y) * 0.35 }, T);
     },
   },
   boomerang: {
@@ -161,9 +161,9 @@ const ITEMS = {
       ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 3;
       boomerangPath(x, y, -Math.PI / 2, 9);
     },
-    hold(J) {
-      ctx.strokeStyle = ink(BOOMERANG_COL); ctx.lineWidth = 2.5;
-      boomerangPath(J.hF.x, J.hF.y, -Math.PI / 2, 7);
+    hold(J, f, g = ctx) {
+      g.strokeStyle = ink(BOOMERANG_COL); g.lineWidth = 2.5;
+      boomerangPath(J.hF.x, J.hF.y, -Math.PI / 2, 7, g);
     },
   },
   heart: {
@@ -182,7 +182,7 @@ const ITEMS = {
     ...carried('bomb'), half: 9, thrown: BOMB,
     release: (f, H) => { items.push(lob(f, f.target, H)); },
     draw: (x, y, it) => drawBomb(x, y, it),
-    hold: J => drawBomb(J.hF.x, J.hF.y - 4),
+    hold: (J, f, g) => drawBomb(J.hF.x, J.hF.y - 4, null, g),
   },
   hammer: {
     ...carried('hammer', HAMMER_USES), half: 17, usable: staffUsable, near: HAMMER.range[0],
@@ -190,9 +190,9 @@ const ITEMS = {
     swing: m => Object.assign(Object.create(HAMMER), { style: m.style, bare: m }), swings: () => [],
     tip: hammerTip, hits: [1, 0.5, 0],
     draw: (x, y) => drawHammer({ x: x - 15, y: y + 4 }, { x: x + 10, y: y - 2 }),
-    hold(J) {
+    hold(J, f, g) {
       const H = J.hF, T = hammerTip(J, 'hF');
-      drawHammer({ x: H.x - (T.x - H.x) * 0.3, y: H.y - (T.y - H.y) * 0.3 }, T);
+      drawHammer({ x: H.x - (T.x - H.x) * 0.3, y: H.y - (T.y - H.y) * 0.3 }, T, g);
     },
   },
 };
@@ -424,38 +424,35 @@ function updateItems(dt) {
   }
 }
 // A boomerang shape: two arms meeting at an angle, centred on x, y and turned by a
-function boomerangPath(x, y, a, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + Math.cos(a - 1) * r, y + Math.sin(a - 1) * r);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x + Math.cos(a + 1) * r, y + Math.sin(a + 1) * r);
-  ctx.stroke();
+function boomerangPath(x, y, a, r, g = ctx) {
+  const tip = b => ({ x: x + Math.cos(b) * r, y: y + Math.sin(b) * r });
+  pathOn(g, tip(a - 1), { x, y }, tip(a + 1));
 }
 // A round bomb, its middle at x, y; one that is lit (it) has a spark at the end of a fuse that shortens
 // as it burns, and glows red for its last third of a second
-function drawBomb(x, y, it) {
+function drawBomb(x, y, it, g = ctx) {
   const lit = it && isLit(it), left = lit ? clamp(it.fuse / BOMB_FUSE, 0, 1) : 1;
   const tip = { x: x + 3 + 6 * left, y: y - BOMB_R - 6 * left };
-  ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 1.6;
-  path({ x: x + 2, y: y - BOMB_R + 1 }, tip);
-  ctx.fillStyle = lit && it.fuse < 0.33 ? '#ff5a3d' : BOMB_COL; ctx.strokeStyle = ink('#ffffff'); ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(x, y, BOMB_R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  g.strokeStyle = ink(WOOD); g.lineWidth = 1.6;
+  pathOn(g, { x: x + 2, y: y - BOMB_R + 1 }, tip);
+  g.fillStyle = lit && it.fuse < 0.33 ? '#ff5a3d' : BOMB_COL; g.strokeStyle = ink('#ffffff'); g.lineWidth = 1.2;
+  g.beginPath(); g.arc(x, y, BOMB_R, 0, Math.PI * 2); g.fill(); g.stroke();
   if (!lit) return;
   const r = 4 + Math.sin(it.t * 45) * 1.5;   // The spark
-  ctx.strokeStyle = ink(ELEMENT.fire); ctx.lineWidth = 1.5;
+  g.strokeStyle = ink(ELEMENT.fire); g.lineWidth = 1.5;
   for (let k = 0; k < 4; k++) {
     const a = it.t * 9 + k * Math.PI / 4, dx = Math.cos(a) * r, dy = Math.sin(a) * r;
-    path({ x: tip.x - dx, y: tip.y - dy }, { x: tip.x + dx, y: tip.y + dy });
+    pathOn(g, { x: tip.x - dx, y: tip.y - dy }, { x: tip.x + dx, y: tip.y + dy });
   }
 }
 // A hammer from the end of its handle at A to the middle of its head at B
-function drawHammer(A, B) {
+function drawHammer(A, B, g = ctx) {
   const d = Math.hypot(B.x - A.x, B.y - A.y) || 1, nx = -(B.y - A.y) / d * 9, ny = (B.x - A.x) / d * 9;
-  ctx.strokeStyle = ink(WOOD); ctx.lineWidth = 2.5;
-  path(A, B);
-  ctx.strokeStyle = ink(HAMMER_COL); ctx.lineWidth = 9; ctx.lineCap = 'butt';
-  path({ x: B.x - nx, y: B.y - ny }, { x: B.x + nx, y: B.y + ny });
-  ctx.lineCap = 'round';
+  g.strokeStyle = ink(WOOD); g.lineWidth = 2.5;
+  pathOn(g, A, B);
+  g.strokeStyle = ink(HAMMER_COL); g.lineWidth = 9; g.lineCap = 'butt';
+  pathOn(g, { x: B.x - nx, y: B.y - ny }, { x: B.x + nx, y: B.y + ny });
+  g.lineCap = 'round';
 }
 function drawItems() {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -470,13 +467,14 @@ function drawItems() {
   }
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
-// What a fighter holds, with its holder's fade
-function drawHeld(f) {
+// What a fighter holds, at its holder's fade, or as a shadow clone of it holds it: at alpha, on g, which
+// is moved and mirrored as the clone is (issue #1037)
+function drawHeld(f, alpha = f.alpha, g = ctx) {
   const J = f.V || f.W;
   if (!f.held || !J || !f.alive || f.invis) return;
-  ctx.globalAlpha = f.alpha; ctx.lineCap = 'round';
-  ITEMS[f.held.kind].hold(J, f);
-  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+  g.globalAlpha = alpha; g.lineCap = 'round';
+  ITEMS[f.held.kind].hold(J, f, g);
+  g.globalAlpha = 1; g.lineCap = 'butt';
 }
 
 export {
