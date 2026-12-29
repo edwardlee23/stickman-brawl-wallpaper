@@ -59,6 +59,7 @@ function clash(a, b, Ha, Hb) {
   for (const f of [a, b]) {
     f.hitDone = true; f.chain = null; f.combo = 0; f.clearMove();
     f.setState('hit'); f.dur = CLASH_STAGGER; f.vx = -f.facing * 220;
+    f.rest();   // Each its own wait, or they would walk back in alike and clash again (#1067)
     if (!f.aloft()) dust(f.x, groundY(f.z) - f.alt, 3, -f.facing, 0.8);
   }
   addFx({ type: 'ring', x: M.x, y: M.y, r0: 4, r1: 46, dur: 0.3, w: 3 });
