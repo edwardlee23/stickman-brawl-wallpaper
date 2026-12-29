@@ -16,7 +16,7 @@ const PANEL = [
   'platforms', 'movingplatforms', 'props', 'items', 'weather',
   'backgroundtheme', 'backgroundcolor', 'picturefile', 'picturebrightness', 'linecolor', 'fighternames', 'headgear',
   'showhealth', 'showscore', 'slowmofinish', 'knockoutreplay', 'reducemotion',
-  'soundeffects', 'soundvolume', 'audioreactive', 'audiostrength', 'clickblast',
+  'soundeffects', 'soundvolume', 'audioreactive', 'audiostrength', 'clickblast', 'dragthrow',
   'styleboxing', 'stylemuaythai', 'styletaekwondo', 'stylejudo', 'stylewrestling',
   'stylesumo', 'stylecapoeira', 'stylesuper', 'stylemagic', 'styleninjutsu',
 ];

@@ -157,6 +157,11 @@ const VIEWS = {
   },
   // Knocked out too, up to its ragdoll's first step
   'drawn-snap': { breaks: [drawn(45), drawn(50, { ease: {} }), drawn(45, { state: 'ko', rag: ragStill })], clean: [drawn(35), drawn(43, { ease: {} }), drawn(45, { state: 'ko', rag: ragStill }, { flown: true })] },
+  // Dragged too fast, held with its head at the top of the screen, and held too long (#1063)
+  'held': {
+    breaks: [view(body({ state: 'grabbed', vx: 900, va: 900 })), view(body({ state: 'grabbed', W: stand(450, 70) }))],
+    clean: [view(body({ state: 'grabbed', vx: 700, va: 700 })), view(body({ state: 'launched', vx: 900, va: 900 }))],
+  },
   'stuck': { breaks: [view(body())], clean: [view(body({ vx: 100 }))], run: waiting },
 };
 
@@ -171,3 +176,15 @@ for (const [id, { breaks, clean, run = (check, v) => check(v) }] of Object.entri
     clean.forEach((v, i) => assert.deepEqual(run(check, v), [], 'clean view ' + (i + 1)));
   });
 }
+
+test('the soak rule held counts the seconds of a hold, and sees who goes for the one held (#1063)', () => {
+  const { check } = INVARIANTS.find((r) => r.id === 'held');
+  const held = body({ state: 'grabbed' }), v = view(held);
+  const after = (secs) => { let out = []; for (let i = 0; i < secs * 60; i++) out = check(v); return out; };
+  assert.deepEqual(after(4.9), []);
+  assert.match(after(0.2)[0], /held for 5/);
+  const w = view(body({ state: 'grabbed' })), hunter = body({ state: 'idle', target: w.fighters[0], st: 1, aloft: () => false });
+  w.fighters.push(hunter);
+  check(w); check(w);
+  assert.match(check(w)[0], /goes for/);
+});

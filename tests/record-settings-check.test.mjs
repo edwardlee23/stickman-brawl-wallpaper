@@ -42,7 +42,7 @@ test('the check lists each event a clip names that did not happen (#466)', () =>
   assert.deepEqual(shortfall({ moves: ['fireball', 'lightning', 'ice', 'shield'], fx: ['bolt'] }, seen),
     ['no lightning move', 'no shield move', 'no bolt fx']);
   assert.deepEqual(shortfall({ item: 'boomerang' }, seen), ['no boomerang drops', 'no boomerang picked up']);
-  assert.deepEqual(shortfall({ launched: 1 }, seen), ['0 fighters launched by the clicks, not at least 1']);
+  assert.deepEqual(shortfall({ launched: 1 }, seen), ['0 fighters launched by the pointer, not at least 1']);
   assert.deepEqual(shortfall({ ko: true }, seen), ['no knockout']);
   assert.deepEqual(shortfall({ replay: true }, seen), ['no replay']);
   assert.deepEqual(shortfall({ hops: 2 }, { hops: 1 }), ['1 hops from ledge to ledge, not at least 2']);

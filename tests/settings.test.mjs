@@ -88,6 +88,7 @@ const EXPECT = {
   items: [true, (g, v) => assert.equal(g.cfg.items, v)],
   roundrules: ['king', (g, v) => assert.equal(g.cfg.rules, v)],
   clickblast: [true, (g, v) => assert.equal(g.cfg.clickBlast, v)],
+  dragthrow: [true, (g, v) => assert.equal(g.cfg.dragThrow, v)],
   audioreactive: [true, (g, v) => assert.equal(g.cfg.audio, v)],
   audiostrength: [20, (g, v) => assert.equal(g.cfg.audioStrength, v / 100)],
   signaturestyles: [true, (g, v) => assert.equal(g.cfg.signature, v)],

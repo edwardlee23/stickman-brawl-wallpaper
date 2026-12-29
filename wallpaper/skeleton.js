@@ -45,6 +45,7 @@ const FLAIR = {};   // Scratch pose for a taunt
 const AIR = P({ t: 0.2, aF: 1.2, eF: 1.5, aB: 0.6, eB: 2.0, lF: 1.2, kF: -1.6, lB: 0.4, kB: -1.4 });
 const TUMBLE = P({ t: 0.5, aF: 2.2, eF: 1.0, aB: -0.8, eB: 0.8, lF: 1.6, kF: -1.0, lB: 0.9, kB: -1.6 });
 const SPLAT = P({ t: 0, aF: 2.3, eF: 0.1, aB: -2.3, eB: -0.1, lF: 0.5, kF: 0, lB: -0.5, kB: 0 });
+const HANG = P({ t: 0.05, aF: 0.4, eF: 0.3, aB: -0.35, eB: 0.35, lF: 0.3, kF: -0.5, lB: -0.15, kB: -0.4 });   // Dangling from the pointer
 const CHARGE = P({ t: 0.15, aF: -0.7, eF: 1.9, aB: -0.6, eB: 2.0, lF: 0.7, kF: -0.6, lB: -0.7, kB: -0.3 });
 const FIRE = P({ t: 0.2, aF: 1.57, eF: 0, aB: 1.52, eB: 0.05, lF: 0.7, kF: -0.35, lB: -0.7, kB: -0.1 });
 const RISE = P({ t: -0.1, aF: 2.5, eF: 0.2, aB: 0.6, eB: 1.8, lF: 1.4, kF: -1.9, lB: -0.2, kB: -0.1 });
@@ -99,6 +100,6 @@ function walkPose(p, phase, sp) {
 
 export {
   L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORY,
-  VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
+  VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, HANG, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
   RUN, CALL, FLING, SEAL, WARD, fk, WALK, walkPose
 };

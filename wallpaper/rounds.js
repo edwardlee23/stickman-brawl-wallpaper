@@ -491,10 +491,10 @@ function layoutWaiting(left, right) {
 function ruleTarget(me) {
   if (teamCount()) return undefined;
   if (rule === 'king') {
-    const k = fighters.find(f => f.king && f.alive);
+    const k = fighters.find(f => f.king && f.alive && f.state !== 'grabbed');   // Held by the pointer, it is out of reach (#1063)
     return k && k !== me ? k : undefined;
   }
-  if (rule === 'ladder' || rule === 'tournament') return fighters.find(f => f !== me && f.alive && f.state !== 'wait') ?? null;
+  if (rule === 'ladder' || rule === 'tournament') return fighters.find(f => f !== me && f.alive && f.state !== 'wait' && f.state !== 'grabbed') ?? null;
   return undefined;
 }
 // Ladder: waiting fighters cheer, and the next steps in whenever fewer than two are fighting

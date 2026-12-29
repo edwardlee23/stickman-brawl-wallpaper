@@ -31,7 +31,7 @@ import { SHOTS } from './settings-shots.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = path.join(ROOT, 'docs', 'images');
 // What a shot's shows field can name, for --check: move ids started, fx types drawn, an item
-// kind that drops and is picked up, fighters launched by the clicks, a knockout, a knockout
+// kind that drops and is picked up, fighters launched by the clicks or the drag, a knockout, a knockout
 // replay that starts to play, times a fighter goes from one ledge to another
 export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko', 'replay', 'hops'];
 export const fileOf = shot => shot.name + (shot.secs ? '.gif' : '.png');
@@ -160,11 +160,11 @@ async function startFrame(browser, shot) {
   return startFrameAt(shot, ev ? await eventFrame(browser, shot, ev) : null);
 }
 
-// Runs inside the page, for --check: steps through a clip of n frames as frames() does, clicks
-// included, and returns what happened in it. Like firstEvent it is passed to page.evaluate as a
-// function, with [n, clicks] as its argument, and uses only that and win.
-export function watchClip([n, clicks], win = window) {
-  const sb = win.__stickmanBrawl, at = new Map(clicks);
+// Runs inside the page, for --check: steps through a clip of n frames as frames() does, pointer
+// events included, and returns what happened in it. Like firstEvent it is passed to page.evaluate as a
+// function, with [n, events] as its argument, and uses only that and win.
+export function watchClip([n, events], win = window) {
+  const sb = win.__stickmanBrawl, at = new Map(events);
   const moves = new Set(), fx = new Set(), drops = new Set(), pickups = new Set();
   const oldFx = new WeakSet(), oldItems = new WeakSet(), move = new WeakMap(), held = new WeakMap(), alive = new WeakMap(), stood = new WeakMap();
   let launched = 0, hops = 0, ko = false, replay = false, playing = false;
@@ -191,12 +191,11 @@ export function watchClip([n, clicks], win = window) {
   };
   look(false);
   for (let i = 0; i < n; i++) {
-    const click = at.get(i);
-    if (click) {
-      // Counts the fighters the click itself launches, not those a hit launches
+    for (const [type, clientX, clientY] of at.get(i) || []) {
+      // Counts the fighters the event itself launches, not those a hit launches
       const fs = win.__fighters();
       for (const f of fs) f.launch = function (...a) { launched++; return Object.getPrototypeOf(this).launch.apply(this, a); };
-      win.dispatchEvent(new win.PointerEvent('pointerdown', { clientX: click[0], clientY: click[1], button: 0, isPrimary: true }));
+      win.dispatchEvent(new win.PointerEvent(type, { clientX, clientY, button: 0, isPrimary: true, buttons: type === 'pointerup' ? 0 : 1 }));
       for (const f of fs) delete f.launch;
     }
     win.__step();
@@ -215,14 +214,27 @@ export function shortfall(shows, seen) {
     if (!seen.drops.includes(shows.item)) out.push('no ' + shows.item + ' drops');
     if (!seen.pickups.includes(shows.item)) out.push('no ' + shows.item + ' picked up');
   }
-  if (shows.launched !== undefined && seen.launched < shows.launched) out.push(seen.launched + ' fighters launched by the clicks, not at least ' + shows.launched);
+  if (shows.launched !== undefined && seen.launched < shows.launched) out.push(seen.launched + ' fighters launched by the pointer, not at least ' + shows.launched);
   if (shows.ko && !seen.ko) out.push('no knockout');
   if (shows.replay && !seen.replay) out.push('no replay');
   if (shows.hops !== undefined && !(seen.hops >= shows.hops)) out.push(seen.hops + ' hops from ledge to ledge, not at least ' + shows.hops);
   return out;
 }
 
-const clickFrames = clicks => (clicks || []).map(([t, x, y]) => [Math.round(t * FPS), [x, y]]);
+// The pointer events of a shot's clicks and drag, as [frame, [[type, x, y], ...]]. A drag moves the pointer
+// every frame between its press and its release
+export function pointerEvents({ clicks = [], drag = [] }) {
+  const at = new Map(), frame = t => Math.round(t * FPS);
+  const add = (i, ...e) => at.set(i, [...(at.get(i) || []), e]);
+  for (const [t, x, y] of clicks) add(frame(t), 'pointerdown', x, y);
+  drag.forEach(([t, x, y], k) => {
+    add(frame(t), k === 0 ? 'pointerdown' : 'pointermove', x, y);
+    if (k === drag.length - 1) { add(frame(t), 'pointerup', x, y); return; }
+    const [t1, x1, y1] = drag[k + 1], a = frame(t), n = frame(t1) - a;
+    for (let i = 1; i < n; i++) add(a + i, 'pointermove', x + (x1 - x) * i / n, y + (y1 - y) * i / n);
+  });
+  return [...at];
+}
 
 // --check over shots, each replayed by check: logs a line per clip and returns how many fail.
 // A clip with no shows is skipped, since there is nothing to assert in it.
@@ -240,20 +252,20 @@ export async function runCheck(shots, check, log) {
 // Replays a GIF shot as recordShot does and returns what happened and what shows misses
 export async function checkShot(browser, shot) {
   const page = await prepare(browser, shot, await startFrame(browser, shot));
-  const seen = await page.evaluate(watchClip, [shot.secs * FPS, clickFrames(shot.clicks)]);
+  const seen = await page.evaluate(watchClip, [shot.secs * FPS, pointerEvents(shot)]);
   await page.close();
   return { seen, missing: shortfall(shot.shows, seen) };
 }
 
-async function frames(page, n, clicks = []) {
-  const at = new Map(clickFrames(clicks));
+async function frames(page, n, events = []) {
+  const at = new Map(events);
   const out = [];
   for (let i = 0; i < n; i++) {
-    const png = await page.evaluate(click => {
-      if (click) window.dispatchEvent(new PointerEvent('pointerdown', { clientX: click[0], clientY: click[1], button: 0, isPrimary: true }));
+    const png = await page.evaluate(events => {
+      for (const [type, clientX, clientY] of events) window.dispatchEvent(new PointerEvent(type, { clientX, clientY, button: 0, isPrimary: true, buttons: type === 'pointerup' ? 0 : 1 }));
       window.__step();
       return document.querySelector('canvas').toDataURL('image/png');
-    }, at.get(i) || null);
+    }, at.get(i) || []);
     out.push(Buffer.from(png.split(',')[1], 'base64'));
   }
   return out;
@@ -269,7 +281,7 @@ async function recordShot(browser, shot, dir) {
   const start = await startFrame(browser, shot);
   if (shot.secs) {
     const page = await prepare(browser, shot, start);
-    (await frames(page, shot.secs * FPS, shot.clicks)).forEach((b, i) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.png'), b));
+    (await frames(page, shot.secs * FPS, pointerEvents(shot))).forEach((b, i) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.png'), b));
     await page.close();
     ffmpeg(gifArgs(dir, '480:270', out));
     return out;

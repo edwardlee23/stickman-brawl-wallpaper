@@ -42,7 +42,7 @@ export const TOL = {
 
 const LYING = new Set(['fall', 'down', 'getup']);
 // States the fight moves a body in without its feet: held by the hip, thrown, knocked out
-const HELD = new Set(['launched', 'splat', 'thrown']);
+const HELD = new Set(['launched', 'splat', 'thrown', 'grabbed']);
 // Moves that leave a spot and appear at another in one step, by design
 const BLINK = new Set(['teleport', 'substitute', 'smoke']);
 // Moves that leave the surface by design: leaps, and the wall run to its wall. The rising
@@ -95,7 +95,7 @@ export function carried(f) {
 const easeLeft = (f) => 1 - f.ease.t / f.ease.secs;
 const moveOf = (p) => (p.move ? p.move.id : '-');
 // States a body breaks a prop in, and the steps each fighter on its feet has stood inside one (#625)
-const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
+const PROP_BREAKING = new Set(['launched', 'splat', 'thrown', 'grabbed', 'fall', 'down', 'getup', 'ko']);
 const propSteps = new WeakMap();
 // The steps in a row each ragdoll has had a bone through a ledge (#802)
 const throughSteps = new WeakMap();
@@ -111,13 +111,13 @@ const boneThrough = (r, [a, b], q, m) => {
 // Whether an ease f started this step took joint k, of radius r, from over the top of ledge q, where the last step p left it
 const tookFrom = (f, p, k, r, q) => !!(p && p.ease !== f.ease && p.J && p.J[k]) && p.J[k].x > q.x0 && p.J[k].x < q.x1 && p.J[k].y + r <= q.y + 1;
 const EXPOSE = 'window.__soak = { get roundOver() { return roundOver; }, get floorTop() { return floorTop; },' +
-  ' get worldH() { return worldH; }, DEPTH, DEBRIS_G, platformAt, isEnemy, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
+  ' get worldH() { return worldH; }, get scale() { return S; }, DEPTH, DEBRIS_G, platformAt, isEnemy, SHIELD_UP, SMOKE_OUT, props, propBase, PROP_D,' +
   ' get weather() { return weather; }, get weatherT() { return weatherT; } };';
 
 // Every case of the full matrix: each axis varied alone from a base fight, plus the corners
 // where axes meet (many fighters on ledges, items in a portrait world, ...)
 export function matrix() {
-  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off', moving: false, signature: false };
+  const base = { count: 8, platforms: true, items: true, styles: 'all', scale: 100, size: 'landscape', rules: 'normal', mode: 'ffa', change: null, props: false, weather: 'off', moving: false, signature: false, drag: false };
   const cases = [];
   const add = (o) => {
     const c = { ...base, ...o };
@@ -182,6 +182,17 @@ export function matrix() {
   add({ platforms: false, signature: true }); add({ size: 'portrait', signature: true }); add({ mode: 'teams', signature: true });
   add({ mode: 'teams4', signature: true });
   add({ change: 'settings', signature: true });
+  // Drag to throw (#1063): a pointer that grabs, drags and throws at random, at each fighter count, on the
+  // floor alone, at the figure sizes and in the narrow worlds, among props and on drifting ledges, under
+  // the rules that choose whom to fight, in teams, and with a resize and the setting turned off and on
+  for (const count of [2, 8, 16]) add({ count, drag: true });
+  add({ platforms: false, drag: true });
+  for (const scale of [50, 200]) add({ scale, drag: true });
+  add({ size: 'portrait', drag: true }); add({ size: '5:4', scale: 200, drag: true }); add({ size: 'upright', scale: 200, drag: true });
+  add({ props: true, moving: true, drag: true });
+  for (const rules of ['king', 'boss', 'ladder', 'tournament']) add({ rules, drag: true });
+  add({ mode: 'teams', drag: true });
+  for (const change of ['resize', 'settings']) add({ change, props: true, drag: true });
   return cases;
 }
 
@@ -215,6 +226,7 @@ export const FAST = {
     '16f ledges items all 100% landscape normal ffa steady props moving',
     '8f ledges items all 100% landscape normal ffa settings moving',
     '8f ledges items all 100% landscape normal ffa settings signature',
+    '8f ledges items all 100% landscape normal ffa steady props moving drag',
   ],
 };
 
@@ -222,7 +234,7 @@ export function caseName(c) {
   return [
     c.count + 'f', c.platforms ? 'ledges' : 'flat', c.items ? 'items' : 'noitems',
     c.styles === 'all' ? 'all' : c.styles.join('+'), c.scale + '%', c.size, c.rules, c.mode, c.change || 'steady',
-    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []), ...(c.moving ? ['moving'] : []), ...(c.signature ? ['signature'] : []),
+    ...(c.props ? ['props'] : []), ...(c.weather && c.weather !== 'off' ? [c.weather] : []), ...(c.moving ? ['moving'] : []), ...(c.signature ? ['signature'] : []), ...(c.drag ? ['drag'] : []),
   ].join(' ');
 }
 
@@ -238,6 +250,7 @@ export function load(c, seed, patch, look = false) {
   if (c.weather && c.weather !== 'off') properties.weather = { value: c.weather };
   if (c.moving) properties.movingplatforms = { value: true };
   if (c.signature) properties.signaturestyles = { value: true };
+  if (c.drag) properties.dragthrow = { value: true };
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode + '&seed=' + seed,   // The seed deals the signature styles (#741)
     width, height, seed, expose: EXPOSE, properties, patch,
@@ -246,7 +259,10 @@ export function load(c, seed, patch, look = false) {
   });
   const resize = (w, h) => { window.innerWidth = w; window.innerHeight = h; for (const f of listeners.resize || []) f(); };
   game.window = window;
-  return { game, window, context, S: window.__soak, resize };
+  // A pointer event at a place in the world, with the button down until it is released. Nothing is
+  // drawn here, so the view has neither zoom nor shake
+  const point = (type, x, y) => { const k = window.__soak.scale; for (const f of listeners[type] || []) f({ clientX: x * k, clientY: y * k, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, timeStamp: 0 }); };
+  return { game, window, context, S: window.__soak, resize, point };
 }
 
 // A random number for the stressor and the mid-fight change, apart from the fight's own
@@ -328,6 +344,35 @@ function act(game, a, es, rnd, pick) {
   a.target = e; a.facing = Math.sign(e.x - a.x) || a.facing;
   a.startMove(m);
   return m.id + ' by #' + a.id + ' at #' + e.id;
+}
+
+// The hand of a Drag to throw case: once or twice a second it presses on a fighter, moves for up to 6 s (past
+// the longest hold), each stretch a flick, a slow pull, a wait or a way out of the window, and lets go. Called once a
+// step; returns what it did, or null. It has random numbers of its own, so the cases without it are as they were
+function dragger(point, S, rnd) {
+  let left = 0, x = 0, y = 0, vx = 0, vy = 0;
+  return (game) => {
+    if (left <= 0) {
+      const all = game.fighters.filter((f) => f.alive && f.state !== 'wait' && f.W);
+      if (!all.length || rnd() > 0.03) return null;
+      const f = all[Math.floor(rnd() * all.length)], was = f.state;
+      ({ x, y } = f.bodyPoint());
+      left = Math.ceil(rnd() < 0.1 ? 360 : 4 + 90 * rnd()); vx = vy = 0;
+      point('pointerdown', x, y);
+      return 'press on #' + f.id + ' (' + was + ')';
+    }
+    if (rnd() < 0.12) {
+      const v = [0, 150, 1000, 3000][Math.floor(rnd() * 4)], a = rnd() * 2 * Math.PI;
+      vx = Math.cos(a) * v; vy = Math.sin(a) * v;
+    }
+    x += vx * DT; y += vy * DT;
+    // Mostly inside the window: past its edge the hold ends
+    if (rnd() < 0.9) { x = Math.min(Math.max(x, 0), game.worldW); y = Math.min(Math.max(y, 0), S.worldH); }
+    point('pointermove', x, y);
+    if (--left > 0) return null;
+    point('pointerup', x, y);
+    return 'release at ' + x.toFixed(0) + ', ' + y.toFixed(0);
+  };
 }
 
 // Where the rules break most, the fight's own actions come more often than they would: a
@@ -797,6 +842,26 @@ INVARIANTS.push({
   },
 });
 
+// The seconds each fighter has been held by the pointer
+const heldFor = new WeakMap();
+INVARIANTS.push({
+  id: 'held',
+  about: 'A fighter held by the pointer is dragged no faster than 1100, with its whole head under the top of the screen, for no more than 5 s, and nobody goes for it a step later (#1063)',
+  check({ fighters, game }) {
+    const out = [];
+    for (const f of fighters) {
+      const secs = f.state === 'grabbed' ? (heldFor.get(f) || 0) + DT : 0;
+      heldFor.set(f, secs);
+      if (!secs) continue;
+      if (Math.hypot(f.vx, f.va) > 1100 + 1e-6) out.push('#' + f.id + ' dragged at ' + Math.hypot(f.vx, f.va).toFixed(0));
+      if (secs > 5 + 2 * DT) out.push('#' + f.id + ' held for ' + secs.toFixed(2) + ' s');
+      if (f.W.head.y < game.L.head) out.push('#' + f.id + ' held with its head at y ' + f.W.head.y.toFixed(1));
+      for (const e of fighters) if (secs > 2.5 * DT && e.state === 'idle' && e.target === f && !e.aloft() && e.st > 2.5 * DT) out.push('#' + e.id + ' goes for #' + f.id + ', which the pointer holds');
+    }
+    return out;
+  },
+});
+
 // The stuck check spans many steps, so it keeps its own record of each fighter. A fighter on a
 // drifting ledge is placed on the ledge, from where the ledge was laid out: carried along, it has
 // not moved (#625)
@@ -822,8 +887,8 @@ INVARIANTS.push({ id: 'stuck', about: 'No fighter holds one state and spot for '
 // { id, step, time, what, last }: last is the stressor's last action before it. With
 // stressRate 0 the fight runs untouched.
 export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20, trace, patch } = {}) {
-  const { game, S, resize, window } = load(c, seed, patch, !only || only.includes('drawn-snap'));
-  const rnd = stream(seed);
+  const { game, S, resize, window, point } = load(c, seed, patch, !only || only.includes('drawn-snap'));
+  const rnd = stream(seed), hand = c.drag ? dragger(point, S, stream(seed + 1063)) : () => null;
   const fails = [];
   const seen = new WeakSet(Array.from(game.fx));
   // displaced: each body a mid-fight change moved its ledge from under, with where a throw under way lands it
@@ -849,9 +914,11 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
         if (c.props) p.props = { value: on };   // Off, then on again: laid out anew in mid-fight
         if (c.weather && c.weather !== 'off') p.weather = { value: on ? c.weather : 'off' };   // Cleared, then back
         if (c.moving) p.movingplatforms = { value: on };   // Off, then on again: the ledges stop, then drift on from there
+        if (c.drag) p.dragthrow = { value: on };   // Off, which ends a hold, then on again
         window.wallpaperPropertyListener.applyUserProperties(p);
       }
     }
+    last = hand(game) ?? last;
     if (stressRate > 0 && rnd() < stressRate * DT) last = stress(game, rnd) ?? last;
     if (stressRate > 0 && game.platforms.length) last = hotspots(game, rnd) ?? last;
     game.update(DT);
