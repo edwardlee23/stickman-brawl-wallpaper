@@ -5,13 +5,49 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CASES, atLeast, judge, limits, parseArgs, play } from '../scripts/balance.mjs';
+import { loadMain } from './load-main.mjs';
+import { CASES, atLeast, jobsOf, judge, limits, parseArgs, play } from '../scripts/balance.mjs';
 
 const script = fileURLToPath(new URL('../scripts/balance.mjs', import.meta.url));
 const named = name => CASES.find(c => c.name === name);
 const tally = (c, wins) => new Map(c.sides.map((s, i) => [s, wins[i]]));
 const SHARES = CASES.reduce((n, c) => n + c.sides.length, 0);
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9 * b, a + ' is not ' + b);
+
+// What each case plays, as the fight itself has it once the case's settings are in (#1048)
+test('the cases are those the balance is watched by: fighters, teams, styles and rounds', () => {
+  const all = ['boxing', 'capoeira', 'judo', 'magic', 'muaythai', 'ninjutsu', 'sumo', 'super', 'taekwondo', 'wrestling'];
+  const seen = CASES.map(c => {
+    const { game } = loadMain({ search: '?seed=1', random: null, look: false, properties: c.props }), { cfg, fighters } = game;
+    const teams = cfg.mode === 'ffa' ? 0 : new Set(fighters.map(f => f.team)).size;
+    return [c.name, fighters.length, teams, Object.keys(cfg.styles).filter(s => cfg.styles[s]).sort(), new Set(fighters.map(f => f.main).filter(Boolean)).size, c.sides.length, c.rounds];
+  });
+  assert.deepEqual(seen, [
+    // name, fighters, teams, styles on, main styles dealt, sides, rounds
+    ['main styles', 10, 0, all, 10, 10, 3000],
+    ['duel all styles', 2, 0, all, 0, 2, 3000],
+    ['duel super', 2, 0, ['super'], 0, 2, 3000],
+    ['duel magic', 2, 0, ['magic'], 0, 2, 3000],
+    ['duel ninjutsu', 2, 0, ['ninjutsu'], 0, 2, 3000],
+    ['teams 2, fighters 6', 6, 2, all, 0, 2, 960],
+    ['teams 2, fighters 5', 5, 2, all, 0, 2, 960],
+    ['teams 3, fighters 6', 6, 3, all, 0, 3, 960],
+    ['teams 3, fighters 4', 4, 3, all, 0, 3, 960],
+    ['teams 4, fighters 8', 8, 4, all, 0, 4, 960],
+    ['teams 4, fighters 6', 6, 4, all, 0, 4, 960],
+    ['free-for-all 3', 3, 0, all, 0, 3, 3000],
+    ['free-for-all 6', 6, 0, all, 0, 6, 1200],
+  ]);
+});
+
+test('the jobs of a case play its rounds, each from a seed of its own, on from the first (#1048)', () => {
+  CASES.forEach((c, index) => {
+    const jobs = jobsOf(c, 7);
+    assert.ok(jobs.every((j, i) => j.index === index && j.seed === 7 + i && j.rounds > 0), c.name);
+    assert.equal(jobs.reduce((n, j) => n + j.rounds, 0), c.rounds, c.name);
+  });
+  assert.deepEqual(jobsOf({ ...CASES[1], rounds: 50 }, 5001).map(j => [j.seed, j.rounds]), [[5001, 24], [5002, 24], [5003, 2]]);
+});
 
 test('the chance of so many wins is the binomial one, for thousands of rounds too', () => {
   assert.equal(atLeast(0, 10, 0.5), 1);
