@@ -272,6 +272,26 @@ function drawHeadgear(f, J, col, alpha, fac = f.viewGear(), g = ctx) {
       g.beginPath(); const k = at(-0.35, 1.65); g.arc(k.x, k.y, r * 0.35, 0, Math.PI * 2); g.stroke();
   }
 }
+// All that a body wears on its head
+function drawWorn(f, J, col, alpha, g) {
+  if (cfg.headgear) drawHeadgear(f, J, col, alpha, f.viewGear(), g);
+  if (f.king && f.alive) drawCrown(J, alpha, g);
+  if (f.boss && f.alive) drawHorns(J, alpha, g);
+}
+// The y of the highest point of a body's head as it is drawn, with what it wears, which a zoom keeps
+// on the screen (#1068). What it wears is drawn onto a stand-in for a context that only notes how high
+// it goes, so no height is written down beside the drawing for a change of it to leave behind. Lines
+// count without their width, as the head's circle does, and a curve by its control point, so the
+// horns of a tilted head count up to 3 more than they are. A drawing call the stand-in lacks throws.
+function headTop(f) {
+  let top = f.V.head.y - L.head;
+  const see = (x, y) => { top = Math.min(top, y); }, skip = () => {};
+  drawWorn(f, f.V, '', 1, {
+    beginPath: skip, closePath: skip, fill: skip, stroke: skip, moveTo: see, lineTo: see,
+    quadraticCurveTo(cx, cy, x, y) { see(cx, cy); see(x, y); }, arc: (x, y, r) => see(x, y - r)
+  });
+  return top;
+}
 const path = (...pts) => pathOn(ctx, ...pts);
 function pathOn(g, ...pts) {
   g.beginPath(); g.moveTo(pts[0].x, pts[0].y);
@@ -504,9 +524,7 @@ function drawFighter(f) {
   const frozen = f.state === 'frozen';
   drawWhole(J, base, (g, a) => {
     drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, a, 3.2 * heft, true, g);
-    if (cfg.headgear) drawHeadgear(f, J, col, a, f.viewGear(), g);
-    if (f.king && f.alive) drawCrown(J, a, g);
-    if (f.boss && f.alive) drawHorns(J, a, g);
+    drawWorn(f, J, col, a, g);
   });
   if (frozen) {
     // A block of ice around the body, its outline as readable as the body on any backdrop (#748)
@@ -853,5 +871,5 @@ function drawScene() {
 
 export {
   glowBlur, colorOf, parseNames, nameOf, labelOf, TEXT_MIN, gearOf, path, pathOn, glowCore, ink, woodEdge, lineInk, lineClear,
-  lineText, clearer, stepTag, render, drawScene
+  lineText, clearer, stepTag, headTop, render, drawScene
 };

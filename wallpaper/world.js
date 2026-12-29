@@ -3,7 +3,7 @@
 // through its setters, as an imported binding cannot be assigned.
 import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
-import { L, VICTORIES } from './skeleton.js';
+import { VICTORIES } from './skeleton.js';
 import { FLOOR, layoutPlatforms, relandThrows, settleFx, placeOn } from './platforms.js';
 import { ragView } from './ragdoll.js';
 import { newRound, ladderQueue, layoutWaiting, onSides } from './rounds.js';
@@ -11,6 +11,7 @@ import { items } from './items.js';
 import { placeProps } from './props.js';
 import { bgHash } from './background.js';
 import { replayClear, viewZoom } from './replay.js';
+import { headTop } from './render.js';
 
 // ---------- Canvas and world ----------
 const canvas = document.getElementById('c');
@@ -183,13 +184,14 @@ function slowmoRate(real) {
   return 1 - 0.75 * k;
 }
 // The most the view can zoom in about the world height y with the heads of the bodies in list, as
-// they are drawn, still under the top of the screen: 200% Figure size leaves little over them
-// (#1036). Infinity where none is above y; a head out of the picture as it is holds it at 1.
+// they are drawn and with what they wear (headTop, #1068), still under the top of the screen: 200%
+// Figure size leaves little over them (#1036). Infinity where none is above y; a head out of the
+// picture as it is holds it at 1.
 function headRoom(y, list) {
   let z = Infinity;
   for (const f of list) {
     if (!f.V || f.invis) continue;
-    const top = Math.max(0, f.V.head.y - L.head - HEAD_GAP);
+    const top = Math.max(0, headTop(f) - HEAD_GAP);
     if (top < y) z = Math.min(z, y / (y - top));
   }
   return z;
