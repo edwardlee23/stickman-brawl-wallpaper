@@ -233,7 +233,8 @@ and a heart restores 30% health. A bomb is lobbed at an enemy, burns down its
 fuse where it lands, and throws everyone near it outward, its thrower and
 teammates too; it breaks crates and barrels, and those who see it land may
 jump back in time. A hammer makes its holder's next two strikes slow swings
-that knock whoever they hit flying. Nobody picks items up once a
+that knock whoever they hit flying; an enemy too close for one still gets a
+bare punch or kick. Nobody picks items up once a
 round is decided, and they vanish as the next one starts. A staff or a hammer
 follows the style switches: with boxing, Muay Thai and taekwondo all off,
 unless every style is off, fighters leave it on the floor and one they hold
