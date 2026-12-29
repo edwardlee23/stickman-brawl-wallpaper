@@ -15,6 +15,7 @@ import { layoutProps } from './props.js';
 import { pickWeather } from './weather.js';
 import { colorOf, ink, labelOf, TEXT_MIN, lineClear, lineText } from './render.js';
 import { replay, replayClear, startReplay, replayTagLeft } from './replay.js';
+import { pickScene } from './background.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
 let roundOver = false, roundTimer = 0, roundWinner = null;   // null: a draw
@@ -234,6 +235,7 @@ function newRound(decided = false) {
   pickDrifts();    // Which ledges drift this round (#625)
   layoutProps();   // Broken props come back (#625)
   pickWeather();
+  pickScene(roundNo);   // From the round's number, not its random numbers (#1031)
 }
 // The win banner is built from the winner each frame, so a name, Unique colors or Line color
 // changed while it shows is seen at once, as on the name tags and the score (issue #391)

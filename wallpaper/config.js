@@ -11,7 +11,7 @@ const cfg = {
   colorful: true,
   showScore: false,    // running score board at the top center (#728)
   bg: '#111318',
-  bgTheme: 'plain',     // 'plain' | 'dojo' | 'rooftop' | 'comic' | 'daynight' | 'arena' | 'picture'
+  bgTheme: 'plain',     // 'plain' | 'dojo' | 'rooftop' | 'comic' | 'daynight' | 'arena' | 'picture' | 'random'
   picture: '',          // the Picture background's file, as Wallpaper Engine names it; '' for none
   pictureLight: 1,      // 0 to 1, a share of the lightest its veil lets it be
   line: '#ececec',

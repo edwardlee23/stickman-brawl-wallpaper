@@ -151,6 +151,9 @@ read, the flat background color is shown.
 
 ![A picture as the background, at full brightness on the left and at 40% on the right](docs/images/picture.png)
 
+"Random every 3 rounds" shows one of the five drawn scenes, and every third round fades to another.
+The five take turns, in an order that changes.
+
 ### Background and line colors
 
 With "Plain (background color)", "Background color" sets the flat background.

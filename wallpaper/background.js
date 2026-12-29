@@ -1,7 +1,8 @@
 // Background themes: the dojo, rooftop, comic, day-and-night and arena backdrops, the arena's
-// crowd, which answers the fight, and the owner's own picture (issue #620)
-import { cfg } from './config.js';
-import { clamp } from './util.js';
+// crowd, which answers the fight, the owner's own picture, and Random, which changes the scene every
+// few rounds (issue #620)
+import { cfg, SEED } from './config.js';
+import { clamp, mulberry } from './util.js';
 import { ctx, SW, SH, dpr, S, floorTop, fighters, setRedraw, SHAKE_MOST } from './world.js';
 import { viewZoom } from './replay.js';
 
@@ -15,8 +16,11 @@ const bg = {
   // The color each theme is painted over
   BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12', arena: '#0c0d12', picture: '#000000' },
   now: () => new Date(),   // Replaced in tests to set the clock
-  builds: 0,               // Times the cache was painted, for tests
-  canvas: null, key: '',
+  builds: 0,               // Times a cache was painted, for tests
+  // The painted themes by name, as { canvas, key }: the one that shows, and in a fade of Random's the
+  // one it takes over from too; none under Plain
+  caches: new Map(),
+  get canvas() { return bg.caches.get(shownTheme())?.canvas ?? null; },   // For tests
   crowd: [],               // The arena's crowd, one canvas a group, back to front; empty under any other theme
   picture: null,           // The Image chosen last for Picture, loaded or not; null under any other theme
   // What a white pixel of a picture is darkened to, and so the lightest any picture gets. As light
@@ -60,15 +64,18 @@ const bg = {
       if (px < b.x + b.w + bgUnit() && py >= floorY - b.h) return '#0a0c14';
     }
     const t = clamp(py / floorY, 0, 1) * (stops.length - 1), i = Math.min(Math.floor(t), stops.length - 2);
-    const c0 = stops[i], c1 = stops[i + 1], k = t - i;
-    let out = '#';
-    for (let j = 1; j < 7; j += 2) {
-      const a = parseInt(c0.slice(j, j + 2), 16), b = parseInt(c1.slice(j, j + 2), 16);
-      out += Math.round(a + (b - a) * k).toString(16).padStart(2, '0');
-    }
-    return out;
+    return mixHex(stops[i], stops[i + 1], t - i);
   },
 };
+// The '#rrggbb' color k of the way from c0 to c1, two others
+function mixHex(c0, c1, k) {
+  let out = '#';
+  for (let j = 1; j < 7; j += 2) {
+    const a = parseInt(c0.slice(j, j + 2), 16), b = parseInt(c1.slice(j, j + 2), 16);
+    out += Math.round(a + (b - a) * k).toString(16).padStart(2, '0');
+  }
+  return out;
+}
 // A fixed pseudo-random value in [0, 1) for an index, so the drawing never touches
 // fightRand and looks the same every time it is repainted
 const bgHash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -276,9 +283,6 @@ function loadPicture() {
   bg.picture.onload = repaint;
   bg.picture.src = 'file:///' + cfg.picture;   // Wallpaper Engine gives an absolute path, URL-encoded
 }
-// The theme to draw: Picture is Plain while its file loads, and when none is chosen or it cannot be
-// read (an Image that failed is complete too, with no width)
-const shownTheme = () => (cfg.bgTheme === 'picture' && !(bg.picture?.complete && bg.picture.naturalWidth > 0) ? 'plain' : cfg.bgTheme);
 // The picture over w x h, as CSS cover does: its own shape, centered, what does not fit cut off.
 // Behind a see-through one is bg.BASE.picture, which drawScene() fills the screen with
 function paintPicture(c, w, h) {
@@ -292,10 +296,61 @@ function paintPicture(c, w, h) {
 // strongest shake goes, in whole device pixels, so that the copy is not blended
 const overhang = theme => (theme === 'picture' ? Math.ceil(SHAKE_MOST * SH / 1080 * dpr) / dpr : 0);
 
+// ---------- Random (issue #1031) ----------
+// One of the drawn scenes, another every SCENE_ROUNDS rounds, which fades in over the first SCENE_FADE
+// game seconds of its round. The scene is worked out from the round's number and the seed alone, so it
+// draws none of the fight's random numbers: a seed gives the same fight on any background.
+const SCENES = ['dojo', 'rooftop', 'comic', 'daynight', 'arena'], SCENE_ROUNDS = 3, SCENE_FADE = 0.5;
+// The scenes come in laps of all five, each lap in an order of its own
+function sceneLap(lap) {
+  const draw = mulberry((SEED ^ Math.imul(lap + 1, 0x85EBCA6B)) >>> 0);
+  return SCENES.map(s => [draw(0, 1), s]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+}
+function sceneOf(round) {
+  const n = Math.floor((round - 1) / SCENE_ROUNDS), lap = Math.floor(n / SCENES.length), order = sceneLap(lap);
+  // A lap that would begin with the scene the last one ended on swaps its first two; its own end stays
+  if (lap > 0 && order[0] === sceneLap(lap - 1).at(-1)) order.unshift(...order.splice(1, 1));
+  return order[n % SCENES.length];
+}
+// This round's scene, the one it took over from and the game seconds since. It is kept up under every
+// setting, so choosing Random shows this round's scene at once. Only a step moves t, as it does the
+// crowd's, so a pause holds the fade and a paused redraw draws the same picture.
+const scene = { theme: '', old: '', t: 0 };
+// Called as a round begins
+function pickScene(round) {
+  const theme = sceneOf(round);
+  if (theme !== scene.theme) Object.assign(scene, { theme, old: scene.theme, t: 0 });
+}
+function stepScene(dt) { scene.t += dt; }
+const fading = () => cfg.bgTheme === 'random' && scene.old !== '' && scene.t < SCENE_FADE;
+
+// ---------- What shows ----------
+// The theme on the screen, which every color drawn over it goes by: in a fade, the one of the two that
+// covers more. Picture is Plain while its file loads, and when none is chosen or it cannot be read
+// (an Image that failed is complete too, with no width)
+function shownTheme() {
+  if (cfg.bgTheme === 'random') return fading() && scene.t < SCENE_FADE / 2 ? scene.old : scene.theme;
+  return cfg.bgTheme === 'picture' && !(bg.picture?.complete && bg.picture.naturalWidth > 0) ? 'plain' : cfg.bgTheme;
+}
+// All that shows, as { theme, share } with shares that add up to 1: one theme, or the two of a fade.
+// The first is drawn opaque and the second over it at its share. The arena goes first: its crowd is
+// drawn head over head, which would show through one another in a see-through one.
+function shownScenes() {
+  if (!fading()) return [{ theme: shownTheme(), share: 1 }];
+  const u = scene.t / SCENE_FADE, two = [{ theme: scene.old, share: 1 - u }, { theme: scene.theme, share: u }];
+  return scene.theme === 'arena' ? two.reverse() : two;
+}
+// The fill inside a head at the world point (x, y), under the scenes given: the color behind it, as
+// their two pictures mix there
+function headFillAt(scenes, x, y) {
+  const fills = scenes.map(({ theme }) => (theme === 'daynight' ? bg.dayNightAt(bg.SKY[bg.skyPhase(bg.now())], x, y) : bg.headFill(theme)));
+  return fills.length > 1 ? mixHex(fills[0], fills[1], scenes[1].share) : fills[0];
+}
+
 // ---------- The cache ----------
 // A browser that loses its graphics process (a driver reset) empties every canvas, then fires
 // contextrestored on each: the cache is painted again, and a paused frame draws once (issue #822)
-function repaint() { bg.key = ''; setRedraw(true); }
+function repaint() { for (const c of bg.caches.values()) c.key = ''; setRedraw(true); }
 // Canvas, or a new one where there is none yet, made w x h CSS pixels large and painted by paint
 function bgLayer(canvas, w, h, paint) {
   if (!canvas) {
@@ -310,28 +365,33 @@ function bgLayer(canvas, w, h, paint) {
 }
 // Frees a canvas's pixels (about 33 MB for the backdrop at 4K) instead of holding them
 const freeLayer = canvas => { canvas.width = canvas.height = 0; };
-function dropBackground() {
-  [bg.canvas, ...bg.crowd].forEach(freeLayer);
-  bg.canvas = null; bg.crowd.length = 0; bg.key = '';
+// Lets go of every cache but those of the scenes given
+function dropBackground(scenes = []) {
+  for (const [theme, { canvas }] of bg.caches) {
+    if (scenes.some(s => s.theme === theme)) continue;
+    freeLayer(canvas);
+    if (theme === 'arena') bg.crowd.splice(0).forEach(freeLayer);
+    bg.caches.delete(theme);
+  }
+}
+// The theme's canvas, w x h, painted by paint when it is new or its key has changed; undefined where
+// no offscreen canvas can be made
+function cached(theme, key, w, h, paint) {
+  if (typeof document.createElement !== 'function') return undefined;
+  const held = bg.caches.get(theme);
+  if (held?.key === key) return held.canvas;
+  bg.builds++;
+  const canvas = bgLayer(held?.canvas, w, h, paint);
+  bg.caches.set(theme, { canvas, key });
+  if (theme === 'arena') for (let g = 0; g < 2 * TIERS; g++) bg.crowd[g] = bgLayer(bg.crowd[g], groupWidth(), TIER * bgUnit(), c => paintGroup(c, g));
+  return canvas;
 }
 // Called from render() for any theme but Plain, after the flat fill; (ox, oy) is the screen shake
 function drawBackground(ox, oy) {
   // Before the window has a real size the cache would be 0 x 0, which drawImage refuses
   if (!(SW > 0 && SH > 0)) return;
-  const date = bg.now(), theme = shownTheme();
-  // Day and night's picture depends only on the phase, so the cache is rebuilt when the phase
-  // changes, not each minute (issue #266)
-  const look = theme === 'daynight' ? bg.skyPhase(date) : theme === 'picture' ? cfg.pictureLight : '';
-  // No cfg.bg: every theme paints over the whole backdrop, so the color never shows in it
-  const key = [theme, SW, SH, dpr, S, look].join();
-  const over = overhang(theme), w = SW + 2 * over, h = SH + 2 * over;
-  const paint = c => (theme === 'picture' ? paintPicture(c, w, h) : bgPaint(c, theme, date));
-  if (key !== bg.key && typeof document.createElement === 'function') {
-    bg.key = key; bg.builds++;
-    bg.canvas = bgLayer(bg.canvas, w, h, paint);
-    if (theme !== 'arena') bg.crowd.splice(0).forEach(freeLayer);
-    else for (let g = 0; g < 2 * TIERS; g++) bg.crowd[g] = bgLayer(bg.crowd[g], groupWidth(), TIER * bgUnit(), c => paintGroup(c, g));
-  }
+  const date = bg.now(), scenes = shownScenes();
+  dropBackground(scenes);   // Before the new one is painted, so a change of setting never holds two
   // The slow-motion finish zooms the backdrop with the world, about the same point, so its
   // painted floor line stays on the world floor (issue #219). Zoomed in about a point on the
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
@@ -341,9 +401,24 @@ function drawBackground(ox, oy) {
   const zm = viewZoom(), z = zm ? zm.z : 1;
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
-  if (bg.canvas) ctx.drawImage(bg.canvas, 0 - over, 0 - over, w, h);
-  else { ctx.translate(-over, -over); paint(ctx); }   // No offscreen canvas: paint every frame
-  if (theme === 'arena') drawCrowd();
+  scenes.forEach(({ theme, share }, i) => {
+    // Day and night's picture depends only on the phase, so the cache is rebuilt when the phase
+    // changes, not each minute (issue #266)
+    const look = theme === 'daynight' ? bg.skyPhase(date) : theme === 'picture' ? cfg.pictureLight : '';
+    // No cfg.bg: every theme paints over the whole backdrop, so the color never shows in it
+    const key = [SW, SH, dpr, S, look].join();
+    const over = overhang(theme), w = SW + 2 * over, h = SH + 2 * over;
+    const paint = c => (theme === 'picture' ? paintPicture(c, w, h) : bgPaint(c, theme, date));
+    const canvas = cached(theme, key, w, h, paint);
+    ctx.globalAlpha = i > 0 ? share : 1;
+    if (canvas) ctx.drawImage(canvas, 0 - over, 0 - over, w, h);
+    else { ctx.translate(-over, -over); paint(ctx); }   // No offscreen canvas: paint every frame
+    if (theme === 'arena') drawCrowd();
+  });
+  ctx.globalAlpha = 1;
 }
 
-export { bg, bgHash, drawRand, dojoPanes, loadPicture, shownTheme, drawBackground, dropBackground, repaint, crowd, crowdStep };
+export {
+  bg, bgHash, drawRand, dojoPanes, loadPicture, pickScene, stepScene, shownTheme, shownScenes, headFillAt, drawBackground,
+  dropBackground, repaint, crowd, crowdStep
+};

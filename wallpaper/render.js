@@ -17,7 +17,7 @@ import { drawShot } from './shots.js';
 import { drawItems, drawHeld } from './items.js';
 import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
-import { bg, bgHash, drawRand, shownTheme, drawBackground, dropBackground } from './background.js';
+import { bg, bgHash, drawRand, shownTheme, shownScenes, headFillAt, drawBackground, dropBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
 import { bannerSpot, asOne, drawTitle } from './letters.js';
 import { paused } from './main.js';
@@ -281,7 +281,7 @@ function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
   g.globalAlpha = alpha;
   pathOn(g, J.hip, J.sh, J.head);
   g.beginPath(); g.arc(J.head.x, J.head.y, L.head, 0, Math.PI * 2);
-  if (headFill) { g.fillStyle = headSky ? bg.dayNightAt(headSky, J.head.x, J.head.y) : headCol; g.fill(); }
+  if (headFill) { g.fillStyle = headFillAt(behind, J.head.x, J.head.y); g.fill(); }
   else {
     // Without the glow, which would rub out a ring around the head too
     g.save(); g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out'; g.fill(); g.restore();
@@ -700,8 +700,7 @@ function drawFx(o, layer) {
   if (type.layer === layer) type.draw(o, o.t / o.dur);
   ctx.globalAlpha = 1;
 }
-let headCol = cfg.bg;      // This frame's head fill, set by render()
-let headSky = null;        // This frame's Day and night sky stops, or null under any other theme
+let behind = [];           // This frame's scenes (shownScenes), whose colors fill the heads; set by drawScene()
 function render() {
   if (replay.phase === 'play' && replay.buf.length) renderReplay();
   else drawScene();
@@ -718,9 +717,8 @@ function drawScene() {
   const sk = cfg.reduceMotion || paused ? 0 : shake * SH / 1080;
   const ox = sk ? shakeRand(-sk, sk) : 0, oy = sk ? shakeRand(-sk, sk) : 0;
   if (shownTheme() !== 'plain') drawBackground(ox, oy);
-  else if (bg.canvas) dropBackground();   // Back to Plain
-  headCol = bg.headFill(shownTheme(), bg.now());
-  headSky = shownTheme() === 'daynight' ? bg.SKY[bg.skyPhase(bg.now())] : null;
+  else dropBackground();   // Back to Plain
+  behind = shownScenes();
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   setView({ z: 1, x: ox, y: oy });
   slowmoView(ox, oy);

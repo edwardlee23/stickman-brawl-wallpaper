@@ -137,7 +137,8 @@
 					{ "label" : "ui_backgroundtheme_comic", "value" : "comic" },
 					{ "label" : "ui_backgroundtheme_daynight", "value" : "daynight" },
 					{ "label" : "ui_backgroundtheme_arena", "value" : "arena" },
-					{ "label" : "ui_backgroundtheme_picture", "value" : "picture" }
+					{ "label" : "ui_backgroundtheme_picture", "value" : "picture" },
+					{ "label" : "ui_backgroundtheme_random", "value" : "random" }
 				]
 			}
 		},
@@ -204,6 +205,7 @@
 				"ui_backgroundtheme_daynight" : "Day and night (follows the clock)",
 				"ui_backgroundtheme_arena" : "Arena",
 				"ui_backgroundtheme_picture" : "Picture",
+				"ui_backgroundtheme_random" : "Random every 3 rounds",
 				"ui_picturefile" : "Picture file",
 				"ui_picturebrightness" : "Picture brightness (%)"
 			},
@@ -268,6 +270,7 @@
 				"ui_backgroundtheme_daynight" : "日夜變化（依照時鐘）",
 				"ui_backgroundtheme_arena" : "競技場",
 				"ui_backgroundtheme_picture" : "圖片",
+				"ui_backgroundtheme_random" : "每 3 回合隨機",
 				"ui_picturefile" : "圖片檔案",
 				"ui_picturebrightness" : "圖片亮度 (%)"
 			},
@@ -332,6 +335,7 @@
 				"ui_backgroundtheme_daynight" : "日夜变化（依照时钟）",
 				"ui_backgroundtheme_arena" : "竞技场",
 				"ui_backgroundtheme_picture" : "图片",
+				"ui_backgroundtheme_random" : "每 3 回合随机",
 				"ui_picturefile" : "图片文件",
 				"ui_picturebrightness" : "图片亮度 (%)"
 			},
@@ -396,6 +400,7 @@
 				"ui_backgroundtheme_daynight" : "昼と夜（時計に合わせる）",
 				"ui_backgroundtheme_arena" : "闘技場",
 				"ui_backgroundtheme_picture" : "画像",
+				"ui_backgroundtheme_random" : "3ラウンドごとにランダム",
 				"ui_picturefile" : "画像ファイル",
 				"ui_picturebrightness" : "画像の明るさ (%)"
 			}
