@@ -64,6 +64,73 @@ test('a hammer picked up is swung for two strikes, launches whoever it hits, and
   assert.ok(!game.withStaff(a, game.MOVE_BY.jab).hammer);
 });
 
+// The fighters stand gap apart, e held still and a with its back to the wall on the left, or to its ledge's end
+function cornered({ gap, ledge, held = { kind: 'hammer', n: 2 }, styles = ['boxing'], seed }) {
+  const { game, M, a, e } = load({ seed, random: undefined, properties: { platforms: !!ledge,
+    ...Object.fromEntries(['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'].map(s => ['style' + s, styles.includes(s)])) } });
+  const p = game.platforms[0], x = ledge ? p.x0 + 2 : M.WALL, alt = ledge ? game.groundY(50) - p.y : 0;
+  put(e, { x: x + gap, alt, facing: -1, target: a }); put(a, { x, alt, target: e, held });
+  return { game, M, a, e };
+}
+test('a hammer holder with its back to a wall or a ledge\'s end strikes one too near for the hammer with a bare strike, as soon as with bare hands (#1041)', () => {
+  for (const styles of [['boxing'], ['boxing', 'muaythai', 'taekwondo']]) for (const ledge of [false, true]) for (const gap of [26, 34]) for (let seed = 1; seed <= 5; seed++) {
+    const first = held => {
+      const { game, a } = cornered({ gap, ledge, held, styles, seed });
+      free(a);
+      let steps = 0;
+      run(game, 1, () => { steps++; return a.state === 'attack'; });
+      return { steps, move: a.move?.id, left: a.held?.n };
+    };
+    const at = styles.length + ' styles, ' + gap + ' from ' + (ledge ? 'a ledge end' : 'the wall') + ', seed ' + seed;
+    const bare = first(null), hammer = first({ kind: 'hammer', n: 2 });
+    assert.ok(bare.move, at);
+    assert.deepEqual(hammer, { ...bare, left: 2 }, at);
+  }
+});
+
+test('a queued strike is the hammer\'s only while its target is not too near, however often it is asked (#1041)', () => {
+  const { M, a, e } = load({ gap: 50 }), { MOVE_BY, HAMMER } = M;
+  a.held = { kind: 'hammer', n: 2 };
+  let m = M.withStaff(a, MOVE_BY.lowkick);
+  assert.ok(m.hammer);
+  assert.equal(M.withStaff(a, m), m, 'a new swing every step');
+  for (const side of [-1, 1]) {
+    e.x = a.x + side * (HAMMER.range[0] - 0.1);
+    assert.equal(M.withStaff(a, m), MOVE_BY.lowkick);
+    assert.equal(M.withStaff(a, MOVE_BY.lowkick), MOVE_BY.lowkick);
+    e.x = a.x + side * HAMMER.range[0];
+    assert.ok(M.withStaff(a, MOVE_BY.lowkick).hammer);
+  }
+  a.target = null;
+  assert.ok(M.withStaff(a, MOVE_BY.lowkick).hammer, 'with nobody near');
+  a.held = { kind: 'staff', n: 3 }; a.target = e; e.x = a.x + 1;
+  assert.ok(M.withStaff(a, MOVE_BY.lowkick).staff, 'a staff is swung from any distance');
+});
+
+test('a teleport\'s follow-up right behind its target is a bare strike, which the hammer would pass over (#1041)', () => {
+  const { game, a, e } = load({ gap: 300, random: 0 });
+  a.held = { kind: 'hammer', n: 2 };
+  a.startMove(game.MOVE_BY.teleport, true);
+  assert.ok(run(game, 0.5, () => a.state === 'attack' && !a.move.type), 'never struck');
+  assert.ok(Math.abs(a.x - e.x) < 40);
+  assert.ok(!a.move.hammer);
+  assert.equal(a.held.n, 2);
+  assert.ok(run(game, 0.5, () => e.hp < 100), 'missed');
+});
+
+test('a combo of a hammer holder goes on with bare strikes near its target, and with the hammer farther off, one strike each (#1041)', () => {
+  for (const [gap, hammer] of [[34, false], [66, true]]) {
+    const { game, a, e } = load({ gap, random: 0 });
+    a.held = { kind: 'hammer', n: 2 };
+    a.startMove(game.MOVE_BY.lowkick, true);
+    a.chain = e;
+    const chained = a.chainOn();
+    assert.equal(chained, true, 'at ' + gap);
+    assert.equal(!!a.move.hammer, hammer, 'at ' + gap);
+    assert.equal(a.held.n, hammer ? 1 : 2);
+  }
+});
+
 test('a hammer swing is slow, and hits harder than any bare strike', () => {
   const { game, M } = load();
   const bare = game.MOVES.filter(m => !m.grab);

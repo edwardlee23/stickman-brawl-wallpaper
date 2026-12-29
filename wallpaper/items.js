@@ -130,6 +130,7 @@ function staffSwings(m) {
 //   draw(x, y)   draws it lying or falling, its middle at x, y
 //   hold(J, f)   draws it in the hand of f, whose joints are drawn at J
 //   swing(m, dist), swings(m)   a tool's: the strike a bare strike m becomes, and each it can become
+//   near         a tool's, if any: a strike at a target nearer than this is a bare one, as the swing passes over it
 //   tip(J, hit, k), hits        a tool's: the point k of the way along it from the hand hit, and the
 //                               ks of the points it hits with, the tip first
 //   thrown, release(f, H)       a throwable's: its move, and the throw itself, from the hand at H
@@ -184,7 +185,7 @@ const ITEMS = {
     hold: J => drawBomb(J.hF.x, J.hF.y - 4),
   },
   hammer: {
-    ...carried('hammer', HAMMER_USES), half: 17, usable: staffUsable,
+    ...carried('hammer', HAMMER_USES), half: 17, usable: staffUsable, near: HAMMER.range[0],
     // Too slow to meet a strike, or to land before one staggered by a parry is back on guard: no swings there
     swing: m => Object.assign(Object.create(HAMMER), { style: m.style, bare: m }), swings: () => [],
     tip: hammerTip, hits: [1, 0.5, 0],
@@ -211,11 +212,14 @@ function toolPoints(J, m) {
 }
 // The move a fighter makes of a queued one: a strike becomes a tool's strike (withStaff's name is from
 // when the staff was the only one) while it holds a tool with strikes left, and a tool's strike queued,
-// or chained on in a combo (#462), once that tool is used up becomes the bare move again.
+// or chained on in a combo (#462), once that tool is used up becomes the bare move again. So does one at
+// a target too near for the tool: with its back to a wall, a hammer's holder picked a strike that reached,
+// had it made a swing that did not, and picked again every step without ever striking (#1041).
 function withStaff(f, m, dist) {
   const tool = toolInHand(f);
-  if (m && toolOf(m) && toolOf(m) !== tool) m = m.bare || Object.getPrototypeOf(m);
-  return tool && m && !m.type && !m.grab && !toolOf(m) ? ITEMS[tool].swing(m, dist) : m;
+  const tooNear = tool && f.target && Math.abs(f.target.x - f.x) < (ITEMS[tool].near ?? 0);
+  if (m && toolOf(m) && (tooNear || toolOf(m) !== tool)) m = m.bare || Object.getPrototypeOf(m);
+  return tool && !tooNear && m && !m.type && !m.grab && !toolOf(m) ? ITEMS[tool].swing(m, dist) : m;
 }
 // Every move m can be thrown as by f, as withStaff turns it: with a tool, each strike of the tool it
 // can become; else m as withStaff leaves it. A meet or a parry counter chooses among these by their
