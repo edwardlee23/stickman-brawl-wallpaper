@@ -337,9 +337,10 @@ function ragCorners(r) {
       if (Math.abs(end) < up) { const m = clamp(end, -1, 1); for (const o of [U, D]) { o.x += m; o.px += m; } }
       else { const m = Math.min(up, 1); D.y -= m; D.py -= m; }
     }
+    // By where the step found it: the floor's friction moves px of a foot lying on it (#1079)
     if (on) for (const k in P) {
       const o = P[k];
-      if (inside(o) && o.y > top + 0.5 && (o.px <= q.x0 || o.px >= q.x1)) out(o);
+      if (inside(o) && o.y > top + 0.5 && (o.sx <= q.x0 || o.sx >= q.x1)) out(o);
     }
     // A body that rose up through the platform and came to rest on the top can leave a knee, a
     // foot or its hip under it, which ragPlatform never lands, as they did not come down onto the
@@ -528,16 +529,20 @@ function driftLedges(dt) {
 }
 // Moves ledge p by dx, dy and whatever is on its top with it. A ragdoll lying across its end
 // down to the floor is not carried whole: it simulates again, to slide or fall as the ledge goes.
+// The end takes along each point of it that hangs past the end and that the ledge would come out over:
+// ragCorners puts out only a point that moves in under the ledge, so a leg was left under it (#1079).
 function carryLedge(p, dx, dy) {
   const on = (x, y, r) => x >= p.x0 && x <= p.x1 && Math.abs(y - (p.y - r)) <= 1;
-  const riders = [], rags = [];
+  const riders = [], rags = [], hung = [];
   for (const f of fighters) {
     if (f.state === 'wait') continue;
     if (f.rag) {
       const P = f.rag.pts, line = k => (k === 'head' ? L.head : 1.5);
       if (!Object.keys(P).some(k => on(P[k].x, P[k].y, line(k)))) continue;
-      if (Object.keys(P).some(k => P[k].y >= groundY(f.z) - line(k) - 2)) f.rag.age = Math.min(f.rag.age, 3.5);
-      else rags.push(f.rag);
+      if (Object.keys(P).some(k => P[k].y >= groundY(f.z) - line(k) - 2)) {
+        f.rag.age = Math.min(f.rag.age, 3.5);
+        hung.push(...Object.values(P).filter(o => o.y > p.y && (o.x <= p.x0 || o.x >= p.x1)));
+      } else rags.push(f.rag);
     } else if (f.state === 'thrown' ? f.th && f.th.on === p : f.alt > 0 && !f.aloft() && ledgeOf(f) === p) riders.push(f);
   }
   const its = items.filter(it => it.rest && it.alt > 0 && ledgeOf(it) === p);
@@ -560,6 +565,7 @@ function carryLedge(p, dx, dy) {
   for (const r of rags) {
     for (const k in r.pts) { const o = r.pts[k]; o.x += dx; o.px += dx; o.y += dy; o.py += dy; if (o.sx !== undefined) { o.sx += dx; o.sy += dy; } }
   }
+  for (const o of hung) if (o.x > p.x0 && o.x < p.x1) { o.x += dx; o.px += dx; }
   for (const it of its) { it.x += dx; it.alt -= dy; }
   for (const q of props) if (q.s === p) { q.x += dx; q.y += dy; }
   // A crack's lines may be shared with a knockout replay's record, so they are copied
