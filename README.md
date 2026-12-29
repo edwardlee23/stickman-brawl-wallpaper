@@ -247,9 +247,10 @@ disappears, and its strikes keep the style of the kicks and punches they replace
 "Floating platforms" adds two or three thin ledges above the floor. The middle
 one needs a wide world: a 16:9 screen at 100% figure size has three, while a
 narrow world, from a 5:4 or portrait screen or a large figure size, has only
-the two side ledges, set lower at large figure sizes. Fighters land on them,
-walk off their edges, and jump up or drop down to reach an opponent on
-another level. Slams, dives and wall-run leaps land on a ledge too, and a
+the two side ledges, set lower at large figure sizes. In a very narrow one,
+such as an ultrawide screen turned upright at 200%, those would be too short to
+fight on, so it has none. Fighters land on them, walk off their edges, and jump
+up or drop down to reach an opponent on another level. Slams, dives and wall-run leaps land on a ledge too, and a
 slam's shockwave hits the fighters on the ledge it lands on, not those on the
 floor below, and one landing on the floor does not reach those on a ledge. A ledge stops a
 bomb's blast the same way.

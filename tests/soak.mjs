@@ -16,7 +16,7 @@ import { loadMain } from './load-main.mjs';
 
 export const STYLES = ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'sumo', 'capoeira', 'super', 'magic', 'ninjutsu'];
 export const RULES = ['normal', 'king', 'boss', 'ladder', 'survival', 'tournament', 'random'];
-export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280], ultrawide: [2560, 720] };
+export const SIZES = { landscape: [1280, 720], '5:4': [1280, 1024], portrait: [720, 1280], ultrawide: [2560, 720], upright: [1440, 3440] };   // upright: an ultrawide turned, the narrowest world at 200% (#1038)
 
 // Seconds of game time a step covers: the fixed step frame() takes (#619)
 export const DT = 1 / 60;

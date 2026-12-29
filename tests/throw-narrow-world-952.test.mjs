@@ -24,8 +24,9 @@ function load(scale, width = 1440, height = 3440) {
   return { game, window, a, b, spots, stand };
 }
 
+// 185% is about the largest size with side ledges in an upright ultrawide window (#1038).
 // 600x1400 at 175%: the one place inside the walls beside the left ledge is over the right one
-for (const [scale, width, height] of [[165], [175], [200], [175, 600, 1400]]) {
+for (const [scale, width, height] of [[165], [175], [185], [175, 600, 1400]]) {
   const at = scale + '%' + (width ? ' in ' + width + 'x' + height : '');
   test('a throw off a short side ledge lands on a surface at ' + at + ' (#952)', () => {
     const { game, window, a, b, spots, stand } = load(scale, width, height);
@@ -45,7 +46,7 @@ for (const [scale, width, height] of [[165], [175], [200], [175, 600, 1400]]) {
   });
 }
 
-for (const scale of [165, 175, 200]) test('a body knocked down on a short side ledge falls off it, not over to the other at ' + scale + '% (#952)', () => {
+for (const scale of [165, 175, 185]) test('a body knocked down on a short side ledge falls off it, not over to the other at ' + scale + '% (#952)', () => {
   const count = load(scale).spots.length;
   let world;
   for (let k = 0; k < count; k++) for (const dir of [1, -1]) for (const lying of [false, true]) {
