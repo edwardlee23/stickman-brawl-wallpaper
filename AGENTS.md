@@ -132,8 +132,8 @@ Then run the check: it replays each GIF in the browser, as the recorder does,
 and fails when an event its `shows` field names (the caption's moves, a
 knockout, a knockout replay, a flash or other effect, the item that drops, a
 fighter launched by the click, a jump from ledge to ledge) does not happen in the clip. The check covers
-only the GIFs: nothing checks a still PNG, so look at each one against its caption yourself
-(the score in Show score, the crown in King).
+only the GIFs. For the stills, `tests/stills-1018.test.mjs` checks what a fight decides (Red ahead in Show
+score, the crown in King, the horns in Boss); look at each one against its caption yourself for the rest.
 
 ```bash
 node scripts/record-settings.mjs                  # every picture
