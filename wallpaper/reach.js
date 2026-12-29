@@ -4,7 +4,7 @@ import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt, SOLID } from './world.js';
 import {
-  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, platformAlt
+  FLOOR, isFloor, surfaceOf, surfaceUnder, topY, fits, placeOn, firstHitDown, ledgeBetween, platformAlt
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG, lob, fall } from './items.js';
@@ -399,20 +399,23 @@ function shotsFit(me, t, R) {
   }));
 }
 // Where the middle of t's body is from a bomb at it (x, z, alt), as { dx, dy, d }, or null when its blast
-// does not reach there. Heights are seen from the bomb's depth (altSeen), as everywhere else (#350)
+// does not reach there, or a ledge between the two stops it, as one stops lightning and a slam (#1042).
+// Heights are seen from the bomb's depth (altSeen), as everywhere else (#350)
 function blastOn(it, t) {
   const { depth, radius } = REACH.bomb, c = t.bodyPoint();
   const dx = c.x - it.x, dy = c.y - (groundY(t.z) - t.alt) - (altSeen(it, t) - it.alt), d = Math.hypot(dx, dy);
-  return Math.abs(t.z - it.z) <= depth && d < radius ? { dx, dy, d } : null;
+  const feet = b => ({ x: b.x, y: groundY(b.z) - b.alt });
+  return Math.abs(t.z - it.z) <= depth && d < radius && !ledgeBetween(feet(it), feet(t)) ? { dx, dy, d } : null;
 }
-// The bomb: its flight, followed as updateItems() has it fly, ends in reach of t, not on a ledge over it,
-// and t, if it is tumbling, will not lie there by the time the bomb goes off (#668)
+// The bomb: its flight, followed as updateItems() has it fly, ends in reach of t and on the surface t is on
+// or over, not on a ledge on the way there (#1042), and t, if it is tumbling, will not lie there by the time
+// the bomb goes off (#668)
 function bombFits(me, t, R) {
   if (!t.W) return true;
   const [pose, hand] = R.aims[0], it = lob(me, t, poseJoint(me, pose, hand, sgn(t.x - me.x) || me.facing));
   if (liesBy(t, it.fuse)) return false;
   for (let s = it.fuse; s > 0 && !it.rest; s -= 1 / 60) fall(it, 1 / 60);
-  return !!blastOn(it, t);
+  return surfaceOf(it) === surfaceUnder(t.x, t.z, groundY(t.z) - t.alt) && !!blastOn(it, t);
 }
 
 export {

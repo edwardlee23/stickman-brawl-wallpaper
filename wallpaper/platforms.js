@@ -186,6 +186,16 @@ function firstHitDown(A, B, m = 0, flying = false) {
   }
   return best;
 }
+// Whether a ledge lies between A and B, two points (x, y) on the screen at the feet of a thing or a body: one stands
+// on it or is over it, the other is under it, and the line between them passes through it, not past its ends
+function ledgeBetween(A, B) {
+  const [hi, lo] = A.y < B.y ? [A, B] : [B, A];
+  return platforms.some(p => {
+    if (hi.y > p.y + 0.5 || lo.y <= p.y + 0.5) return false;
+    const x = hi.x + (lo.x - hi.x) * Math.max(0, (p.y - hi.y) / (lo.y - hi.y));
+    return x >= p.x0 && x <= p.x1;
+  });
+}
 // When a chip flung from x, y lands: y + vy t + G t^2 = h at the later root, on the first platform
 // top it comes down onto with its x (kept inside the walls, as drawn) over that platform, or else
 // on the floor at fy. A chip off a ledge end falls past it to the floor (issue #500). A chip that
@@ -559,7 +569,7 @@ function chipRests(o, b, on) {
 
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, settleFx, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
-  platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown,
+  platformAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown, ledgeBetween,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, crackRoom, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

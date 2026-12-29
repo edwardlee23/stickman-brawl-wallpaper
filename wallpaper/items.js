@@ -4,7 +4,7 @@ import { clamp, approach, sgn, rand, pick } from './util.js';
 import { P, lerpPose, fk } from './skeleton.js';
 import { MOVE_BY, WOOD, ELEMENT } from './moves.js';
 import { ctx, worldW, DEPTH, groundY, isEnemy, fighters, shots } from './world.js';
-import { FLOOR, ledgeOf, placeOn, platformAlt } from './platforms.js';
+import { FLOOR, ledgeOf, ledgeBetween, placeOn, platformAlt } from './platforms.js';
 import { spawnSparks, addFx, puff, quake, blastThrow } from './fx.js';
 import { sfx } from './sound.js';
 import { pushRag } from './ragdoll.js';
@@ -348,7 +348,10 @@ function explode(it) {
   // Read from the fighters, not from the setting: in teams Boss plays as Normal, and nobody is a boss (#1034)
   const bossRound = fighters.some(f => f.boss);
   for (const f of fighters) {
-    if (f.rag) { if (Math.abs(f.z - it.z) <= REACH.bomb.depth) pushRag(f.rag, it.x, y, R); continue; }
+    if (f.rag) {
+      if (Math.abs(f.z - it.z) <= REACH.bomb.depth && !ledgeBetween({ x: it.x, y }, f.rag.pts.hip)) pushRag(f.rag, it.x, y, R);
+      continue;
+    }
     const b = f.hittable && f.W && blastOn(it, f);
     if (!b) continue;
     const launch = blastThrow(b.dx, b.dy, b.d, R);
