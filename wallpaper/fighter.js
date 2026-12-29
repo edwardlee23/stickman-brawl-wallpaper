@@ -28,7 +28,7 @@ import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
 import {
   segDist, hitOnPath, WARN_PAD, REACH, reachOf, inBand, reachable, inReach, afterDash
 } from './reach.js';
-import { pickTarget, altSeen, pickMove, favored } from './ai.js';
+import { pickTarget, letAct, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { shotLife } from './shots.js';
@@ -273,7 +273,7 @@ class Fighter extends DrawnBody {
         else lerpPose(CROUCH, GUARD, ease((u - 0.5) * 2), this.pose);
         // The juggle count starts over now, not at the next updIdle(): a fighter updated later in
         // this step may launch it first (#433)
-        if (u >= 1) { this.setState('idle'); this.cool = rand(0.2, 0.6); this.juggle = 0; }
+        if (u >= 1) { this.setState('idle'); this.cool = rand(0.2, 0.6); this.juggle = 0; letAct(this); }
         break;
       }
       case 'thrown': {
