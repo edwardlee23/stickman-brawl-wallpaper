@@ -38,8 +38,9 @@ const dash = e => Object.assign(e, { vx: e.facing * 520, dash: 0.22, trailOn: tr
 
 for (const dist of [250, 400, 600]) {
   test(`lightning lands on a target ${dist} away that starts a dash as it is cast (#750)`, () => {
-    const r = cast(dist, dash);
-    assert.ok(Math.abs(r.by) > 150, `the target moved only ${r.by}`);
+    // With a jab in mind it walks on toward its target after the dash (#1065)
+    const r = cast(dist, (e, game) => { dash(e); e.nextMove = game.MOVE_BY.jab; });
+    assert.ok(Math.abs(r.by) > 100, `the target moved only ${r.by}`);
     lands(r);
   });
 }
@@ -51,15 +52,20 @@ test('lightning started at a target already dashing lands on it, or inReach says
   }
 });
 
-test('lightning lands on a target whose dash runs into its own target, which it pushes apart from on its way past (#832)', () => {
-  let past = 0;
-  for (let dist = 170; dist <= 300; dist += 10) {
-    const r = cast(dist, dash, { at: 0 });
-    assert.ok(r.reach, dist + ': out of reach');
-    lands(r);
-    if (r.target < 300) past++;
+// Since #1065 a dash ends at walking speed and the footwork takes over at once, so the aim is compared
+// with the dash itself: it runs up to its target and shoves on past it or short of it
+test('the aim follows a dash into its own target, which it pushes apart from (#832)', () => {
+  for (let dist = 60; dist <= 200; dist += 10) {
+    const { game, window } = loadMain({ random: () => 0.99, look: false, expose: EXPOSE }), [a, e] = game.fighters;
+    Object.assign(a, { x: 300, z: 50, alt: 0, vx: 0, vz: 0, facing: 1, cool: 99, retarget: 99, target: e });
+    Object.assign(e, { x: 300 + dist, z: 50, alt: 0, vx: 0, vz: 0, facing: -1, cool: 99, retarget: 99, target: a });
+    a.setState('hit'); a.dur = 99; e.setState('idle');
+    for (const f of [a, e]) f.W = f.joints();
+    dash(e);
+    const aim = window.__in.aheadX(e, 0.2);
+    for (let i = 0; i < 12; i++) game.update(DT);
+    assert.ok(Math.abs(aim - e.x) < 1, dist + ': aimed at ' + aim + ', it is at ' + e.x);
   }
-  assert.ok(past > 5, 'only ' + past + ' ran past');
 });
 
 test('lightning is not cast at a fighter in a wall run, which leaps off before the bolt falls (#853)', () => {

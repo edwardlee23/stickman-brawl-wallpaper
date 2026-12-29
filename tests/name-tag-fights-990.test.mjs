@@ -36,7 +36,8 @@ for (const showhealth of [false, true]) test('the tag of a fighter breathing on 
 for (const scale of [100, 150, 200]) test('in a fight at ' + scale + '% no tag moves more than ' + FEW + ' farther in a frame than its body, in a replay too', () => {
   const w = load({ scale, seed: 29, knockoutreplay: v(true), roundtime: v(0) }), prev = new Map();
   let n = 0, replayed = 0, slid = 0;
-  for (let i = 0; i < 60 * 60; i++) {
+  // A minute, and on to the end of the round for a replay
+  for (let i = 0; i < 60 * 60 || (replayed <= 100 && i < 60 * 180); i++) {
     const tags = w.frame(), playing = w.I.replay.phase === 'play';
     for (const f of w.I.drawn) {
       const name = NAMES[f.id], tag = tags.get(name), p = prev.get(name);

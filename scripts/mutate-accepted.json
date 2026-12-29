@@ -42,6 +42,12 @@
     "reason": "Makes no difference: it counts a strike that did not land into the combo, which runs on only at a target the strike left flinching, and the next strike begun afresh counts from 0."
   },
   {
+    "file": "fighter.js",
+    "line": "if (this.rushing) this.vz = t ? clamp((t.z - this.z) * 4, -45, 45) : 0;",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: with no target the same step slows the depth speed by more than 1 a second, to 0."
+  },
+  {
     "file": "reach.js",
     "line": "function diveFits(me, t, R) { return diveHits(me, t, R, t.z, 0); }",
     "change": "0 -> 1",
