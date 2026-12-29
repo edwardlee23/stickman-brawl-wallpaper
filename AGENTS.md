@@ -18,7 +18,7 @@ other modules in `wallpaper/` (#620).
 ```bash
 npm ci            # installs nothing today, but keeps CI and local runs alike
 npm run check     # syntax check of every module in wallpaper/, then the tests in tests/
-node scripts/soak.mjs   # the soak test's full matrix (about 20 minutes)
+node scripts/soak.mjs   # the soak test's full matrix (about 32 minutes on a quiet machine, 80 on a busy one)
 node scripts/mutate.mjs --changed   # which lines of this branch no test would notice breaking
 node scripts/balance.mjs   # who wins: a fair chance for every number, team and main style (about 50 minutes with 4 threads)
 ```
