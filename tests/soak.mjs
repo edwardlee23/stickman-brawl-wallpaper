@@ -49,7 +49,7 @@ const BLINK = new Set(['teleport', 'substitute', 'smoke']);
 // uppercut only once it leaps: its crouch before the leap stays on its ledge, as the teleport's
 // fade-out and the clones' split and rush do (#688)
 const LEAPS = new Set(['wallrun', 'slam', 'dive']);
-const leaping = (f) => LEAPS.has(f.move.type) || (f.move.type === 'rising' && f.md.ph !== 0);
+const leaping = (f) => LEAPS.has(f.move.type) || f.md?.hopAlt !== undefined || (f.move.type === 'rising' && f.md.ph !== 0);
 
 // The hip's move from the last step to this one past what the body's speed carries it, or null
 // where there is nothing to compare: a new fighter, a teleport, smoke escape or substitution.
@@ -126,6 +126,8 @@ export function matrix() {
   };
   for (const count of [2, 8, 16]) for (const platforms of [true, false]) for (const items of [true, false]) add({ count, platforms, items });
   for (const s of STYLES) for (const platforms of [true, false]) add({ styles: [s], platforms });
+  // Judo and Wrestling hold, lift and lie down by their own moves (#1092), at the figure sizes too
+  for (const s of ['judo', 'wrestling']) for (const scale of [50, 200]) add({ styles: [s], scale });
   for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
   for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
   add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });
@@ -219,6 +221,7 @@ export const FAST = {
     '8f ledges items all 100% landscape normal ffa resize',
     '8f ledges items all 100% 5:4 normal ffa settings',
     '8f flat items judo 100% landscape normal ffa steady',
+    '8f ledges items wrestling 100% landscape normal ffa steady',
     '8f flat items all 100% portrait normal ffa steady',
     '8f ledges items all 100% landscape normal ffa steady props',
     '8f ledges items all 100% landscape normal ffa settings props',
@@ -301,20 +304,24 @@ function stress(game, rnd) {
     const m = pick(game.MOVES.filter((m) => m.grab));
     // The grab's own check (checkHit): an enemy within reach, 14 in depth and 30 in height
     const near = es.filter((e) => Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
-    // A grabber starts its grab on its feet, from standing (it would be in the grab's own move)
     if (!near.length || a.state !== 'idle' || a.aloft()) return null;
     const e = pick(near);
     a.facing = Math.sign(e.x - a.x) || a.facing;
-    const was = a.move;
-    a.move = m;
-    a.applyGrab(e);
-    a.move = was;
+    grab(a, m, e);
     return 'grab ' + m.id + ' by #' + a.id + ' on #' + e.id;
   }
   const e = pick(es);
   e.clearMove();
   e.launch((rnd() < 0.5 ? -1 : 1) * (260 + 540 * rnd()), (220 + 480 * rnd()) * (0.3 + 1.2 * rnd()));
   return 'launch #' + e.id;
+}
+
+// Fighter a, standing, takes hold of e in its grab m, and goes on with that move: a lift or a drop onto its own back
+// is the rest of it (#1092)
+function grab(a, m, e) {
+  a.startMove(m, true);
+  a.hitDone = true;
+  a.applyGrab(e);
 }
 
 // A fighter standing idle (walking, say, toward a ledge's end) acts now, as the fight has it act:
@@ -410,9 +417,7 @@ export function hotspots(game, rnd) {
     const e = enemies(a).find((e) => e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
     if (!e) continue;
     a.facing = Math.sign(e.x - a.x) || a.facing;
-    a.move = m;
-    a.applyGrab(e);
-    a.move = null;
+    grab(a, m, e);
     return 'grab ' + m.id + ' by #' + a.id + ' on #' + e.id + ' in the air';
   }
   for (const a of game.fighters) {

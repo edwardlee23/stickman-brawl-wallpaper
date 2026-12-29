@@ -154,6 +154,12 @@ const NUMBERS = {
   meialua: [13, 0.4, 80, 0.2, 0.12, 0.32, _, 8],
   aubatido: [12, 0.3, 60, 0.2, 0.12, 0.36, _, 12],
   bananeira: [14, 0.5, 100, 0.24, 0.12, 0.4, _, 14],
+  deashibarai: [4, 0.25, 15, 0.12, 0.12, 0.2, _, 8],
+  haraigoshi: [12, _, _, 0.16, 0.3, 0.4, 26, 10],
+  tomoenage: [13, _, _, 0.2, 0.3, 0.5, 28, 12],
+  lariat: [10, 0.5, 10, 0.26, 0.14, 0.3, _, 46],
+  dropkick: [11, 0.45, 90, 0.24, 0.16, 0.3, _, 42],
+  bodyslam: [14, _, _, 0.16, 0.2, 0.35, 24, 10],
 };
 
 test('every martial-arts move keeps its damage, knockdown, push, timing and reach (' + FIELDS.join(', ') + ')', () => {

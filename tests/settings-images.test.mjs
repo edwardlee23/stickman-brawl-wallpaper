@@ -160,6 +160,8 @@ test('the shot check catches the changes #468 names', () => {
 // (#466); --check replays each clip and asserts that what shows lists happens
 test('each GIF whose caption names an event lists it in shows, for --check (#466, #683)', () => {
   const want = {
+    'styles-judo': { moves: ['deashibarai', 'haraigoshi', 'tomoenage'] },
+    'styles-wrestling': { moves: ['lariat', 'dropkick', 'bodyslam'] },
     'styles-sumo': { moves: ['tsuppari', 'oshidashi', 'uwatenage'] },
     'styles-capoeira': { moves: ['rasteira', 'armada', 'meialua', 'aubatido', 'bananeira'] },
     'styles-super': { moves: ['blast', 'wallrun', 'slam'] },

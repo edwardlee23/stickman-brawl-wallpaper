@@ -191,7 +191,7 @@ test('the follow-up of a teleport prefers the main style, and takes any other wi
 });
 
 // The styles with strikes a staff swing can stand for
-const STAFF_STYLES = ['boxing', 'capoeira', 'muaythai', 'sumo', 'taekwondo'];
+const STAFF_STYLES = ['boxing', 'capoeira', 'judo', 'muaythai', 'sumo', 'taekwondo', 'wrestling'];
 
 test('the counter of a parry prefers the main style (#741)', () => {
   const parry = ({ game, a, b }) => { b.startMove(game.MOVE_BY.jab, true); a.parry(b, { x: 615, y: 300 }); };

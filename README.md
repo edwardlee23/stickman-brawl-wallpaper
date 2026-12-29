@@ -59,13 +59,19 @@ Each of the ten styles can be turned off: boxing, Muay Thai, taekwondo,
 judo, wrestling, sumo, capoeira, specials, magic and ninjutsu. With every style
 turned off, fighters use all seven martial-arts styles, without the specials,
 magic or ninjutsu. They also do so with magic alone when the screen is too narrow
-for a spell, as a slim upright window can be at 200% figure size. Sumo fights
+for a spell, as a slim upright window can be at 200% figure size. Judo takes hold
+and throws: over the shoulder, over the hip with a leg swept up behind, or over a
+thrower who drops onto its back, and sweeps a foot away from under a body.
+Wrestling runs in with a stretched arm, kicks with both feet and lands on its
+back, and lifts a body overhead to slam it down. Sumo fights
 low and heavy: slap barrages, a charge, a stomp that shakes the floor, a belt throw, and shoves that drive a body out toward the
 wall or off its ledge. Capoeira turns the body over: a sweep of the legs from a
 crouch, a headbutt, spinning kicks, one with a hand on the floor, and kicks out
-of a cartwheel and a handstand. Below, sumo only, capoeira only, specials only,
-magic only and ninjutsu only.
+of a cartwheel and a handstand. Below, judo only, wrestling only, sumo only,
+capoeira only, specials only, magic only and ninjutsu only.
 
+![Judo only: hip throws, throws from the back and foot sweeps](docs/images/styles-judo.gif)
+![Wrestling only: running arms, dropkicks and body slams](docs/images/styles-wrestling.gif)
 ![Sumo only: slap barrages, shoves and belt throws](docs/images/styles-sumo.gif)
 ![Capoeira only: sweeps, spinning kicks and kicks from the hands](docs/images/styles-capoeira.gif)
 ![Specials only: energy blasts, wall runs and slams](docs/images/styles-super.gif)

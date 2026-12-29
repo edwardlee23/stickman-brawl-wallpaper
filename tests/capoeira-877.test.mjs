@@ -50,9 +50,10 @@ test('a hand is on the floor at the strike of the moves thrown from it, and the 
   }
 });
 
-test('with Capoeira off no pose of a fight rests on a hand, so fk() leaves every other pose where it was', () => {
+// Judo and Wrestling have a move each that ends on its fighter's back (#1092), its feet up
+test('with Capoeira, Judo and Wrestling off no pose of a fight rests on a hand, so fk() leaves every other pose where it was', () => {
   const { game } = loadMain({ search: '?count=8&mode=ffa', random: lcg(877), look: false });
-  game.cfg.styles.capoeira = false;
+  game.cfg.styles.capoeira = game.cfg.styles.judo = game.cfg.styles.wrestling = false;
   for (let i = 0; i < 60 * 60; i++) {
     game.update(DT);
     for (const f of game.fighters) if (f.alive) {

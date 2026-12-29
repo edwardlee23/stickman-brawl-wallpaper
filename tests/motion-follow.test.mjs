@@ -20,7 +20,7 @@ function begin(m) {
   a.target = e; a.startMove(m);
   return a;
 }
-// From p to q, through v halfway where a move has one (#877)
+// From p to q, through v halfway where a move has one (#877; U, on the way in alone, #1092)
 const through = (p, v, q, u) => (!v ? lerp(p, q, u) : u < 0.5 ? lerp(p, v, u * 2) : lerp(v, q, u * 2 - 1));
 // The pose of a at time st into its move
 function poseAt(a, st) { a.st = st; a.updAttack(0); return { ...a.pose }; }
@@ -55,7 +55,7 @@ test('the strike window is unchanged', () => {
   for (const m of MOVES) {
     const a = begin(m), from = { ...a.from };
     for (let st = 0; st < m.wind + m.act; st += 0.01) {
-      const want = st < m.wind ? through(from, m.V, m.W, ease(st / m.wind))
+      const want = st < m.wind ? through(from, m.U || m.V, m.W, ease(st / m.wind))
         : lerp(m.W, m.A, easeOut(Math.min(1, (st - m.wind) / (m.act * 0.5))));
       near(poseAt(a, st), want, m.id + ' at ' + st.toFixed(2));
     }

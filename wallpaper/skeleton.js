@@ -20,6 +20,7 @@ function lerpPose(a, b, u, out) {
 const FLINCH = P({ t: -0.35, aF: 1.3, eF: 1.9, aB: 0.9, eB: 2.3, lF: 0.5, kF: -0.2, lB: -0.2, kB: -0.3 });
 const BLOCK = P({ t: 0.05, aF: 1.5, eF: 2.3, aB: 1.2, eB: 2.5 });
 const DOWN = P({ t: 0, aF: 0.25, eF: 0.2, aB: -0.25, eB: 0.2, lF: 0.08, kF: -0.05, lB: -0.08, kB: -0.05 });
+const SWEPT = P({ t: -0.1, aF: 2.0, eF: 0.5, aB: -1.1, eB: 0.4, lF: 1.4, kF: -0.2, lB: 0.35, kB: -0.3 });   // Falling with a foot swept away
 const CROUCH = P({ t: 0.6, aF: 0.6, eF: 0.8, aB: 0.2, eB: 0.6, lF: 1.2, kF: -2.2, lB: -0.2, kB: -1.6 });
 const VICTORY = P({ t: -0.05, aF: 2.9, eF: 0.2, aB: 3.0, eB: -0.2, lF: 0.25, kF: 0, lB: -0.25, kB: 0 });
 // A round's winners strike one of these, chosen by the round and the fighter (victoryOf), each
@@ -45,6 +46,9 @@ const FLAIR = {};   // Scratch pose for a taunt
 const AIR = P({ t: 0.2, aF: 1.2, eF: 1.5, aB: 0.6, eB: 2.0, lF: 1.2, kF: -1.6, lB: 0.4, kB: -1.4 });
 const TUMBLE = P({ t: 0.5, aF: 2.2, eF: 1.0, aB: -0.8, eB: 0.8, lF: 1.6, kF: -1.0, lB: 0.9, kB: -1.6 });
 const SPLAT = P({ t: 0, aF: 2.3, eF: 0.1, aB: -2.3, eB: -0.1, lF: 0.5, kF: 0, lB: -0.5, kB: 0 });
+// DOWN as a body on its back has it with no turn of its own (rot): what a move that drops its fighter ends in
+const LAID = P({ ...DOWN, t: DOWN.t - Math.PI / 2 });
+for (const k of ['aF', 'aB', 'lF', 'lB']) LAID[k] += Math.PI / 2;
 const HANG = P({ t: 0.05, aF: 0.4, eF: 0.3, aB: -0.35, eB: 0.35, lF: 0.3, kF: -0.5, lB: -0.15, kB: -0.4 });   // Dangling from the pointer
 const CHARGE = P({ t: 0.15, aF: -0.7, eF: 1.9, aB: -0.6, eB: 2.0, lF: 0.7, kF: -0.6, lB: -0.7, kB: -0.3 });
 const FIRE = P({ t: 0.2, aF: 1.57, eF: 0, aB: 1.52, eB: 0.05, lF: 0.7, kF: -0.35, lB: -0.7, kB: -0.1 });
@@ -64,8 +68,14 @@ function limb(J, n1, n2, o, a, b, l1, l2) {
   J[n1] = m;
   J[n2] = { x: m.x + Math.sin(a + b) * l2, y: m.y + Math.cos(a + b) * l2 };
 }
-// Forward kinematics: returns joints in local coordinates, with the lowest of the feet, knees and hands on
-// the ground (y = 0). Only an inverted body or one bent to the floor has a hand lowest (Capoeira, #877).
+// Bends the arm k ('F' or 'B') of pose p so that its hand is at x, y from the shoulder, or as near to it as it reaches
+function armTo(p, k, x, y) {
+  const bend = 2 * Math.acos(Math.min(1, Math.hypot(x, y) / (L.uarm + L.farm)));   // Both halves are as long
+  p['e' + k] = bend; p['a' + k] = Math.atan2(x, y) - bend / 2;
+}
+// Forward kinematics: returns joints in local coordinates, with the lowest of the feet, knees, hands and hip on
+// the ground (y = 0). Only an inverted body or one bent to the floor has a hand lowest (Capoeira, #877), and
+// only one that sits or lies has its hip lowest (#1092).
 function fk(p) {
   const J = {};
   const tx = Math.sin(p.t), ty = -Math.cos(p.t);
@@ -76,7 +86,7 @@ function fk(p) {
   limb(J, 'eF', 'hF', J.sh, p.aF, p.eF, L.uarm, L.farm);
   limb(J, 'kB', 'fB', J.hip, p.lB, p.kB, L.thigh, L.shin);
   limb(J, 'kF', 'fF', J.hip, p.lF, p.kF, L.thigh, L.shin);
-  const g = Math.max(J.fB.y, J.fF.y, J.kB.y, J.kF.y, J.hB.y, J.hF.y);
+  const g = Math.max(J.fB.y, J.fF.y, J.kB.y, J.kF.y, J.hB.y, J.hF.y, J.hip.y);
   for (const k in J) J[k].y -= g;
   return J;
 }
@@ -99,7 +109,7 @@ function walkPose(p, phase, sp) {
 }
 
 export {
-  L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORY,
-  VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, HANG, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
-  RUN, CALL, FLING, SEAL, WARD, fk, WALK, walkPose
+  L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, BLOCK, DOWN, SWEPT, CROUCH, VICTORY,
+  VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, LAID, HANG, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
+  RUN, CALL, FLING, SEAL, WARD, armTo, fk, WALK, walkPose
 };
