@@ -5,8 +5,8 @@
 // yet (a new test) counts as the median, so every test file is in exactly one shard.
 //
 //   node scripts/shard.mjs 1/2          # the files of shard 1 of 2, one a line
-//   node scripts/shard.mjs --measure    # time every file again (about 5 minutes) and rewrite
-//                                       # shard-times.json
+//   node scripts/shard.mjs --measure    # time every file again (8 to 14 minutes, by how
+//                                       # busy the machine is) and rewrite shard-times.json
 //
 // CI runs `npm run check -- <the files>`. Measure again when the split drifts, after a test
 // file that takes long is added or made faster.

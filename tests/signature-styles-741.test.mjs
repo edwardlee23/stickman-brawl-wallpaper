@@ -2,6 +2,7 @@
 // are on, picks its moves more often and keeps it from round to round. Off, nothing changes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadMain } from './load-main.mjs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
 
@@ -240,6 +241,18 @@ test('the next strike of a combo prefers the main style (#741)', () => {
     // Where a strike of the main style reaches, no other is thrown; elsewhere the choice is as before
     const at = new Set([...free].filter(k => k.endsWith(' ' + s)).map(k => k.split(' ')[0]));
     assert.deepEqual([...own].sort(), [...free].filter(k => k.endsWith(' ' + s) || !at.has(k.split(' ')[0])).sort(), s);
+  }
+});
+
+// "Much more often" holds for every main style but Specials, whose own fighter picks them no more than with
+// the setting off: the test on its weight above pins that the others pick them less (#1013)
+test('every README says that Specials are the exception to a main style picked much more often (#1049)', () => {
+  const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const labels = JSON.parse(read('wallpaper/project.json')).general.localization;
+  for (const [file, lang, name] of [['README.md', 'en-us', 'Specials'], ['README.zh-TW.md', 'zh-cht', '必殺技'], ['README.zh-CN.md', 'zh-chs', '必杀技'], ['README.ja.md', 'ja-jp', '必殺技']]) {
+    assert.ok(labels[lang].ui_stylesuper.includes(name), 'the panel no longer calls Specials ' + name);
+    const section = read(file).split('\n### ').find(s => s.startsWith(labels[lang].ui_signaturestyles));
+    assert.ok(section?.includes(name), file + ' does not name ' + name + ' under ' + labels[lang].ui_signaturestyles);
   }
 });
 
