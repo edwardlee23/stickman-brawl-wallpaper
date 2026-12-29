@@ -276,7 +276,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
 | `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; the items (staff, boomerang, heart, bomb, hammer), one entry of `ITEMS` each; crates and barrels; rain and snow. |
 | `wallpaper/fx.js`, `ragdoll.js`, `sound.js`, `music.js` | Effects; the knockout ragdoll; sound effects; React to music. |
-| `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes, the arena's crowd (#954) your own picture under its veil (#988) and the scene Random shows (#1031); knockout replay. |
+| `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes, the arena's crowd (#954), your own picture under its veil (#988) and the scene Random shows (#1031); knockout replay. |
 | `wallpaper/letters.js` | The win banner's and REPLAY's lettering, drawn as strokes in code (#731). |
 | `wallpaper/project.json` | Wallpaper Engine manifest: title, settings panel, translations. |
 | `wallpaper/preview.jpg` | Workshop preview image. Keep it square: the editor crops it to a square on upload. |
