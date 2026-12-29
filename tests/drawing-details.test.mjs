@@ -200,7 +200,9 @@ test('shadow clones and afterimages are drawn faded', () => {
   const f = w.game.fighters[0];
   f.trail = [{ p: shift(f.W, 60), life: 0.5 }];
   w.render();
-  assert.ok(torsoAt(w.screen, shift(f.W, 60), 0.5 * 0.3) >= 0, 'no afterimage at 0.15');
+  // Drawn whole on a canvas of its own, which is laid down at 0.15 (#1033)
+  assert.ok(w.made.some(c => torsoAt(c.log, shift(f.W, 60), 1) >= 0), 'no afterimage');
+  assert.ok(seq(w.screen, [['=globalAlpha', 0.5 * 0.3], ['save']]) >= 0, 'not laid down at 0.15');
   f.trail = [];
   f.startMove(w.game.NINJA.find(m => m.id === 'clones'));
   f.md.clones = [{ x: f.x + 80, alt: 0, fac: 1, a: 0.4 }];
