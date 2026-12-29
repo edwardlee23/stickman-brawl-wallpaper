@@ -76,12 +76,15 @@ magic only and ninjutsu only.
 
 "Signature styles" (off by default) gives each fighter a main style of its own,
 one of those turned on, and has it pick that style's moves much more often. It
-still uses the other styles, so it is not helpless at a distance. The styles
-are dealt out so that as few fighters as possible share one, and a fighter
-keeps its style from round to round. When a style is turned off, the fighters
-who had it get another. In teams, each team gets as even a share of the styles
-as the numbers allow, and who plays with whom is drawn anew each round. With
-only one style on, or none, it changes nothing.
+still uses the other styles, so it is not helpless at a distance. Specials are
+the exception, as they are the strongest moves: a fighter with them as its main
+style uses them about as often as without the setting, and the others use them
+less, so that every main style wins about as often. The styles are dealt out so
+that as few fighters as possible share one, and a fighter keeps its style from
+round to round. When a style is turned off, the fighters who had it get another.
+In teams, each team gets as even a share of the styles as the numbers allow, and
+who plays with whom is drawn anew each round. With only one style on, or none,
+it changes nothing.
 Below, each fighter is named after its main style.
 
 ![Four fighters named after their main styles, each fighting in its own](docs/images/signature-styles.gif)
