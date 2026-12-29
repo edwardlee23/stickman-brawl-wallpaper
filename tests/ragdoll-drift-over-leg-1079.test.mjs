@@ -32,7 +32,7 @@ function draped(side) {
     carryLedge(q, dx, 0);
     for (let i = 0; i < 2; i++) stepRag(f.rag, game.groundY(f.z));
   };
-  return { game, f, q, step, past: (o) => (side > 0 ? o.x - q.x1 : q.x0 - o.x) };
+  return { game, f, q, step, carryLedge, past: (o) => (side > 0 ? o.x - q.x1 : q.x0 - o.x) };
 }
 
 for (const side of [1, -1]) test('the ' + (side > 0 ? 'right' : 'left') + ' end of a drifting ledge takes along the legs that hang past it (#1079)', () => {
@@ -44,4 +44,19 @@ for (const side of [1, -1]) test('the ' + (side > 0 ? 'right' : 'left') + ' end 
     for (const k of ['kB', 'fB', 'kF', 'fF']) if (past(f.rag.pts[k]) < 0) says.push(k + ' is under the ledge in step ' + i);
   }
   assert.deepEqual(says, []);
+});
+
+for (const side of [1, -1]) test('the ' + (side > 0 ? 'right' : 'left') + ' end takes along only what it comes out over, at the speed it had (#1079)', () => {
+  const { f, q, carryLedge } = draped(side), P = f.rag.pts, end = side > 0 ? q.x1 : q.x0;
+  const put = (k, x, y) => Object.assign(P[k], { x: end + side * x, y: q.y + y, px: end + side * x - 0.5, py: q.y + y });
+  put('kB', 0.1, 20);   // Hanging just past the end
+  put('kF', 5, 20);     // Too far past it to be reached
+  put('fF', -3, 20);    // Under the ledge already
+  put('hip', 0.1, -20); // Over the top
+  const was = Object.fromEntries(Object.entries(P).map(([k, o]) => [k, { ...o }]));
+  carryLedge(q, side * DRIFT, 0);
+  for (const [k, o] of Object.entries(P)) {
+    const by = k === 'kB' ? side * DRIFT : 0;
+    assert.ok(Math.abs(o.x - was[k].x - by) < 1e-9 && Math.abs(o.px - was[k].px - by) < 1e-9, k + ' moved by ' + (o.x - was[k].x) + ', its last place by ' + (o.px - was[k].px));
+  }
 });
