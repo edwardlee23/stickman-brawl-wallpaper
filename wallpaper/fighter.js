@@ -362,6 +362,8 @@ class Fighter extends HittingBody {
     }
     if (!t) {
       this.vx = approach(this.vx, 0, 300 * dt); this.vz = approach(this.vz, 0, 200 * dt);
+      // With nobody to go for, the speed left of a dodge, a walk or a dash takes it off no ledge (#1082)
+      this.keepOnLedge(this.standingLedge(), dt);
       if (roundOver) {
         VICTORIES[victoryOf(this)](tp, this.time);
         this.aura = 0.6;
