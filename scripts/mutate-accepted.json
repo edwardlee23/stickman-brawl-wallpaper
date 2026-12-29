@@ -91,8 +91,8 @@
   },
   {
     "file": "hits.js",
-    "line": "if (e.state !== 'thrown' || !(e.th.by === this || e.th.slam)) { this.md.held = null; return; }",
-    "change": "drop || !(e.th.by === this || e.th.slam)",
+    "line": "if (!lies && !(e.state === 'thrown' && (e.th.by === this || e.th.slam))) { this.md.held = null; return; }",
+    "change": "drop && (e.th.by === this || e.th.slam)",
     "reason": "Matters only when another fighter has thrown the body in the very step it was let go of."
   },
   {
@@ -115,7 +115,7 @@
   },
   {
     "file": "hits.js",
-    "line": "for (const [k, off] of [['F', 9], ['B', -9]]) armTo(this.pose, k, (th.hx - sh.x) * fac + off, th.hy + 2 - sh.y);",
+    "line": "for (const [k, off] of [['F', 9], ['B', -9]]) armTo(pose, k, (hip.x - sh.x) * fac + off, hip.y + 2 - sh.y);",
     "change": "2 -> 3",
     "reason": "A tuned grip: the hands one lower on the body."
   },

@@ -47,6 +47,7 @@ for (const [how, stop] of Object.entries(STOPS)) {
       assert.ok(a.aloft(), at + ': not in the air');
       const was = { head: over(game, a, 'head'), hip: over(game, a, 'hip') }, x = a.V.hip.x;
       stop(w);
+      assert.ok(a.va <= 0 && a.rotV === 0, at + ': it still rises or turns');
       let last = was.hip;
       assert.ok(run(1, () => {
         for (const k of ['head', 'hip']) assert.ok(over(game, a, k) < was[k] + 4, at + ': the ' + k + ' rose ' + (over(game, a, k) - was[k]).toFixed(1));
@@ -155,13 +156,20 @@ test('a dropkick can be struck in the air and as it lands, until its back is dow
   assert.ok(a.hittable, 'its back is not down yet');
   run(0.07);
   assert.ok(a.state === 'attack' && !a.hittable);
+  // One whose ledge has drifted away falls on in the pose it lands in, with nothing under its back yet
+  const w = pair({ dist: 300 });
+  w.a.startMove(game.MOVE_BY.dropkick, true);
+  w.run(0.4); w.a.alt = 300;
+  assert.ok(w.run(1, () => w.a.st > 0.72));
+  assert.ok(w.a.aloft() && w.a.hittable);
 });
 
 // ---------- #1101 ----------
 test('the arms of a body slam swing to the body it lifts, and are on it from then on', () => {
-  for (const scale of [50, 100, 200]) for (const dir of [1, -1]) for (const [dist, x] of [[10], [16], [22], [18, 22], [18, 45]]) {
+  for (const scale of [50, 100, 200]) for (const dir of [1, -1]) for (const [dist, x, out] of [[10], [16], [22], [18, 22], [18, 45], [18, 22, true], [18, 400, true]]) {
     // x: near the left wall, where a body slammed by a thrower that faces it lands under or behind that thrower
     const { game, a, e, step } = pair({ scale, dir, dist, x });
+    if (out) e.hp = 1;   // Knocked out as it lands
     a.startMove(game.MOVE_BY.bodyslam, true);
     let was = null, most = 0, lifted = 0;
     const from = () => Object.fromEntries(['hF', 'hB'].map(h => [h, { x: a.V[h].x - a.V.sh.x, y: a.V[h].y - a.V.sh.y }]));

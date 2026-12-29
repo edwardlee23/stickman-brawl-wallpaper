@@ -183,7 +183,7 @@ class HittingBody extends WalledBody {
   // them it rose to its full height up there. It drops from where it is, turned as it is, and lands lying (#1099)
   stagger(secs, speed) {
     const vx = -this.facing * speed, lean = this.pose.t, falls = this.aloft() && Math.abs(lean) > TIPPED;
-    this.clearMove(); this.chain = null; this.combo = 0;
+    this.chain = null; this.combo = 0;
     if (!falls) { this.setState('hit'); this.dur = secs; this.vx = vx; return; }
     // Its lean becomes the turn a tumble has, less what the tumble's own pose leans, so the back stays as it is
     this.rot = lean - TUMBLE.t; this.pose = turnedPose(this.pose, this.rot);
@@ -350,8 +350,7 @@ class HittingBody extends WalledBody {
   carry(e) {
     const { wind } = this.move, { sh } = this.joints(), fac = this.drawFacing();
     // ends: when the hands are off it, a moment after it has landed
-    const ends = wind + THROWS.slam.secs + LIFT_REACH;
-    const lies = this.st > wind && this.st < ends && (e.state === 'down' || e.state === 'ko');
+    const ends = wind + THROWS.slam.secs + LIFT_REACH, lies = e.state === 'down' || e.state === 'ko';
     if (!lies && !(e.state === 'thrown' && (e.th.by === this || e.th.slam))) { this.md.held = null; return; }
     if (e.th?.by && this.st >= wind) this.throwAlong(e, THROWS.slam);
     const { th } = e;
