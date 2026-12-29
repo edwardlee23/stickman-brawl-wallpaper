@@ -1,6 +1,7 @@
 // The slow-motion finish and the knockout replay zoom in about the loser's hip, which cut off the
 // heads near the top of the screen at a large Figure size (#1036): the zoom is held to what keeps
-// every head in, and still changes no faster than at its fastest on the way in or out.
+// every head in, and still changes no faster than at its fastest on the way in or out. What a head
+// wears, a crown, horns or head gear, is kept in as the head is (#1068).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -9,21 +10,31 @@ const DRAW = 'function drawScene() {\n';
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, what + ': ' + a + ', expected ' + b);
 const props = scale => ({ knockoutreplay: { value: true }, slowmofinish: { value: true }, reducemotion: { value: false }, figurescale: { value: scale } });
 
+// The point a across the head of the joints J and b up it from its middle
+function onHead(J, a, b) {
+  const dx = J.head.x - J.sh.x, dy = J.head.y - J.sh.y, d = Math.hypot(dx, dy);
+  return { x: J.head.x + (dx * b - dy * a) / d, y: J.head.y + (dy * b + dx * a) / d };
+}
+// The tips of a crown and of a pair of horns, as they stand on a head
+const TIPS = { king: [[-7, 16], [0, 17], [7, 16]], boss: [[-9, 16], [9, 16]] };
+
 // Plays seed's fight until its first replay has ended, and returns what each frame with a zoom shows:
-// whether it is the replay's, the zoom, and the top of each head drawn, in world units before it
-function finish(width, height, scale, seed) {
+// whether it is the replay's, the zoom, and the top of each head drawn, in world units before it.
+// With a round rule, king or boss, four fight, and the tips of what it puts on a head count as heads do
+function finish(width, height, scale, seed, rule = 'normal') {
   let next = null, now = 1000;
   const { window } = loadMain({
-    width, height, search: '?count=2&mode=ffa&seed=' + seed, random: null, look: false,
+    width, height, search: '?count=' + (rule === 'normal' ? 2 : 4) + '&mode=ffa&seed=' + seed, random: null, look: false,
     globals: { performance: { now: () => now }, requestAnimationFrame: cb => { next = cb; } },
     patch: s => { assert.ok(s.includes(DRAW)); return s.replace(DRAW, () => DRAW + '  window.__drawn(); return;\n'); },
-    properties: props(scale),
+    properties: { ...props(scale), roundrules: { value: rule } },
     expose: 'window.__in = { replay, viewZoom, L, get S() { return S; }, get fighters() { return fighters; } };',
   });
   const c = window.__in, out = [];
   window.__drawn = () => {
     const zoom = c.viewZoom(), play = c.replay.phase === 'play';
-    if (zoom) out.push({ play, z: zoom.z, y: zoom.cy / c.S, tops: c.fighters.filter(f => f.V && !f.invis).map(f => f.V.head.y - c.L.head) });
+    if (zoom) out.push({ play, z: zoom.z, y: zoom.cy / c.S, tops: c.fighters.filter(f => f.V && !f.invis)
+      .flatMap(f => [f.V.head.y - c.L.head, ...(f[rule] && f.alive ? TIPS[rule].map(([a, b]) => onHead(f.V, a, b).y) : [])]) });
   };
   for (let i = 0, played = false; i < 60 * 300; i++) {
     next(now += 1000 / 60);
@@ -33,10 +44,12 @@ function finish(width, height, scale, seed) {
   throw new Error('no replay in seed ' + seed);
 }
 
-// Finishes that cut a head before, in slow motion, in the replay or in both
-for (const [w, h, scale, seed] of [[1080, 2160, 200, 1], [1440, 3440, 200, 1], [1440, 3440, 200, 2], [1080, 2160, 200, 2]]) {
-  test('no head leaves the top of the screen in a finish: ' + w + 'x' + h + ' at ' + scale + '%, seed ' + seed + ' (#1036)', () => {
-    const frames = finish(w, h, scale, seed);
+// Finishes that cut a head before, in slow motion, in the replay or in both; the last two a crown and
+// a pair of horns, in the replay (#1068)
+for (const [w, h, scale, seed, rule = 'normal'] of [[1080, 2160, 200, 1], [1440, 3440, 200, 1], [1440, 3440, 200, 2], [1080, 2160, 200, 2],
+  [1280, 720, 200, 4, 'king'], [1280, 720, 200, 6, 'boss']]) {
+  test('no head leaves the top of the screen in a finish: ' + w + 'x' + h + ' at ' + scale + '%, seed ' + seed + ', ' + rule + ' (#1036)', () => {
+    const frames = finish(w, h, scale, seed, rule);
     let held = 0;
     for (const play of [false, true]) {
       const part = frames.filter(f => f.play === play), pace = play ? 0.0134 : 0.0667;
@@ -73,6 +86,70 @@ test('the room for the zoom is what keeps the highest head seen in, with a gap o
   assert.equal(headRoom(200, bodies([at(200), at(250)])), Infinity, 'none above the center');
   const [seen, unseen] = bodies([at(100), at(10)]);
   near(headRoom(200, [seen, { ...unseen, invis: true }, { V: null }]), 2, 'one out of sight, and one no step has posed');
+});
+
+// A context that keeps the highest y inked by each stroke and fill, its line's width counted and its
+// curves followed
+function inkCtx(tops) {
+  const state = {}, curve = (p, c, q, t) => (1 - t) ** 2 * p + 2 * t * (1 - t) * c + t * t * q;
+  let top = Infinity, last = 0;
+  const to = y => { top = Math.min(top, y); last = y; };
+  const calls = {
+    beginPath() { top = Infinity; }, moveTo: (x, y) => to(y), lineTo: (x, y) => to(y), arc: (x, y, r) => to(y - r),
+    quadraticCurveTo(cx, cy, x, y) { const from = last; for (let i = 1; i <= 50; i++) to(curve(from, cy, y, i / 50)); },
+    stroke() { tops.push(top - state.lineWidth / 2); }, fill() { tops.push(top); },
+  };
+  return new Proxy(state, {
+    get: (s, k) => (k in s ? s[k] : calls[k] ?? (() => ({ addColorStop() {} }))),
+    set: (s, k, v) => { s[k] = v; return true; },
+  });
+}
+
+test('the room for the zoom is what keeps in all that a head wears, as it is drawn (#1068)', () => {
+  const inked = [];
+  const { game, window } = loadMain({ ctx: inkCtx(inked), search: '?count=4&mode=ffa', stiff: true, expose: 'window.__in = { headRoom, drawFighter, L };' });
+  const c = window.__in, Y = 500;
+  const set = on => window.wallpaperPropertyListener.applyUserProperties({ headgear: { value: on } });
+  // What the zoom takes for the top of f's head, its gap of 2 taken off; and the strokes f is drawn with
+  const kept = f => { const z = c.headRoom(Y, [f]); return Y - Y / z + 2; };
+  const drawn = f => { inked.length = 0; c.drawFighter(f); return inked.slice(); };
+  const over = {};
+  for (const f of game.fighters) f.W = f.joints();
+  for (const what of ['king', 'boss', 'headband', 'mask', 'cap', 'topknot']) {
+    over[what] = [];
+    for (let turn = 0; turn < 24; turn++) for (const gear of [-1, 1]) for (const time of [0, 0.175, 0.525]) {
+      set(false);
+      const f = game.fighters.find(o => game.gearOf(o) === what) ?? game.fighters[0];
+      const a = turn * Math.PI / 12, h = { x: 400, y: 200 };
+      Object.assign(f, { king: false, boss: false, state: 'idle', gear, time, trail: [], smear: [], dash: 0, aura: 0, move: null });
+      f.W.head = h; f.W.sh = { x: h.x - Math.sin(a) * 13, y: h.y + Math.cos(a) * 13 };
+      f.V = f.W;
+      const bare = drawn(f);
+      near(kept(f), h.y - c.L.head, 'a bare head');
+      if (what === 'king' || what === 'boss') f[what] = true; else set(true);
+      const worn = drawn(f).slice(bare.length), top = Math.min(...worn);
+      assert.ok(worn.length > 0, what + ' is not drawn');
+      const at = what + ' turned ' + turn * 15 + ' degrees, facing ' + gear + ': ';
+      assert.ok(top >= kept(f) - 2, at + 'drawn up to ' + top.toFixed(2) + ', the zoom keeps ' + (kept(f) - 2).toFixed(2) + ' in');
+      // Nor does the zoom give way for what is not there, but for a horn's curve, taken by its control point
+      const most = Math.min(h.y - c.L.head, top);
+      assert.ok(kept(f) >= most - (what === 'boss' ? 3 : 0), at + 'the zoom gives way for ' + (most - kept(f)).toFixed(2) + ' over it');
+      over[what].push(h.y - top);
+      f.king = f.boss = false;
+    }
+  }
+  // Each reaches over the head's circle at some turn, so each was put to the test
+  for (const [what, ups] of Object.entries(over)) assert.ok(Math.max(...ups) > c.L.head + 2, what + ' reaches ' + Math.max(...ups).toFixed(1));
+});
+
+test('a crown and horns take no room on a body knocked out, which is drawn without them (#1068)', () => {
+  const { game, window } = loadMain({ search: '?count=2', stiff: true, expose: 'window.__in = { headRoom, L };' }), c = window.__in;
+  const f = game.fighters[0];
+  f.V = f.W = f.joints(); f.V.head.y = 100; f.V.sh = { x: f.V.head.x, y: 113 };
+  f.king = f.boss = true;
+  near(c.headRoom(200, [f]), 200 / 119, 'standing');
+  f.state = 'ko';
+  near(c.headRoom(200, [f]), 200 / 110, 'knocked out');
 });
 
 test('the slow-motion zoom goes back in at its pace once a head that held it is gone (#1036)', () => {
