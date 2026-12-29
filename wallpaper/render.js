@@ -325,6 +325,8 @@ function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
 // IMAGE_REACH: the same of an afterimage, which wears nothing, so its head's circle: up to ten a fighter
 // are laid down, and each costs by its size.
 const BODY_REACH = 23, IMAGE_REACH = L.head + 2;
+// How far past the hand it is in an item held reaches: a corner of the hammer's head the farthest
+const HELD_REACH = 31;
 function drawWhole(J, alpha, paint, reach = BODY_REACH) {
   const [x0, y0, x1, y1] = boundsOf(J), r = reach + musicGlow() * 15 + 2;
   asOne(alpha, x0 - r, y0 - r, x1 + r, y1 + r, paint);
@@ -485,14 +487,17 @@ function drawFighter(f) {
   if (f.aura > 0 && f.alive) drawAura(f, col);
   if (f.move && f.move.type === 'clones' && f.md && f.md.clones) {
     // Shadow clones: faded copies in the fighter's pose; fac -1 mirrors one to face the other way.
-    // They wear the caster's head gear, faded as they are (issue #590)
+    // They wear the caster's head gear (issue #590) and hold what it holds (#1037), faded as they are
     for (const c of f.md.clones) {
       const C = {};
       for (const k of JOINTS) C[k] = { x: c.x + (J[k].x - f.x) * c.fac, y: J[k].y - c.alt };
       drawWhole(C, 0.5 * c.a, (g, a) => {
         drawSkeleton(C, col, a, 3 * heft, true, g);
         if (cfg.headgear) drawHeadgear(f, C, col, a, f.viewGear() * c.fac, g);
-      });
+        g.save(); g.translate(c.x - f.x * c.fac, -c.alt); g.scale(c.fac, 1);
+        drawHeld(f, a, g);
+        g.restore();
+      }, f.held ? HELD_REACH : BODY_REACH);
     }
   }
   const base = (f.alive ? 1 : 0.5) * f.alpha;
@@ -841,6 +846,6 @@ function drawScene() {
 }
 
 export {
-  glowBlur, colorOf, parseNames, nameOf, labelOf, TEXT_MIN, gearOf, path, glowCore, ink, woodEdge, lineInk, lineClear,
+  glowBlur, colorOf, parseNames, nameOf, labelOf, TEXT_MIN, gearOf, path, pathOn, glowCore, ink, woodEdge, lineInk, lineClear,
   lineText, clearer, stepTag, render, drawScene
 };
