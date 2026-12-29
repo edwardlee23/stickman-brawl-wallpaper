@@ -340,7 +340,8 @@ class HittingBody extends WalledBody {
       const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));
       th.hx = th.hx0 + (x - th.hx0) * u; th.hy = th.hy0 + (y - th.hy0) * u;
       e.alt = Math.max(0, groundY(e.z) - feet); e.rot = -Math.PI / 2 * u;   // One farther off stands on a floor drawn higher
-      lerpPose(e.from, DOWN, u, e.pose);    }
+      lerpPose(e.from, DOWN, u, e.pose);
+    }
     // A hand either side of its hip
     for (const [k, off] of [['F', 9], ['B', -9]]) armTo(this.pose, k, (th.hx - sh.x) * fac + off, th.hy + 2 - sh.y);
   }
