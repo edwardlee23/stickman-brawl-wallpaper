@@ -3,7 +3,7 @@
 // through its setters, as an imported binding cannot be assigned.
 import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
-import { VICTORIES } from './skeleton.js';
+import { L, VICTORIES } from './skeleton.js';
 import { FLOOR, layoutPlatforms, relandThrows, settleFx, placeOn } from './platforms.js';
 import { ragView } from './ragdoll.js';
 import { newRound, ladderQueue, layoutWaiting, onSides } from './rounds.js';
@@ -152,7 +152,12 @@ const BREATH = 2.4;   // Radians a second of a standing fighter's breath, about 
 // Unless motion is reduced, the view also zooms in up to 1 + SLOWMO_ZOOM times toward the
 // fighter knocked out, and back out as the slow motion ends.
 const SLOWMO_HOLD = 0.8, SLOWMO_EASE = 0.4, SLOWMO_ZOOM = 0.4, SLOWMO_ZOOM_IN = 0.2;
+const HEAD_GAP = 2;          // Kept between a head and the top of the screen by a zoom, in world units before it
 let slowmoT = -1, slowmoOn = null, lastKO = null;   // slowmoT: real time since it began, -1 when off
+// The most this frame's zoom may be: as a head comes down or is gone at once, the zoom goes back in no
+// faster than at its fastest on the way in, a frame at a time from what the last one drew (#1036)
+const SLOWMO_ZOOM_PACE = 2 * SLOWMO_ZOOM / SLOWMO_ZOOM_IN;
+let slowmoMost = Infinity;
 function setSlowmoT(v) { slowmoT = v; }
 function setSlowmoOn(v) { slowmoOn = v; }
 function setLastKO(v) { lastKO = v; }
@@ -162,7 +167,7 @@ let view = { z: 1, x: 0, y: 0 };
 function setView(v) { view = v; }
 // The slow motion takes the place of the knockout's hit stop: a hit stop counted in game time
 // would last four times as long under it and hold the body still for most of it (issue #495)
-function startSlowmo() { if (cfg.slowmo) { slowmoT = 0; slowmoOn = lastKO; freeze = 0; } }
+function startSlowmo() { if (cfg.slowmo) { slowmoT = 0; slowmoMost = Infinity; slowmoOn = lastKO; freeze = 0; } }
 // 1 while time is slow, easing to 0 as full speed comes back
 function slowmoLevel() {
   if (slowmoT < 0) return 0;
@@ -171,19 +176,33 @@ function slowmoLevel() {
 // The share of real time this frame runs as game time; moves the slow motion on by real seconds
 function slowmoRate(real) {
   if (slowmoT < 0) return 1;
-  const k = slowmoLevel();
+  const k = slowmoLevel(), zm = slowmoZoom();   // The bodies are still as the last frame drew them, so its zoom
+  slowmoMost = zm ? zm.z + SLOWMO_ZOOM_PACE * real : Infinity;
   slowmoT += real;
   if (slowmoT >= SLOWMO_HOLD + SLOWMO_EASE) slowmoT = -1;
   return 1 - 0.75 * k;
+}
+// The most the view can zoom in about the world height y with the heads of the bodies in list, as
+// they are drawn, still under the top of the screen: 200% Figure size leaves little over them
+// (#1036). Infinity where none is above y; a head out of the picture as it is holds it at 1.
+function headRoom(y, list) {
+  let z = Infinity;
+  for (const f of list) {
+    if (!f.V || f.invis) continue;
+    const top = Math.max(0, f.V.head.y - L.head - HEAD_GAP);
+    if (top < y) z = Math.min(z, y / (y - top));
+  }
+  return z;
 }
 // This frame's slow-motion zoom: the scale z and the screen point (cx, cy) it zooms about,
 // which stays where it is on screen; null when there is none
 function slowmoZoom() {
   if (slowmoT < 0 || cfg.reduceMotion) return null;
-  const z = 1 + SLOWMO_ZOOM * ease(clamp(slowmoT / SLOWMO_ZOOM_IN, 0, 1)) * slowmoLevel();
+  const full = 1 + SLOWMO_ZOOM * ease(clamp(slowmoT / SLOWMO_ZOOM_IN, 0, 1)) * slowmoLevel();
   // The hip as it is drawn, between two steps: at a quarter of the speed a step comes every fourth frame (#879)
   const f = slowmoOn, p = !f ? { x: worldW / 2, y: worldH / 2 } : f.rag ? (f.V ?? f.rag.pts).hip : { x: f.x, y: groundY(f.z) };
-  return { z, cx: clamp(p.x * S, 0, SW), cy: clamp(p.y * S, 0, SH) };
+  const y = clamp(p.y, 0, worldH);
+  return { z: Math.min(full, headRoom(y, fighters), slowmoMost), cx: clamp(p.x * S, 0, SW), cy: y * S };
 }
 // Replaces the world transform with one zoomed in about the knocked-out fighter, which stays
 // where it is on screen; (ox, oy) is the screen shake
@@ -201,5 +220,5 @@ export {
   setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING,
   SUB_STATES, isEnemy, fighters, setFighters, sparks, fx, shots, shake, freeze, freezeGap, SHAKE_MOST, setShake, setFreeze,
   setFreezeGap, hitStop, victoryOf, BREATH, lastKO, setSlowmoT, setSlowmoOn, setLastKO, view,
-  setView, startSlowmo, slowmoRate, slowmoZoom, slowmoView, stats
+  setView, startSlowmo, slowmoRate, headRoom, slowmoZoom, slowmoView, stats
 };
