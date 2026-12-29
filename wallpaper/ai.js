@@ -3,7 +3,7 @@ import { cfg } from './config.js';
 import { rand } from './util.js';
 import { MOVES, SPECIALS } from './moves.js';
 import { worldW, groundY, isEnemy, fighters } from './world.js';
-import { platformAlt } from './platforms.js';
+import { FLOOR, platformAlt, span } from './platforms.js';
 import { reachable } from './reach.js';
 import { musicSpecial } from './music.js';
 import { ruleTarget } from './rounds.js';
@@ -75,8 +75,11 @@ function pickMove(me, t, dist) {
       items.push([m, m.w]);
     }
   }
-  // Every style turned off: fight with all the martial-arts moves rather than stand still (see README)
-  if (!items.length) for (const m of MOVES) items.push([m, m.w]);
+  // Every style turned off, or no move of those on has room between the walls, as with Magic alone in
+  // a very narrow world, where the shortest spell needs more distance than there is (#1039): fight
+  // with all the martial-arts moves rather than stand still (see README)
+  const [x0, x1] = span(FLOOR), room = m => cfg.styles[m.style] && !m.reactive && m.range[0] <= x1 - x0;
+  if (!items.length || !(MOVES.some(room) || SPECIALS.some(room))) items = MOVES.map(m => [m, m.w]);
   if (me.main) for (const it of items) if (it[0].style === me.main) it[1] *= signatureK[me.main];
   // Given a distance, only the moves that reach it, when any of them does
   if (dist !== undefined) {
