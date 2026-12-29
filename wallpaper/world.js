@@ -1,12 +1,12 @@
 // The canvas and the world's size, the resize, and the fight's shared state: the fighters,
 // screen shake, hit stops, slow motion and stats (issue #620). Other modules change this state
 // through its setters, as an imported binding cannot be assigned.
-import { cfg, onSides } from './config.js';
+import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
 import { VICTORIES } from './skeleton.js';
 import { FLOOR, layoutPlatforms, relandThrows, settleFx, placeOn } from './platforms.js';
 import { ragView } from './ragdoll.js';
-import { newRound, ladderQueue, layoutWaiting } from './rounds.js';
+import { newRound, ladderQueue, layoutWaiting, onSides } from './rounds.js';
 import { items } from './items.js';
 import { placeProps } from './props.js';
 import { bgHash } from './background.js';

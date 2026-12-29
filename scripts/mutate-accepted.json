@@ -60,8 +60,8 @@
     "reason": "Makes no difference: the endMove() on the next line ends the hover, as MOVE_FIELDS says (fighter.js)."
   },
   {
-    "file": "config.js",
-    "line": "const onSides = () => teamCount() > 0 || cfg.rules === 'boss';",
+    "file": "rounds.js",
+    "line": "const onSides = () => teamCount() > 0 || rule === 'boss';",
     "change": "0 -> 1",
     "reason": "Makes no difference: teamCount() is 0, 2, 3 or 4."
   },
