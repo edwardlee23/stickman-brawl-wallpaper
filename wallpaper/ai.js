@@ -44,6 +44,13 @@ function pickTarget(me) {
   }
   return best;
 }
+// Those who go for f, just up from the floor, let it act first: they waited for it to stand, so they were
+// long ready, and struck in that very step, time after time (#1066). Longer than most of its own waits
+// then (0.2 to 0.6 s)
+const RISE_WAIT = 0.5;
+function letAct(f) {
+  for (const o of fighters) if (o.target === f) o.cool = Math.max(o.cool, RISE_WAIT);
+}
 // The target's altitude seen from me's depth: its height above the surface it stands on or
 // would land on, plus that surface's altitude at me's depth. A ledge top is at one screen height
 // at every depth, so two fighters on one ledge are level whatever their depths (#350).
@@ -91,4 +98,4 @@ function pickMove(me, t, dist) {
   return items[items.length - 1][0];
 }
 
-export { pickTarget, altSeen, pickMove, favored };
+export { pickTarget, letAct, altSeen, pickMove, favored };
