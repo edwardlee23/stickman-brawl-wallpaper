@@ -30,8 +30,8 @@ const PROP_STAND = PROP_D + 7;    // How near in depth to a prop's middle a stan
 const PROP_PUSH = 180;            // How fast, in depth, a fighter inside a prop is moved out
 const PROP_SIZE = { crate: { w: 30, h: 28 }, barrel: { w: 24, h: 32 } };
 const PROP_DARK = '#5a3d22';      // The lines on the wood and, where woodEdge keeps it, the outline; the substitution's log has the same
-// States a body breaks a prop in: held by the hip, falling, lying, getting up, knocked out
-const BREAKING = new Set(['launched', 'splat', 'thrown', 'fall', 'down', 'getup', 'ko']);
+// States a body breaks a prop in: held by the hip or by the pointer, falling, lying, getting up, knocked out
+const BREAKING = new Set(['launched', 'splat', 'thrown', 'grabbed', 'fall', 'down', 'getup', 'ko']);
 // How far from a body that would break it a prop is laid out or slid to, so the body's next step,
 // a lying body breathing or a ragdoll settling, does not reach into it (#677)
 const PROP_CLEAR = 12;

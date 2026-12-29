@@ -12,13 +12,15 @@
 //   item      instead of skip: start this many seconds before the first item drops, or
 //             { kind, lead }: lead seconds before the first item of that kind drops
 //   clicks    for Click to blast, [seconds into the clip, x, y] of each click
+//   drag      for Drag to throw, the pointer's way as [seconds into the clip, x, y] points: a press at
+//             the first, straight on from each to the next, and a release at the last
 //   music     feed a bass beat twice a second, as "React to music" hears from the desktop
 //   hour      the local time of day, for the Day and night background
 //   picture   put a landscape drawn for it where the Picture background's file would be
 //   shows     for a GIF, the events its caption in README.md names, which
 //             record-settings.mjs --check asserts happen in the clip: moves (move ids that
 //             start), fx (effect types drawn), item (a kind that drops and is picked up),
-//             launched (at least this many fighters launched by the clicks), ko (a knockout),
+//             launched (at least this many fighters launched by the clicks or the drag), ko (a knockout),
 //             replay (a knockout replay that starts to play), hops (at least this many times a
 //             fighter goes from one ledge to another)
 //   tiles     several pictures side by side (2 or 4, 4 as a 2 x 2 grid), each with its own
@@ -89,4 +91,6 @@ export const SHOTS = [
     props: { audioreactive: v(true), audiostrength: v(100), reducemotion: v(false) } },
   { name: 'click-blast', seed: 2, query: '?count=6&mode=ffa', skip: 2, secs: 3, clicks: [[0.5, 920, 410]],
     props: { clickblast: v(true), reducemotion: v(false) }, shows: { launched: 1 } },
+  { name: 'drag-throw', seed: 2, query: '?count=6&mode=ffa', skip: 2, secs: 4, drag: [[0.6, 827, 440], [1.2, 400, 200], [2, 380, 200], [2.3, 640, 420]],
+    props: { dragthrow: v(true), props: v(true) }, shows: { launched: 1 } },
 ];

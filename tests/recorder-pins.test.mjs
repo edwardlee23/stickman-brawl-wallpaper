@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 import { FPS, SECS, gifArgs, scanScript } from '../scripts/record-demo.mjs';
-import { watchClip, musicHook, initScript, setUpPage, tilePictures, startFrameAt, parseArgs, runCheck } from '../scripts/record-settings.mjs';
+import { pointerEvents, watchClip, musicHook, initScript, setUpPage, tilePictures, startFrameAt, parseArgs, runCheck } from '../scripts/record-settings.mjs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
 
 const shot = n => SHOTS.find(s => s.name === n);
@@ -23,7 +23,7 @@ test('the clip watcher counts a fighter the click launches, not one a later step
     dispatchEvent(e) { clicks.push(e); if (e.clientX === 5 && e.clientY === 7) hit.launch(1, 2); },
     __step() { other.launch(); hit.launch(); },
   };
-  const seen = watchClip([3, [[1, [5, 7]]]], win);
+  const seen = watchClip([3, [[1, [['pointerdown', 5, 7]]]]], win);
   assert.equal(seen.launched, 1);
   assert.equal(clicks.length, 1);
   assert.equal(clicks[0].type, 'pointerdown');
@@ -120,4 +120,11 @@ test('--check skips a clip with no shows and refuses a still (#549)', async () =
   const bad = await runCheck([shot('items')], async () => ({ seen: { x: 1 }, missing: ['no boomerang drops'] }), l => lines.push(l));
   assert.equal(bad, 1);
   assert.match(lines.at(-1), /^FAIL items: no boomerang drops/);
+});
+
+test("a drag presses at its first point, moves every frame between, and releases at its last (#1063)", () => {
+  assert.deepEqual(pointerEvents({ clicks: [[0.1, 1, 2]], drag: [[0.1, 0, 0], [0.2, 30, 60], [0.25, 30, 0]] }), [
+    [2, [['pointerdown', 1, 2], ['pointerdown', 0, 0]]], [3, [['pointermove', 15, 30]]], [4, [['pointermove', 30, 60]]], [5, [['pointermove', 30, 0], ['pointerup', 30, 0]]],
+  ]);
+  assert.deepEqual(pointerEvents({}), []);
 });

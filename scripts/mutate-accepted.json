@@ -12,6 +12,12 @@
     "reason": "Makes no difference: the first round begins before anything is drawn, and sets it."
   },
   {
+    "file": "drag.js",
+    "line": "f.retake();",
+    "change": "remove f.retake()",
+    "reason": "Holds only until the next step takes the joints again, and the ease lifts what is under the surface meanwhile. Without it the ease would start from where the body is not."
+  },
+  {
     "file": "ease.js",
     "line": "return { lift, dx: lo <= hi ? clamp(0, lo, hi) : (lo + hi) / 2 };",
     "change": "2 -> 3",
@@ -22,6 +28,18 @@
     "line": "if (LYING.has(f.state)) for (const k in S) lean = S[k].x < 0 ? Math.max(lean, -S[k].x) : S[k].x > worldW ? Math.min(lean, worldW - S[k].x) : lean;",
     "change": "0 -> 1",
     "reason": "Makes no difference: a joint between 0 and 1 is inside the wall, and moving the body by less than nothing changes no maximum."
+  },
+  {
+    "file": "fighter.js",
+    "line": "else if (this.state === 'launched' || this.state === 'splat' || this.state === 'grabbed' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }",
+    "change": "remove px = J.hip.x",
+    "reason": "Makes no difference: fk() puts the hip at x 0."
+  },
+  {
+    "file": "platforms.js",
+    "line": "if (base > 0) { const [a, b] = span(surfaceUnder(x, z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: no ledge is as low as 1 above the floor, and a body over the short ledge is higher than that, so it neither lands on 1 nor is held up by it. Below the ledge the floor catches it."
   },
   {
     "file": "fighter.js",
@@ -232,5 +250,11 @@
     "line": "drawWorn(f, f.V, '', 1, {",
     "change": "1 -> 2",
     "reason": "Makes no difference: the stand-in context draws nothing, so it leaves the alpha unread."
+  },
+  {
+    "file": "main.js",
+    "line": "if (!f.alive || f.invis || f.state === 'thrown' || f.state === 'grabbed' || f.state === 'wait') continue;",
+    "change": "drop !f.alive ||",
+    "reason": "Makes no difference: a knocked-out fighter has a ragdoll, which the line above has dealt with."
   }
 ]

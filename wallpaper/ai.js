@@ -34,7 +34,7 @@ function pickTarget(me) {
   const forced = ruleTarget(me); if (forced !== undefined) return forced;
   let best = null, bs = Infinity;
   for (const e of fighters) {
-    if (!e.alive || !isEnemy(me, e)) continue;
+    if (!e.alive || !isEnemy(me, e) || e.state === 'grabbed') continue;   // Nobody goes for one the pointer holds (#1063)
     // Opponents already targeted by many fighters score lower, so big crowds split into several fights instead of one pile.
     let crowd = 0;
     for (const o of fighters) if (o !== me && o.alive && o.target === e) crowd++;

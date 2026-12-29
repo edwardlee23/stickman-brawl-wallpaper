@@ -26,13 +26,13 @@ node scripts/balance.mjs   # who wins: a fair chance for every number, team and 
 The soak test (`tests/soak.mjs`, #629) runs seeded fights over a matrix of
 settings (fighter count, Floating platforms, Moving platforms, Items, Props,
 Weather, each style, figure size, window shape, round rules, teams,
-Signature styles, a resize and a settings change mid-fight), with a stressor
+Signature styles, Drag to throw with a pointer that grabs, drags and throws at random, a resize and a settings change mid-fight), with a stressor
 that adds the fight's own hits, grabs and launches, and checks physical rules
 after every step: no body lying on air or past a ledge's end, no move walking
 off a ledge, no joint sunk into a surface, no crack on air or past its ledge (#989), no chip, log, flame or dust left where a ledge was (#961), no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), no lying body turned head for feet in one step
-(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out too (#962), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), the round's weather the Weather setting's, every position, speed and joint
+(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out too (#962), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), no fighter dragged by the pointer faster or longer than a hold allows (#1063), the round's weather the Weather setting's, every position, speed and joint
 of a fighter and every number of an item, prop, shot and effect finite (#757, #791).
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow
@@ -131,7 +131,7 @@ knockout, item drop or move no longer shows needs another seed or start in the l
 Then run the check: it replays each GIF in the browser, as the recorder does,
 and fails when an event its `shows` field names (the caption's moves, a
 knockout, a knockout replay, a flash or other effect, the item that drops, a
-fighter launched by the click, a jump from ledge to ledge) does not happen in the clip. The check covers
+fighter launched by the click or thrown by the drag, a jump from ledge to ledge) does not happen in the clip. The check covers
 only the GIFs. For the stills, `tests/stills-1018.test.mjs` checks what a fight decides (Red ahead in Show
 score, the crown in King, the horns in Boss); look at each one against its caption yourself for the rest.
 
@@ -275,6 +275,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the throw of a held item (boomerang, bomb) is in `items.js`. |
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
 | `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; the items (staff, boomerang, heart, bomb, hammer), one entry of `ITEMS` each; crates and barrels; rain and snow. |
+| `wallpaper/drag.js` | Drag to throw (#1063): the pointer's hold on a fighter, how the body hangs from it, the ends of a hold, and whom a thrown body knocks over. |
 | `wallpaper/fx.js`, `ragdoll.js`, `sound.js`, `music.js` | Effects; the knockout ragdoll; sound effects; React to music. |
 | `wallpaper/render.js`, `background.js`, `replay.js` | Drawing the scene and fighters; background themes, the arena's crowd (#954), your own picture under its veil (#988) and the scene Random shows (#1031); knockout replay. |
 | `wallpaper/letters.js` | The win banner's and REPLAY's lettering, drawn as strokes in code (#731). |

@@ -168,6 +168,8 @@ function setLastKO(v) { lastKO = v; }
 // A click is turned back into world units with it, zoom and screen shake included.
 let view = { z: 1, x: 0, y: 0 };
 function setView(v) { view = v; }
+// Where in the world the pointer event e is, as render() last drew it
+const worldAt = e => ({ x: (e.clientX - view.x) / (S * view.z), y: (e.clientY - view.y) / (S * view.z) });
 // The slow motion takes the place of the knockout's hit stop: a hit stop counted in game time
 // would last four times as long under it and hold the body still for most of it (issue #495)
 function startSlowmo() { if (cfg.slowmo) { slowmoT = 0; slowmoMost = Infinity; slowmoOn = lastKO; freeze = 0; } }
@@ -224,5 +226,5 @@ export {
   setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING,
   SUB_STATES, isEnemy, fighters, setFighters, sparks, fx, shots, shake, freeze, freezeGap, SHAKE_MOST, setShake, setFreeze,
   setFreezeGap, hitStop, victoryOf, BREATH, lastKO, setSlowmoT, setSlowmoOn, setLastKO, view,
-  setView, startSlowmo, slowmoRate, headRoom, slowmoZoom, slowmoView, stats
+  setView, worldAt, startSlowmo, slowmoRate, headRoom, slowmoZoom, slowmoView, stats
 };

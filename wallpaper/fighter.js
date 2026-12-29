@@ -15,7 +15,7 @@ import {
   fighters, shots, shake, setShake, hitStop, victoryOf, setLastKO, stats
 } from './world.js';
 import {
-  FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, inAir, span,
+  FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, catchAlt, inAir, span,
   fits, placeOn, stopAtEnds, ceilingOver, inLedge, ragOnLedge, driftReach, jumpAt
 } from './platforms.js';
 import {
@@ -38,6 +38,7 @@ import { colorOf } from './render.js';
 import { DrawnBody } from './motion.js';
 import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
 import { takeJoints, stepEase, snapJoints, keepTumble } from './ease.js';
+import { hang } from './drag.js';
 
 // ---------- Stickman ----------
 // From pose a to pose b, through via halfway where a move has one
@@ -93,7 +94,7 @@ const DASH_ENDS = { dash: 0, trailOn: false };
 // The states that cut a dodge short, so the rest of it (evade) does not hold the fighter rooted once
 // it is back on its feet (#752). A fall off a ledge ends it in updIdle; a jump, a block or a move of
 // its own leaves it on, and its time runs on meanwhile (update(), #786)
-const DODGE_ENDS = new Set(['hit', 'frozen', 'launched', 'thrown', 'fall', 'splat', 'down', 'ko']);
+const DODGE_ENDS = new Set(['hit', 'frozen', 'launched', 'thrown', 'grabbed', 'fall', 'splat', 'down', 'ko']);
 // What entering each state sets. On purpose, some fields carry on:
 // - launched: launch() turns the afterimages on after entering it, for a launch that is not quiet
 // - ko: the afterimages stay on through the knockout's flight, slow motion included (update())
@@ -106,7 +107,7 @@ const STATE_ENTER = {
   idle: { rot: 0, trailOn: false },
   air: { rot: 0 },
   attack: DASH_ENDS, block: DASH_ENDS, hit: DASH_ENDS, frozen: DASH_ENDS, launched: DASH_ENDS,
-  thrown: DASH_ENDS, fall: DASH_ENDS,
+  thrown: DASH_ENDS, grabbed: DASH_ENDS, fall: DASH_ENDS,
   splat: { trailOn: false },          // A wall stops the tumble's afterimages
   down: { trailOn: false },           // So does a landing that does not bounce
   getup: {},
@@ -182,7 +183,7 @@ class Fighter extends DrawnBody {
   place(J, fac = this.drawFacing()) {
     let px = 0, py = 0, ax = this.x, ay = groundY(this.z) - this.alt;
     if (this.state === 'thrown') { px = J.hip.x; py = J.hip.y; ax = this.th.hx; ay = this.th.hy; }
-    else if (this.state === 'launched' || this.state === 'splat' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }
+    else if (this.state === 'launched' || this.state === 'splat' || this.state === 'grabbed' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }
     else if (!this.aloft()) ay -= Math.abs(Math.sin(this.rot)) * 5;
     const c = Math.cos(this.rot), s = Math.sin(this.rot), W = {};
     for (const k in J) {
@@ -195,7 +196,7 @@ class Fighter extends DrawnBody {
     // So is a body frozen in the ice so held, and a wall runner turned sideways as its climb starts (#534)
     // A throw under a ledge has a low arc, and turns the body with its head to the floor (#908). A fall turns
     // it about its feet, so a leg up in a kick would swing under the floor (#926)
-    if (this.state === 'launched' || this.state === 'splat' || this.state === 'getup' || this.state === 'thrown' || this.state === 'fall' || (this.state === 'frozen' && this.iceHip) ||
+    if (this.state === 'launched' || this.state === 'splat' || this.state === 'grabbed' || this.state === 'getup' || this.state === 'thrown' || this.state === 'fall' || (this.state === 'frozen' && this.iceHip) ||
         (this.state === 'attack' && this.md && this.md.ph === 'climb' && this.move && this.move.type === 'wallrun')) {
       const fy = groundY(this.z) - (this.state === 'thrown' ? this.alt : this.surfaceAlt());
       let low = -Infinity;
@@ -293,6 +294,7 @@ class Fighter extends DrawnBody {
         return false;
       }
       case 'launched': this.updLaunched(dt); return false;
+      case 'grabbed': hang(this, dt); return false;
       case 'splat':
         lerpPose(this.pose, SPLAT, Math.min(1, dt * 20), this.pose);
         this.offWall();
@@ -1452,12 +1454,7 @@ class Fighter extends DrawnBody {
       this.alt = top;
       if (this.va > 0) { this.va = -this.va * 0.4; setShake(Math.max(shake, 5)); }
     }
-    let base = platformAlt(this.x, this.z, feet);
-    // A ledge shorter than the lying hip is from the feet (a side ledge at large figure sizes on a
-    // portrait screen) does not catch a tumbling body: lying on it, the body slides off an end at
-    // once (offLedge, #633), and with a side wall beside the other end that took the hip across the
-    // whole ledge in one step, past a body length (#625). It falls past to the floor instead.
-    if (base > 0) { const [a, b] = span(surfaceUnder(this.x, this.z, feet)); if (b - a < -fk(DOWN).hip.y) base = 0; }
+    const base = catchAlt(this.x, this.z, feet);
     if (this.alt <= base && this.va < 0) {
       this.alt = base;
       const gy = groundY(this.z) - base;

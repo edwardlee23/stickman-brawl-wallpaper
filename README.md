@@ -336,6 +336,18 @@ one are ignored.
 
 ![A click bursts and throws nearby fighters away](docs/images/click-blast.gif)
 
+### Drag to throw
+
+"Drag to throw", off by default, lets you pick a fighter up: press on it, drag
+it about, and let go to throw it as fast as you were moving it, or to set it
+down gently. A thrown fighter breaks props, splats against a wall and knocks
+over whoever it flies into, but nobody loses health, so it does not decide a
+round. While you hold a fighter nobody can hit it, and after five seconds it
+slips out of your grip. Knocked-out bodies cannot be picked up. With "Click to
+blast" on as well, a press on a fighter picks it up and any other press blasts.
+
+![A fighter is picked up, dragged about and thrown](docs/images/drag-throw.gif)
+
 ### In a browser
 
 To open it in a plain browser, serve the folder first with `node scripts/serve.mjs`

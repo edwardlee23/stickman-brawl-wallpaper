@@ -67,7 +67,7 @@ test('the list names only settings the panel has, with values it can take', () =
 
 // The fields scripts/settings-shots.mjs documents; a tile may set any of them but name, tiles
 // and secs, since a grid of tiles is one still (#468)
-const SHOT_FIELDS = ['name', 'seed', 'query', 'props', 'skip', 'ko', 'item', 'clicks', 'music', 'hour', 'picture', 'tiles', 'secs', 'shows'];
+const SHOT_FIELDS = ['name', 'seed', 'query', 'props', 'skip', 'ko', 'item', 'clicks', 'drag', 'music', 'hour', 'picture', 'tiles', 'secs', 'shows'];
 const TILE_FIELDS = SHOT_FIELDS.filter(k => !['name', 'tiles', 'secs', 'shows'].includes(k));
 // The move ids and item kinds main.js has, for the item and shows fields (#466)
 const MAIN = source;   // Every module, as the tests' loader runs them (#620)
@@ -111,12 +111,12 @@ function shotProblems(shot) {
     for (const id of s.moves || []) if (!MOVE_IDS.has(id)) out.push(name + ': shows: no move ' + id);
     for (const t of s.fx || []) if (!new RegExp("addFx\\(\\{ type: '" + t + "'").test(MAIN)) out.push(name + ': shows: no fx ' + t);
     if (s.item !== undefined && !ITEM_KINDS.includes(s.item)) out.push(name + ': shows: no item kind ' + s.item);
-    if (s.launched !== undefined && !(Number.isInteger(s.launched) && s.launched > 0 && shot.clicks)) out.push(name + ': shows: launched needs clicks and a count');
+    if (s.launched !== undefined && !(Number.isInteger(s.launched) && s.launched > 0 && (shot.clicks || shot.drag))) out.push(name + ': shows: launched needs clicks or a drag, and a count');
     if (s.ko !== undefined && s.ko !== true) out.push(name + ': shows: ko is true or left out');
     if (s.replay !== undefined && !(s.replay === true && shot.props?.knockoutreplay?.value === true)) out.push(name + ': shows: replay is true, with knockoutreplay on, or left out');
   }
-  for (const [t] of shot.clicks || []) {
-    if (!shot.secs || !(t >= 0 && t < shot.secs)) out.push(name + ': a click at ' + t + ' s is outside the ' + (shot.secs || 0) + ' s clip');
+  for (const [t] of [...(shot.clicks || []), ...(shot.drag || [])]) {
+    if (!shot.secs || !(t >= 0 && t < shot.secs)) out.push(name + ': a press, a drag or a release at ' + t + ' s is outside the ' + (shot.secs || 0) + ' s clip');
   }
   return out;
 }
@@ -170,6 +170,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'slow-motion': { ko: true },
     items: { item: 'bomb', moves: ['bomb'] },
     'click-blast': { launched: 1 },
+    'drag-throw': { launched: 1 },
     platforms: { hops: 3 },
     props: { fx: ['planks'] },
     weather: { moves: ['fireball'] },

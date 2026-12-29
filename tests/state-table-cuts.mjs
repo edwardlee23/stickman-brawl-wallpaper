@@ -36,7 +36,8 @@ export function cutTests(part, parts) {
         return src.replace('\nclass Fighter extends DrawnBody {', () => '\n' + cut + '\nclass Fighter extends DrawnBody {');
       };
       // The fights the soak runs, a minute each, until one breaks the rule: most do within seconds
-      for (const name of order) {
+      // Only the pointer brings a fighter into 'grabbed', so its cut starts with the cases that have one (#1063)
+      for (const name of cut.includes('grabbed') ? order.filter((n) => n.endsWith('drag')) : order) {
         const c = cases.find((d) => d.name === name);
         const fails = soak(c, { seed: 1, seconds: 60, only: ['state-fields'], max: 1, patch });
         if (fails.length) { assert.equal(fails[0].id, 'state-fields', describe(c, 1, fails[0])); return; }
