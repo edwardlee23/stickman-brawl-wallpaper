@@ -6,7 +6,7 @@
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
 import { clamp, ease, sgn, rand, pick } from './util.js';
-import { clonePose, lerpPose, armTo, DOWN, fk } from './skeleton.js';
+import { clonePose, lerpPose, armTo, turnedPose, DOWN, TUMBLE, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
@@ -62,9 +62,12 @@ const THROWS = {
   slam: { way: 1, far: 50, rise: 0, secs: 0.2, turn: -Math.PI / 2, slam: true },
 };
 const LIFT_UP = 0.45;       // The share of a lift's wind-up in which the body goes up; the rest it is held there
+const LIFT_REACH = 0.12;    // Seconds a lift's hands take to the body and, once it lies, back: put on it at once, they jumped an arm's length (#1101)
 const LIFT_HALF = 52;       // Half as long as a body held up level: it is kept this far from the walls
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
+// A body leaning more than this (radians) as its strike is stopped in the air is nearer to lying than to standing
+const TIPPED = Math.PI / 4;
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
 const BOSS_POISE = 0.8;
 
@@ -175,6 +178,20 @@ class HittingBody extends WalledBody {
     return null;
   }
 
+  // This fighter's strike is stopped, by one that meets it or by a parry: it reels for secs seconds, driven
+  // back at speed. A body tipped over in the air, as in a dropkick, has no feet under it to reel on: stood on
+  // them it rose to its full height up there. It drops from where it is, turned as it is, and lands lying (#1099)
+  stagger(secs, speed) {
+    const vx = -this.facing * speed, lean = this.pose.t, falls = this.aloft() && Math.abs(lean) > TIPPED;
+    this.clearMove(); this.chain = null; this.combo = 0;
+    if (!falls) { this.setState('hit'); this.dur = secs; this.vx = vx; return; }
+    // Its lean becomes the turn a tumble has, less what the tumble's own pose leans, so the back stays as it is
+    this.rot = lean - TUMBLE.t; this.pose = turnedPose(this.pose, this.rot);
+    const keep = keepTumble(this);
+    this.launch(vx, Math.min(this.va, 0), true); this.rotV = 0;
+    keep();
+  }
+
   // A block made in time turns att's strike aside at H: no damage, the attacker thrown off
   // balance, and this fighter strikes straight back with a martial-arts strike that reaches it
   parry(att, H) {
@@ -182,8 +199,7 @@ class HittingBody extends WalledBody {
     addFx({ type: 'ring', x: H.x, y: H.y, r0: 3, r1: 30, dur: 0.2, w: 2.5 });
     spawnSparks(H.x, H.y, '#ffffff', 10);
     sfx('block', H.x, 1.4); hitStop(0.06);
-    att.clearMove(); att.chain = null; att.combo = 0;
-    att.setState('hit'); att.dur = PARRY_STAGGER; att.vx = -att.facing * 90;
+    att.stagger(PARRY_STAGGER, 90);
     this.setState('idle');
     const dist = Math.abs(att.x - this.x);
     // The staggered attacker slides back and leans away, so a counter reaches past where it will
@@ -333,10 +349,13 @@ class HittingBody extends WalledBody {
   // of the screen, it is held only as high as there is room: it would come back down through the ledge (#528)
   carry(e) {
     const { wind } = this.move, { sh } = this.joints(), fac = this.drawFacing();
-    if (e.state !== 'thrown' || !(e.th.by === this || e.th.slam)) { this.md.held = null; return; }
-    if (e.th.by && this.st >= wind) this.throwAlong(e, THROWS.slam);
+    // ends: when the hands are off it, a moment after it has landed
+    const ends = wind + THROWS.slam.secs + LIFT_REACH;
+    const lies = this.st > wind && this.st < ends && (e.state === 'down' || e.state === 'ko');
+    if (!lies && !(e.state === 'thrown' && (e.th.by === this || e.th.slam))) { this.md.held = null; return; }
+    if (e.th?.by && this.st >= wind) this.throwAlong(e, THROWS.slam);
     const { th } = e;
-    if (th.by) {
+    if (th?.by) {
       const u = ease(Math.min(1, this.st / (wind * LIFT_UP))), feet = groundY(this.z) - this.alt;
       const x = clamp(this.x, LIFT_HALF, worldW - LIFT_HALF);
       const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));
@@ -344,8 +363,11 @@ class HittingBody extends WalledBody {
       e.alt = Math.max(0, groundY(e.z) - feet); e.rot = -Math.PI / 2 * u;   // One farther off stands on a floor drawn higher
       lerpPose(e.from, DOWN, u, e.pose);
     }
-    // A hand either side of its hip
-    for (const [k, off] of [['F', 9], ['B', -9]]) armTo(this.pose, k, (th.hx - sh.x) * fac + off, th.hy + 2 - sh.y);
+    // A hand either side of its hip. The arms leave the move's pose for it as the lift begins, and go back to that
+    // pose once the body lies, which can be under or behind a thrower with its face to a wall
+    const { pose } = this, own = clonePose(pose), hip = th ? { x: th.hx, y: th.hy } : e.W.hip;
+    for (const [k, off] of [['F', 9], ['B', -9]]) armTo(pose, k, (hip.x - sh.x) * fac + off, hip.y + 2 - sh.y);
+    lerpPose(own, pose, ease(clamp(Math.min(this.st, ends - this.st) / LIFT_REACH, 0, 1)), pose);
   }
 
   // Every loss of health goes through here: it restarts the round's time-out, which ends only a

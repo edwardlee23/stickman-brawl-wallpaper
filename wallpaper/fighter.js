@@ -95,6 +95,9 @@ const STATE_ENTER = {
 // How much sooner than others a boss strikes again; how many of the others go for it at once, and how far off
 // the rest wait
 const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
+// A body is on its back once its shoulders are within this of the surface under it: a thrower that kicks its
+// legs up has them 22 over it (#1100)
+const LAID_SH = 25;
 class Fighter extends HittingBody {
   constructor(id, x, z, team, hue) {
     super();
@@ -132,8 +135,12 @@ class Fighter extends HittingBody {
     this.state = next; this.st = 0;
   }
   get alive() { return this.state !== 'ko'; }
+  // Laid on its back by its own move (lies), which goes on: from then on it lies as one that is down (#1100)
+  get laid() {
+    return this.state === 'attack' && !!this.move.lies && !this.aloft() && fk(this.pose).sh.y > -LAID_SH;
+  }
   get hittable() {
-    if (this.invis) return false;
+    if (this.invis || this.laid) return false;
     // A fighter fading in behind its attacker from a substitution is not there to strike until it
     // has faded in (u_substitute): a strike crossing the spot it appeared at would flinch it there
     // in the same step, moving its body 60 or so in one step with no log to show for it (#643)
@@ -147,7 +154,7 @@ class Fighter extends HittingBody {
   taunting() {
     const t = this.target;
     return this.state === 'idle' && this.alive && !roundOver && !this.aloft() && Math.abs(this.vx) < 30 &&
-      !!t && t.alive && (t.state === 'down' || t.state === 'getup');
+      !!t && t.alive && (t.laid || t.state === 'down' || t.state === 'getup');
   }
   joints(pose = this.pose) {
     const J = fk(pose);
