@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60;
-const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, updateItems, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, MOVE_FIELDS, ELEMENT, sparks, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
+const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, fall, poseJoint, blastOn, ledgeBetween, inReach, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, updateItems, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, MOVE_FIELDS, ELEMENT, sparks, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
 
 // Two fighters facing each other gap apart; both are held where they are (a hit that lasts), so only
 // what the test does moves them. random 0.99: no jump, no dash, nobody heeds a bomb
@@ -292,6 +292,83 @@ test('a bomb is lobbed onto a ledge, moving or not, and goes off there', () => {
   }
 });
 
+// The left ledge of a world with Floating platforms on: its ends, and the altitude of its top at depth z
+const ledgeAt = (game, z) => { const { x0, x1, y } = game.platforms[0]; return { x0, x1, top: game.groundY(z) - y }; };
+test('a ledge between a bomb and a body stops the blast, and one on the bomb\'s side of it is thrown (#1042)', () => {
+  // At 200%, at the back of the floor: a ledge is low enough there for a bomb on the floor to reach a body on it.
+  // The height of the bomb and of the body's feet over the ledge's top, the body's x from the bomb's, and the
+  // bomb's x from the ledge's right end
+  for (const [name, bomb, feet, dx, from, thrown] of [
+    ['on it, one beside it', 0, 0, 30, -60, true], ['on it, one in the air over it', 0, 30, 30, -60, true],
+    ['on it, one under it', 0, 'floor', 0, -60, false], ['on it, one in the air under it', 0, -20, 30, -60, false],
+    ['on it, one under and past its end', 0, 'floor', 70, -10, false],
+    ['under it, one on it', 'floor', 0, 20, -60, false], ['under it, one in the air under it', 'floor', -20, 30, -60, true],
+    ['under it, one jumping over it', 'floor', 3, 10, -60, false], ['under it, one on the floor', 'floor', 'floor', 30, -60, true],
+    ['on the floor past its end, one on it', 'floor', 0, -20, 15, false],
+    ['on the floor past its end, one in the air past it too', 'floor', 3, -10, 30, true],
+  ]) {
+    const { game, M, a, e } = load({ properties: { platforms: true, figurescale: 200 } }), { x1, top } = ledgeAt(game, 0);
+    const alt = h => (h === 'floor' ? 0 : top + h), x = x1 + from;
+    put(a, { x: 500 }); put(e, { x: x + dx, z: 0, alt: alt(feet) });
+    const it = lay(game, a, x, { z: 0, alt: alt(bomb) }), c = e.bodyPoint();
+    assert.ok(Math.hypot(c.x - x, c.y - (game.groundY(0) - it.alt)) < M.REACH.bomb.radius, name + ': out of reach anyway');
+    game.update(DT);
+    assert.equal(e.hp < 100, thrown, name);
+  }
+});
+
+test('a ledge is between two feet only from its top down, and to its very ends (#1042)', () => {
+  const { game, M } = load({ properties: { platforms: true } }), { x0, x1, y } = game.platforms[0];
+  const both = (A, B) => { assert.equal(M.ledgeBetween(A, B), M.ledgeBetween(B, A)); return M.ledgeBetween(A, B); };
+  for (const [end, out] of [[x0, -1], [x1, 1]]) {
+    assert.ok(both({ x: end, y }, { x: end + 50 * out, y: y + 50 }), 'standing at the end');
+    assert.ok(!both({ x: end + 0.1 * out, y }, { x: end + 50 * out, y: y + 50 }));
+    // The line from 40 over it to 40 under it goes through it halfway
+    assert.ok(both({ x: end + 29 * out, y: y - 40 }, { x: end - 31 * out, y: y + 40 }));
+    assert.ok(!both({ x: end + 31 * out, y: y - 40 }, { x: end - 29 * out, y: y + 40 }));
+  }
+  const x = (x0 + x1) / 2;
+  // Within half a unit of its top is on it, as everywhere else
+  assert.ok(!both({ x, y }, { x: x + 9, y: y + 0.5 }));
+  assert.ok(both({ x, y: y + 0.5 }, { x: x + 9, y: y + 0.6 }));
+  assert.ok(!both({ x, y: y + 0.6 }, { x: x + 9, y: y + 60 }));
+});
+
+test('a blast goes through no ledge to a prop or a knocked-out body, and reaches those on its side (#1042)', () => {
+  for (const onLedge of [true, false]) {
+    const { game, M, a, e } = load({ search: '?count=3&mode=ffa', properties: { platforms: true, props: true } }), { x0, x1, top } = ledgeAt(game, 50), x = (x0 + x1) / 2;
+    game.fighters.forEach(f => put(f, { x: 1000 }));
+    game.props.length = 0;
+    M.addProp('crate', game.platforms[0], 1, x + 40, 50); M.addProp('barrel', M.FLOOR, 1, x + 40, 50);
+    // One body lies on the ledge, one under it on the floor
+    const c = game.fighters[2];
+    put(e, { x: x - 40, alt: top }); put(c, { x: x - 40 });
+    for (const f of [e, c]) { f.ko(0, 0); for (const o of Object.values(f.rag.pts)) { o.x = o.px = x - 40; o.y = o.py = game.groundY(50) - f.alt - 5; } f.rag.age = 20; }
+    lay(game, a, x, { alt: onLedge ? top : 0 });
+    M.explode(game.items[0]);
+    assert.deepEqual([...game.props].map(p => p.kind), [onLedge ? 'barrel' : 'crate']);
+    const pushed = f => Object.values(f.rag.pts).some(o => o.px !== o.x || o.py !== o.y);
+    assert.deepEqual([pushed(e), pushed(c)], [onLedge, !onLedge]);
+  }
+});
+
+test('no bomb is thrown that would come down on another surface than its target\'s (#1042)', () => {
+  let same = 0, other = 0;
+  for (const figurescale of [100, 200]) for (const from of [-280, -200, -130, 130, 200, 280]) for (let k = 0; k <= 10; k++) for (const over of [0, 60]) {
+    const { game, M, a, e } = load({ properties: { platforms: true, figurescale } }), p = game.platforms[0];
+    put(e, { x: p.x0 - 30 + (p.x1 - p.x0 + 60) * k / 10, alt: over && game.groundY(50) - p.y + over }); put(a, { x: e.x + from, facing: -Math.sign(from), target: e });
+    if (a.x < 20 || a.x > game.worldW - 20) continue;
+    const it = M.lob(a, e, M.poseJoint(a, ...M.REACH.bomb.aims[0].slice(0, 2)));
+    while (!it.rest) M.fall(it, DT);
+    // One in the air is over the ledge when its feet are
+    const under = over && e.x >= p.x0 && e.x <= p.x1 ? p : M.FLOOR, lands = M.surfaceOf(it) === under;
+    if (lands) same++; else other++;
+    if (!lands) assert.ok(!M.inReach(a, M.BOMB, e), 'thrown from ' + a.x + ' at ' + e.x + ', size ' + figurescale + ', ' + over + ' up');
+    else if (!over) assert.ok(M.inReach(a, M.BOMB, e), 'not thrown from ' + a.x + ' at ' + e.x + ', size ' + figurescale);
+  }
+  assert.ok(same > 20 && other > 10, same + ' come down there, ' + other + ' elsewhere');
+});
+
 test('a bomb beside a wall stays inside it, and throws its target against it', () => {
   const { game, M, a, e } = load();
   put(e, { x: M.WALL + 6, target: a }); put(a, { x: 220, facing: -1, target: e, held: { kind: 'bomb' } });
@@ -377,11 +454,14 @@ test('a bomb and a hammer go with a knockout', () => {
 });
 
 test('a blast pushes a knocked-out body near it as a click does', () => {
-  const { game, a, e } = load({ search: '?count=3&mode=ffa' });
+  const { game, M, a, e } = load({ search: '?count=3&mode=ffa' });
   e.ko(0, 0);
   run(game, 3);
   const x = e.rag.pts.hip.x;
-  lay(game, a, x - 40);
+  lay(game, a, x - 40, { z: e.z + M.REACH.bomb.depth + 1 });
+  run(game, 0.5);
+  assert.ok(Math.abs(e.rag.pts.hip.x - x) < 1, 'too deep to reach');
+  lay(game, a, x - 40, { z: e.z });
   run(game, 0.5);
   assert.ok(e.rag.pts.hip.x > x + 20, 'moved by ' + (e.rag.pts.hip.x - x));
 });

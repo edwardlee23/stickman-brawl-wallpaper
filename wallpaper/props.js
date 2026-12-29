@@ -4,7 +4,7 @@ import { clamp, approach, sgn, fxRand, rand } from './util.js';
 import { L } from './skeleton.js';
 import { WOOD } from './moves.js';
 import { ctx, worldW, DEPTH, groundY, fighters, stats } from './world.js';
-import { FLOOR, isFloor, surfaceOf, surfaceUnder, topY, span, fits, placeOn, chipLand, ledges } from './platforms.js';
+import { FLOOR, isFloor, surfaceOf, surfaceUnder, topY, span, fits, placeOn, ledgeBetween, chipLand, ledges } from './platforms.js';
 import { spawnSparks, addFx, dust, debris } from './fx.js';
 import { sfx } from './sound.js';
 import { items, itemHalf } from './items.js';
@@ -131,9 +131,11 @@ function breakProp(p, dir) {
   sfx('boom', p.x, 0.5);
   stats.props = (stats.props || 0) + 1;
 }
-// A blast at x, y and depth z breaks every prop whose middle its reach R (radius, depth) takes in
+// A blast at x, y and depth z breaks every prop whose middle its reach R (radius, depth) takes in, with no
+// ledge between (#1042)
 function breakPropsNear(x, y, z, R) {
-  for (const p of props.filter(p => Math.abs(p.z - z) <= R.depth && Math.hypot(p.x - x, propBase(p) - p.h / 2 - y) < R.radius)) breakProp(p, sgn(p.x - x));
+  for (const p of props.filter(p => Math.abs(p.z - z) <= R.depth && Math.hypot(p.x - x, propBase(p) - p.h / 2 - y) < R.radius &&
+    !ledgeBetween({ x, y }, { x: p.x, y: propBase(p) }))) breakProp(p, sgn(p.x - x));
 }
 // A hit of dmg on prop p (it has 2): a crack, or the break
 function hitProp(p, dmg, dir) {
