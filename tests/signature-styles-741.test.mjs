@@ -113,10 +113,10 @@ test('a style turned off in mid-fight is dealt again to the fighters who had it,
 test('each fighter picks its main style clearly more often than the others do, and still picks other styles (#741)', () => {
   // picks[main][style]: the moves fighters of that main style started, reactions left out
   const picks = Object.fromEntries(STYLES.map(s => [s, Object.fromEntries(STYLES.map(t => [t, 0]))]));
-  // Three seeds tell the styles apart, but not Specials, which every fighter picks often: over 24 seeds it
-  // is about 0.35 of its own fighter's moves and 0.28 of the others', and in any three of them the two can
-  // come out level (#1013). The next test compares its exact shares
-  for (const seed of [1, 2, 3]) {
+  // Six seeds tell the styles apart, where three left Capoeira, 0.27 to 0.07 over 24 seeds, at 0.20 to 0.10 once.
+  // They do not tell Specials, which every fighter picks often: over 24 seeds it is about 0.35 of its own
+  // fighter's moves and 0.28 of the others', and in a few of them the two can come out level (#1013). The next test compares its exact shares
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
     const { game } = load({ seed, count: STYLES.length, props: SIGNED }), was = new WeakMap();
     for (let i = 0; i < 60 * 150; i++) {
       game.update(DT);

@@ -90,9 +90,9 @@ test('#897: a spinning move is drawn turning into its strike, not mirrored', () 
 });
 
 test('#898: head gear turns round over 0.1 s where an ease mirrors the way a body is held', () => {
-  const game = load({ random: lcg(7), search: '?count=4&mode=ffa' }), prev = new Map();
   let flips = 0;
-  for (let i = 0; i < 60 * 60; i++) {
+  // A minute has 3 flips or so, and some have none: four of them
+  for (const seed of [7, 8, 9, 10]) for (let i = 0, prev = new Map(), game = load({ random: lcg(seed), search: '?count=4&mode=ffa' }); i < 60 * 60; i++) {
     game.update(DT);
     for (const f of game.fighters) {
       if (!f.W) continue;   // New in a round begun this step, not yet placed

@@ -213,8 +213,9 @@ test('the boss takes most hits on its feet without a flinch, and the others go i
 });
 
 test('the boss wins a fair share of its rounds, against one and against many', () => {
-  // A boss's first round is its strongest: it wins about three of four with 8, so few rounds may all be its own
-  for (const [count, rounds] of [[2, 12], [4, 8], [8, 12]]) {
+  // A boss's first round is its strongest: it wins about four of five with 8 (97 of 120), so 12 rounds are all
+  // its own once in fifteen shifts of the random sequence, and 24 once in two hundred
+  for (const [count, rounds] of [[2, 12], [4, 8], [8, 24]]) {
     let wins = 0;
     for (let seed = 1; seed <= rounds; seed++) {
       const game = boss(count, { seed: seed * 104 }), b = bossOf(game);
