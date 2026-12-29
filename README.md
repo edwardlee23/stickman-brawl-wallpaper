@@ -212,6 +212,10 @@ fights next.
 "3 teams" and "4 teams" they play as "Normal". A tournament of two teams would
 be a single match, and Wallpaper Engine cannot hide one choice of a list, so
 "Tournament" stays in the list there.
+"Random" plays one of these rules for a while, then draws another: two rounds of
+"Normal", "King", "Boss" or "Ladder", three of "Survival", or a "Tournament" up to
+its champion. A round that times out is played again and does not count, and the
+score goes on. In teams it switches between "Normal" and "Survival".
 
 ![King: the crowned fighter everyone goes after first](docs/images/king.png)
 ![Boss: one fighter with horns against all the others](docs/images/boss.png)

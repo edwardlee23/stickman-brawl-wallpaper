@@ -53,7 +53,8 @@
 					{ "label" : "ui_roundrules_boss", "value" : "boss" },
 					{ "label" : "ui_roundrules_ladder", "value" : "ladder" },
 					{ "label" : "ui_roundrules_survival", "value" : "survival" },
-					{ "label" : "ui_roundrules_tournament", "value" : "tournament" }
+					{ "label" : "ui_roundrules_tournament", "value" : "tournament" },
+					{ "label" : "ui_roundrules_random", "value" : "random" }
 				]
 			},
 			"gamespeed" :
@@ -157,6 +158,7 @@
 				"ui_roundrules_ladder" : "Ladder",
 				"ui_roundrules_survival" : "Survival",
 				"ui_roundrules_tournament" : "Tournament",
+				"ui_roundrules_random" : "Random",
 				"ui_gamespeed" : "Speed (%)",
 				"ui_figurescale" : "Figure size (%)",
 				"ui_signaturestyles" : "Signature styles",
@@ -220,6 +222,7 @@
 				"ui_roundrules_ladder" : "車輪戰",
 				"ui_roundrules_survival" : "生存",
 				"ui_roundrules_tournament" : "淘汰賽",
+				"ui_roundrules_random" : "隨機",
 				"ui_gamespeed" : "速度 (%)",
 				"ui_figurescale" : "火柴人大小 (%)",
 				"ui_signaturestyles" : "專屬流派",
@@ -283,6 +286,7 @@
 				"ui_roundrules_ladder" : "车轮战",
 				"ui_roundrules_survival" : "生存",
 				"ui_roundrules_tournament" : "淘汰赛",
+				"ui_roundrules_random" : "随机",
 				"ui_gamespeed" : "速度 (%)",
 				"ui_figurescale" : "火柴人大小 (%)",
 				"ui_signaturestyles" : "专属流派",
@@ -346,6 +350,7 @@
 				"ui_roundrules_ladder" : "勝ち抜き戦",
 				"ui_roundrules_survival" : "サバイバル",
 				"ui_roundrules_tournament" : "トーナメント",
+				"ui_roundrules_random" : "ランダム",
 				"ui_gamespeed" : "速度 (%)",
 				"ui_figurescale" : "棒人間の大きさ (%)",
 				"ui_signaturestyles" : "得意流派",
