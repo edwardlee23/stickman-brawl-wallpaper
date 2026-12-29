@@ -454,11 +454,14 @@ test('a bomb and a hammer go with a knockout', () => {
 });
 
 test('a blast pushes a knocked-out body near it as a click does', () => {
-  const { game, a, e } = load({ search: '?count=3&mode=ffa' });
+  const { game, M, a, e } = load({ search: '?count=3&mode=ffa' });
   e.ko(0, 0);
   run(game, 3);
   const x = e.rag.pts.hip.x;
-  lay(game, a, x - 40);
+  lay(game, a, x - 40, { z: e.z + M.REACH.bomb.depth + 1 });
+  run(game, 0.5);
+  assert.ok(Math.abs(e.rag.pts.hip.x - x) < 1, 'too deep to reach');
+  lay(game, a, x - 40, { z: e.z });
   run(game, 0.5);
   assert.ok(e.rag.pts.hip.x > x + 20, 'moved by ' + (e.rag.pts.hip.x - x));
 });
