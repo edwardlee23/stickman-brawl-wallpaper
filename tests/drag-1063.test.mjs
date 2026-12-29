@@ -7,7 +7,7 @@ import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60, MOST = 1100;
 const v = o => Object.fromEntries(Object.entries(o).map(([k, value]) => [k, { value }]));
-const EXPOSE = 'window.__in = { get hold() { return hold; }, get roundOver() { return roundOver; }, setFreeze, setSlowmoT, startReplay, replay, props, sparks, HAND_MOST, flungHits, get flung() { return flung; }, get S() { return S; }, get worldH() { return worldH; } };';
+const EXPOSE = 'window.__in = { get hold() { return hold; }, get roundOver() { return roundOver; }, setFreeze, setSlowmoT, startReplay, replay, props, sparks, catchAlt, HAND_MOST, flungHits, get flung() { return flung; }, get S() { return S; }, get worldH() { return worldH; } };';
 
 // Two fighters on the floor well apart, both held off from acting, and a pointer in world units. frame(ms) runs
 // the main loop, step() one step of the fight alone
@@ -509,4 +509,13 @@ test('a hold ends on the step its time is up, and a throw is over with its round
   q.in.flungHits();
   assert.notEqual(n.state, 'launched');
   assert.equal(q.in.flung.length, 0);
+});
+
+test('a ledge shorter than a lying body catches no body held by its hip, and a longer one does (#1063)', () => {
+  const w = load({ properties: { platforms: true } }), p = w.game.platforms[0], up = w.game.groundY(60) - p.y;
+  const at = () => w.in.catchAlt(p.x0 + 5, 60, p.y - 10);
+  assert.equal(at(), up);
+  p.x1 = p.x0 + 20;
+  assert.equal(at(), 0);
+  assert.equal(w.in.catchAlt(p.x0 - 50, 60, p.y - 10), 0, 'beside it is the floor');
 });
