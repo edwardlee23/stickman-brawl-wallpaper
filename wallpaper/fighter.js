@@ -4,7 +4,7 @@
 import { cfg } from './config.js';
 import { clamp, approach, ease, easeOut, sgn, rand, pick, mid } from './util.js';
 import {
-  L, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORIES, AIR, TUMBLE, SPLAT, fk, walkPose
+  L, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, LAID, SWEPT, CROUCH, VICTORIES, AIR, TUMBLE, SPLAT, fk, walkPose
 } from './skeleton.js';
 import {
   MOVES, SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, FOLLOW,
@@ -15,7 +15,7 @@ import {
   victoryOf, setLastKO, stats
 } from './world.js';
 import {
-  FLOOR, platformAt, ledgeOf, surfaceOf, topY, platformAlt, catchAlt, inAir, span, fits, placeOn,
+  FLOOR, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, catchAlt, inAir, span, fits, placeOn,
   ragOnLedge, jumpAt
 } from './platforms.js';
 import {
@@ -108,7 +108,7 @@ class Fighter extends HittingBody {
     this.flash = 0; this.hitDone = false; this.prevHP = null; this.juggle = 0; this.dashed = false; this.dj = false;
     this.struck = [];                     // What its special hit in this step, until it lands (strike)
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
-    this.th = null; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
+    this.th = null; this.swept = false; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.ease = null; this.drawn = null;  // The ease of its joints under way, and how the last step left it (ease.js)
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
@@ -216,7 +216,7 @@ class Fighter extends HittingBody {
       case 'fall': {
         const u = Math.min(1, this.st / this.dur);
         this.rot = this.fallSign * Math.PI / 2 * u * u;
-        lerpPose(this.from, DOWN, ease(u), this.pose);
+        lerpVia(this.from, this.swept && SWEPT, DOWN, ease(u), this.pose);
         // A fighter reaped or taken down in mid-air (by a grabber on a ledge beside it) lands
         // before the fall ends, so the quake is on the surface it lands on, not in the air (#585)
         if (u >= 1 && !this.aloft()) {
@@ -251,13 +251,17 @@ class Fighter extends HittingBody {
         break;
       }
       case 'thrown': {
-        const th = this.th, u = Math.min(1, this.st / th.dur), e = ease(u);
+        const th = this.th;
+        // Held up by a thrower, which moves it (carry()): let go of, it drops from where it is
+        if (th.by) { if (th.by.md?.held !== this) this.slip(); return false; }
+        // Slammed down it lands at its fastest; an arc slows into the ground
+        const u = Math.min(1, this.st / th.dur), e = th.slam ? u * u : ease(u);
         th.hx = th.hx0 + (th.hx1 - th.hx0) * e;
         th.hy = th.hy0 + (th.hy1 - th.hy0) * e - Math.sin(Math.PI * u) * th.arc;
-        this.rot = 1.5 * Math.PI * e;
+        this.rot = th.rot0 + (th.turn - th.rot0) * e;
         lerpPose(this.from, DOWN, Math.min(1, u * 1.5), this.pose);
         if (u >= 1) {
-          quake(th.hx, groundY(this.z) - this.alt, 90, groundY(this.z));
+          quake(th.hx, groundY(this.z) - this.alt, th.slam ? 140 : 90, groundY(this.z));
           impact(th.hx, groundY(this.z) - this.alt - 6, true);
           this.rot = -Math.PI / 2; this.fallSign = -1;
           this.x = placeOn(FLOOR, th.hx1 + this.facing * th.lie);
@@ -665,8 +669,11 @@ class Fighter extends HittingBody {
   endMove() {
     this.poofClones();
     if (this.move && !this.move.type && !this.hitDone) { stats.whiff++; sfx('whiff', this.x); }
+    const lies = this.move && this.move.lies;
     this.clearMove(true);
-    this.setState(this.aloft() ? 'air' : 'idle'); this.vz = 0;
+    this.vz = 0;
+    if (lies) { this.lie(-1, lies); return; }   // On its back, its hip where LAID has it
+    this.setState(this.aloft() ? 'air' : 'idle');
     this.rest();
   }
   // The wait before its next move, after one of its own has ended or clashed
@@ -683,12 +690,13 @@ class Fighter extends HittingBody {
     const st = this.st, T1 = m.wind, T2 = T1 + m.act, T3 = T2 + m.rec;
     // Once the impact has carried through, a combo cuts the recovery short with its next strike
     if (this.chain && st >= T2 + m.rec * FOLLOW && this.chainOn()) return;
-    if (st < T1) lerpVia(this.from, m.V, m.W, ease(st / T1), this.pose);
+    if (st < T1) lerpVia(this.from, m.U || m.V, m.W, ease(st / T1), this.pose);
     else if (st < T2) lerpPose(m.W, m.A, easeOut(Math.min(1, (st - T1) / (m.act * 0.5))), this.pose);
     else if (st < T2 + m.rec * FOLLOW) lerpPose(m.A, m.F, easeOut((st - T2) / (m.rec * FOLLOW)), this.pose);
-    else if (st < T3) lerpVia(m.F, m.V, GUARD, ease((st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW))), this.pose);
+    else if (st < T3 || (m.lies && this.aloft())) lerpVia(m.F, m.V, m.lies ? LAID : GUARD, ease(Math.min(1, (st - T2 - m.rec * FOLLOW) / (m.rec * (1 - FOLLOW)))), this.pose);
     else { this.endMove(); return; }
-    this.spin = !!m.spin && st >= T1 && st < T2 + m.rec * 0.5;
+    if (this.md.held) this.carry(this.md.held);
+    this.spin = !!m.spin && !this.md.turned && st >= T1 && st < T2 + m.rec * 0.5;
     if (m.spin && st < T1) this.spinRoom(m, dt / (T1 - st + dt));
     this.handRoom(m, dt / (Math.max(0, T1 / 2 - st) + dt));
     // The stomp's foot comes down halfway through its active time: the floor shakes and dust flies (#622)
@@ -700,12 +708,16 @@ class Fighter extends HittingBody {
         setShake(Math.max(shake, 5));
       }
     }
+    if (m.hop && this.md.hopAlt === undefined && st >= T1 * 0.6) {
+      this.md.hopAlt = this.alt; this.va = m.hop;
+      dust(this.x, groundY(this.z) - this.alt, 4);
+    }
     if (st < T2) this.vx = this.facing * m.lunge * 1.4 / T2;
     else this.vx = approach(this.vx, 0, 500 * dt);
     this.vz = approach(this.vz, 0, 300 * dt);
     // The lunge stops at its ledge's ends, as the casts' leftover speed does (#383, #505), or it
-    // carries the fighter off the end in mid-strike (#629)
-    this.keepOnLedge(this.standingLedge(), dt);
+    // carries the fighter off the end in mid-strike (#629). Over it in a hop too, which comes down on it
+    this.keepOnLedge(m.hop ? surfaceUnder(this.x, this.z, groundY(this.z) - this.alt) : this.standingLedge(), dt);
   }
 
   bodyPoint() { return this.W ? mid(this.W.sh, this.W.hip) : { x: this.x, y: groundY(this.z) - this.alt - 50 }; }
@@ -874,18 +886,32 @@ class Fighter extends HittingBody {
       } else {
         const r = ((this.rot % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const fs = r < Math.PI ? 1 : -1;
-        this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
-        // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
-        this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);
-        this.vx = 0; this.va = 0; this.setState('down'); this.downDur = rand(0.6, 1.2);
+        this.lie(fs, rand(0.6, 1.2));
         spawnSparks(this.x, gy, 'rgba(200,200,200,0.6)', 8, true);
         if (this.hp <= 0) this.koPending = true;
       }
     }
   }
 
-  knockDown(dir, dur) {
-    this.clearMove(); this.setState('fall'); this.dur = dur; this.from = clonePose(this.pose);
+  // Lies down where its hip is, on the side fs (1: on its front, -1: on its back), for secs seconds
+  lie(fs, secs) {
+    this.fallSign = fs; this.rot = fs * Math.PI / 2; this.pose = clonePose(DOWN);
+    // Sliding on landing, stays on the platform it landed on rather than slide off its end lying down
+    this.x = placeOn(ledgeOf(this), this.x - fs * this.facing * 44);
+    this.vx = 0; this.va = 0; this.setState('down'); this.downDur = secs;
+  }
+
+  // A body held up falls out of its thrower's hands, from where it hangs and turned as it is
+  slip() {
+    const { hip } = this.joints();
+    this.th = null;
+    this.launch(0, 0, true);
+    this.holdAt(hip);
+  }
+
+  // swept: a foot is taken from under it, and flies up as it falls
+  knockDown(dir, dur, swept = false) {
+    this.clearMove(); this.setState('fall'); this.dur = dur; this.swept = swept; this.from = clonePose(this.pose);
     this.fallSign = this.facing === -dir ? -1 : 1;     // Facing the attacker means falling backward
   }
 

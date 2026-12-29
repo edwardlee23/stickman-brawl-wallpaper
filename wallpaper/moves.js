@@ -44,19 +44,49 @@ const MOVES = [
     W: { t: -0.35, lF: 2.7, kF: 0.05, aF: 0.7, eF: 1.5 }, A: { t: 0.1, lF: 1.0, kF: 0, aF: 0.9, eF: 1.6 },
     F: { t: 0.25, lF: 0.75, kF: -0.15, aF: 0.8, eF: 1.7, lB: -0.45, kB: -0.45 } },
 
-  { id: 'seoinage', style: 'judo', grab: 'over', spin: true, reach: 26, wind: 0.16, act: 0.25, rec: 0.35, dmg: 14, lunge: 10, w: 2,
+  { id: 'seoinage', style: 'judo', grab: 'over', spin: true, reach: 26, wind: 0.16, act: 0.25, rec: 0.35, dmg: 14, lunge: 10, w: 0.7,
     W: { t: 0.25, aF: 1.5, eF: 0.4, aB: 1.55, eB: 0.3, lF: 0.4, kF: -0.5 }, A: { t: 1.1, lF: 0.5, kF: -1.1, lB: -0.15, kB: -1.1, aF: 2.5, eF: 0.9, aB: 2.7, eB: 0.8 },
     F: { t: 1.25, lF: 0.55, kF: -1.0, lB: -0.1, kB: -1.0, aF: 2.1, eF: 1.0, aB: 2.3, eB: 0.9 } },
-  { id: 'osotogari', style: 'judo', grab: 'reap', reach: 24, wind: 0.14, act: 0.14, rec: 0.25, dmg: 10, lunge: 12, w: 2,
+  { id: 'osotogari', style: 'judo', grab: 'reap', reach: 24, wind: 0.14, act: 0.14, rec: 0.25, dmg: 10, lunge: 12, w: 0.7,
     W: { t: 0.2, aF: 1.5, eF: 0.4, aB: 1.4, eB: 0.5, lB: 1.3, kB: -0.3 }, A: { t: 0.75, lB: -1.3, kB: 0.1, lF: 0.3, kF: -0.4, aF: 1.7, eF: 0.3, aB: 1.6, eB: 0.3 },
     F: { t: 0.9, lB: -1.5, kB: 0.05, lF: 0.35, kF: -0.5, aF: 1.5, eF: 0.35, aB: 1.4, eB: 0.35 } },
+  // Three more (#1092). The foot sweep (deashibarai) takes the leading leg from under its target, which falls
+  // where it stands (trip), or reels into a throw. For the hip throw (haraigoshi) the thrower turns its back in
+  // and stays turned (turns), so the body wheeled over its hip lands in front of it. For the sacrifice
+  // throw (tomoenage) it drops onto its own back, and lies there a moment (lies, in seconds), hit or miss
+  { id: 'deashibarai', style: 'judo', hit: 'fF', trip: true, wind: 0.12, act: 0.12, rec: 0.2, dmg: 4, push: 15, lunge: 8, kd: 0.25, w: 1.1,
+    W: { t: 0.05, aF: 1.4, eF: 0.5, aB: 1.2, eB: 0.8, lF: -0.35, kF: -0.7, lB: -0.05, kB: -0.25 }, A: { t: -0.15, aF: 1.35, eF: 0.35, aB: 1.15, eB: 0.6, lF: 0.8, kF: 0, lB: 0.3, kB: -0.75 },
+    F: { t: -0.2, aF: 1.1, eF: 0.6, aB: 0.9, eB: 0.8, lF: 1.1, kF: 0, lB: 0.3, kB: -0.75 } },
+  { id: 'haraigoshi', style: 'judo', grab: 'wheel', turns: true, spin: true, reach: 26, wind: 0.16, act: 0.3, rec: 0.4, dmg: 12, lunge: 10, w: 0.8,
+    W: { t: 0.3, aF: 1.5, eF: 0.4, aB: -0.9, eB: -0.3, lF: 0.35, kF: -0.6, lB: -0.2, kB: -0.5 }, A: { t: 1.15, aF: 1.3, eF: 0.4, aB: 0.9, eB: 0.5, lF: 0.1, kF: -0.25, lB: -1.75, kB: 0 },
+    F: { t: 1.45, aF: 0.9, eF: 0.3, aB: 0.6, eB: 0.3, lF: 0.1, kF: -0.3, lB: -2.1, kB: 0 } },
+  { id: 'tomoenage', style: 'judo', grab: 'sacrifice', lies: 0.5, reach: 28, wind: 0.2, act: 0.3, rec: 0.5, dmg: 13, lunge: 12, w: 0.7,
+    W: { t: -0.35, aF: 1.5, eF: 0.2, aB: 1.4, eB: 0.3, lF: 1.7, kF: -1.6, lB: 0.75, kB: -1.7 }, A: { t: -1.35, aF: 2.4, eF: 0.2, aB: 2.2, eB: 0.4, lF: 2.8, kF: 0, lB: 1.9, kB: -1.7 },
+    F: { t: -1.45, aF: 3.0, eF: 0.1, aB: 2.8, eB: 0.3, lF: 3.6, kF: 0, lB: 2.0, kB: -1.8 } },
 
-  { id: 'doubleleg', style: 'wrestling', grab: 'takedown', reach: 26, wind: 0.12, act: 0.2, rec: 0.45, dmg: 9, lunge: 34, w: 2,
+  { id: 'doubleleg', style: 'wrestling', grab: 'takedown', reach: 26, wind: 0.12, act: 0.2, rec: 0.45, dmg: 9, lunge: 34, w: 0.6,
     W: { t: 0.55, lF: 0.9, kF: -1.7, lB: -0.5, kB: -1.3, aF: 1.2, eF: 0.6, aB: 1.0, eB: 0.6 }, A: { t: 1.25, lF: 1.15, kF: -1.9, lB: -1.2, kB: -0.2, aF: 1.5, eF: 0.25, aB: 1.4, eB: 0.35 },
     F: { t: 1.35, lF: 1.2, kF: -1.95, lB: -1.4, kB: -0.15, aF: 1.65, eF: 0.3, aB: 1.55, eB: 0.4 } },
-  { id: 'suplex', style: 'wrestling', grab: 'over', reach: 22, wind: 0.16, act: 0.25, rec: 0.4, dmg: 15, lunge: 8, w: 1.5,
+  { id: 'suplex', style: 'wrestling', grab: 'over', reach: 22, wind: 0.16, act: 0.25, rec: 0.4, dmg: 15, lunge: 8, w: 0.6,
     W: { t: 0.3, aF: 1.4, eF: 0.5, aB: 1.4, eB: 0.5, lF: 0.5, kF: -0.8, lB: -0.4, kB: -0.6 }, A: { t: -1.25, aF: 2.6, eF: 0.6, aB: 2.7, eB: 0.5, lF: 0.5, kF: -0.8, lB: -0.4, kB: -0.6 },
     F: { t: -1.4, aF: 2.85, eF: 0.5, aB: 2.95, eB: 0.4, lF: 0.5, kF: -0.8, lB: -0.4, kB: -0.6 } },
+  // Three more (#1092). The lariat runs in (U is a stride on the way to W) and turns its target over
+  // backward by the neck (flip). The dropkick jumps (hop, its speed) and drives both feet out with the body level, and lands
+  // on its back (lies), hit or miss. The bodyslam's target is lifted and slammed by the move under lift,
+  // which takes over once the thrower has hold of it
+  { id: 'lariat', style: 'wrestling', hit: 'hF', limb: ['hF', 'eF', 'sh'], flip: true, near: 76, far: 104, wind: 0.26, act: 0.14, rec: 0.3, dmg: 10, push: 10, lunge: 46, kd: 0.5, w: 0.9,
+    U: { t: 0.35, aF: -0.7, eF: 0.4, aB: 0.9, eB: 1.5, lF: -0.7, kF: -0.7, lB: 0.8, kB: -0.6 },
+    W: { t: 0.3, aF: 1.35, eF: 0.1, aB: 0.3, eB: 1.6, lF: 0.8, kF: -0.6, lB: -0.7, kB: -0.6 }, A: { t: 0.15, aF: 1.82, eF: 0, aB: -0.7, eB: 0.8, lF: 0.2, kF: -0.5, lB: -0.3, kB: -0.8 },
+    F: { t: 0.4, aF: 2.05, eF: 0.1, aB: -0.9, eB: 0.8, lF: 0.8, kF: -0.6, lB: -1.0, kB: -0.05 } },
+  { id: 'dropkick', style: 'wrestling', hit: 'fF', limb: ['fF', 'kF'], hop: 325, lies: 0.35, near: 66, far: 94, wind: 0.24, act: 0.16, rec: 0.3, dmg: 11, push: 90, lunge: 42, kd: 0.45, w: 0.8,
+    U: { t: 0.1, aF: 1.0, eF: 0.8, aB: -0.5, eB: 0.6, lF: 1.3, kF: -1.8, lB: 1.1, kB: -1.8 }, W: { t: -1.0, aF: 0.8, eF: 0.4, aB: -0.3, eB: 0.4, lF: 1.9, kF: -0.9, lB: 1.75, kB: -0.9 }, A: { t: -1.3, aF: 0.5, eF: 0.2, aB: -0.2, eB: 0.2, lF: 1.95, kF: 0, lB: 1.8, kB: 0 },
+    F: { t: -1.4, aF: 0.1, eF: 0.4, aB: -0.5, eB: 0.4, lF: 1.9, kF: 0, lB: 1.75, kB: 0 } },
+  { id: 'bodyslam', style: 'wrestling', grab: 'slam', reach: 24, wind: 0.16, act: 0.2, rec: 0.35, dmg: 14, lunge: 10, w: 0.6,
+    W: { t: 0.55, aF: 1.2, eF: 0.4, aB: 0.8, eB: 0.5, lF: 0.6, kF: -1.1, lB: -0.4, kB: -0.8 }, A: { t: 0.75, aF: 1.3, eF: 0.5, aB: 0.9, eB: 0.6, lF: 0.7, kF: -1.3, lB: -0.4, kB: -1.0 },
+    F: { t: 0.5, aF: 1.2, eF: 0.8, aB: 0.8, eB: 0.9, lF: 0.6, kF: -1.0, lB: -0.4, kB: -0.8 },
+    lift: { wind: 0.65, act: 0.3, rec: 0.35, lunge: 0,
+      U: { t: -0.05, aF: 2.9, eF: 0.3, aB: 3.1, eB: 0.2, lF: 0.35, kF: -0.1, lB: -0.35, kB: -0.05 }, W: { t: -0.15, aF: 3.0, eF: 0.3, aB: 3.2, eB: 0.2, lF: 0.35, kF: -0.1, lB: -0.35, kB: -0.05 },
+      A: { t: 1.0, aF: 1.1, eF: 0.1, aB: 0.9, eB: 0.2, lF: 0.8, kF: -1.3, lB: -0.6, kB: -0.6 }, F: { t: 1.1, aF: 0.9, eF: 0.1, aB: 0.7, eB: 0.2, lF: 0.85, kF: -1.4, lB: -0.6, kB: -0.7 } } },
   // Sumo (#622): heavy and low. Open-hand thrusts and slaps (tsuppari, harite) chain into slap
   // barrages; the two-handed shove (oshidashi) and the charge (tachiai) drive a body knocked off
   // its feet out flat toward the wall or off its ledge (ring, a ring-out); the stomp (shiko)
@@ -142,8 +172,8 @@ const FOLLOW = 1 / 3;   // Share of a move's recovery spent carrying the impact 
 const MOVE_BY = {};
 for (const m of MOVES) {
   MOVE_BY[m.id] = m;
-  m.W = P(m.W); m.A = P(m.A); m.F = P(m.F);
-  if (m.V) m.V = P(m.V);
+  for (const o of m.lift ? [m, m.lift] : [m]) for (const k of ['U', 'V', 'W', 'A', 'F']) if (o[k]) o[k] = P(o[k]);
+  if (m.lift) m.lift = Object.assign(Object.create(m), m.lift);
   if (m.grab) {
     m.range = [2, m.reach + m.lunge * 0.6];
   } else {
@@ -151,8 +181,9 @@ for (const m of MOVES) {
     const s = m.spin ? -1 : 1;
     const ra = fk(m.A)[m.hit].x * s, rw = fk(m.W)[m.hit].x * s;
     const go = m.lunge * 0.7;
-    // A kick that comes down from over the target passes above one closer than near
-    m.range = [m.near || Math.max(4, Math.min(ra, rw) + go - 4), Math.max(ra, rw) + go + 8];
+    // A kick that comes down from over the target passes above one closer than near. A move that runs or jumps
+    // in covers more of its lunge by the time it lands: it has both ends given, near and far (#1092)
+    m.range = [m.near || Math.max(4, Math.min(ra, rw) + go - 4), m.far || Math.max(ra, rw) + go + 8];
   }
 }
 for (const m of SUPER) { m.style = 'super'; MOVE_BY[m.id] = m; }

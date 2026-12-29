@@ -6,7 +6,7 @@
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
 import { clamp, ease, sgn, rand, pick } from './util.js';
-import { clonePose, DOWN, fk } from './skeleton.js';
+import { clonePose, lerpPose, armTo, DOWN, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
@@ -43,7 +43,24 @@ const COMBO_NEXT = {
   tachiai: ['tsuppari', 'harite', 'oshidashi'],
   cabecada: ['rasteira', 'armada'],
   armada: ['meialua', 'rasteira', 'aubatido'],
+  deashibarai: ['osotogari', 'haraigoshi', 'seoinage'],   // A strike that sets up a throw (#1092)
 };
+// The throws that send a body along an arc (throwAlong), by the kind of hold (#1092):
+//   way    which way it goes: 1 out in front of the thrower, -1 back over it
+//   far    how far from the thrower its hip lands
+//   rise   the most its arc rises over the straight way there
+//   secs   how long it flies
+//   turn   the turn it lands with: over forward, onto its back; or on its back all the way
+//   slam   driven straight down, its head away from the thrower instead of its feet
+const OVER = 1.5 * Math.PI;
+const THROWS = {
+  over: { way: -1, far: 68, rise: 150, secs: 0.75, turn: OVER },
+  wheel: { way: 1, far: 50, rise: 34, secs: 0.5, turn: OVER },
+  sacrifice: { way: -1, far: 150, rise: 90, secs: 0.8, turn: OVER },
+  slam: { way: 1, far: 50, rise: 0, secs: 0.2, turn: -Math.PI / 2, slam: true },
+};
+const LIFT_UP = 0.45;       // The share of a lift's wind-up in which the body goes up; the rest it is held there
+const LIFT_HALF = 52;       // Half as long as a body held up level: it is kept this far from the walls
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
@@ -55,8 +72,10 @@ class HittingBody extends WalledBody {
   // the list took the hit before, through a nearer body (#966). As [enemy, zone, the point that hit it]
   sweepHit(from, to, pad = 0, R = REACH.strike) {
     let best = null, first = Infinity, near = Infinity;
+    // A strike with a jump in it (hop) reaches from the height it jumped off, as inReach() reads it (#1092)
+    const base = this.md?.hopAlt ?? this.alt;
     for (const e of fighters) {
-      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - this.alt) || !e.W) continue;
+      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - base) || !e.W) continue;
       const d = Math.abs(e.x - this.x);
       to.forEach((P, i) => {
         const h = hitOnPath(from[i], P, e.W, pad);
@@ -130,9 +149,10 @@ class HittingBody extends WalledBody {
 
   // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole
   // length, from the tip back to the hand, not with its tip alone: in the hook the forearm points
-  // up and the tip passes over the head (#582)
+  // up and the tip passes over the head (#582). So do a lariat's arm and a dropkick's legs, which run and jump into a
+  // target that may have come nearer than the hand or the foot meanwhile (#1092)
   hitPoints(m) {
-    return toolPoints(this.W, m) ?? [this.W[m.hit]];
+    return toolPoints(this.W, m) ?? (m.limb ?? [m.hit]).map(k => this.W[k]);
   }
 
   // An enemy striking back at this one whose fist or foot (or tool's tip) is within CLASH_DIST
@@ -192,9 +212,9 @@ class HittingBody extends WalledBody {
     const fits = next.filter(n => {
       const T = n.wind + n.act * 0.5, d = dist + slide(T);
       // In the far half of the reach, short of its very end: thrown from closer, the fist or foot
-      // sweeps past the target's body between two frames, and at its farthest it can fall short
+      // sweeps past the target's body between two frames, and at its farthest it can fall short. A hold takes one as near as it likes
       const span = n.range[1] - n.range[0];
-      return d >= n.range[0] + span * 0.5 && d <= n.range[1] - span * 0.1;
+      return d >= n.range[0] + (n.grab ? 0 : span * 0.5) && d <= n.range[1] - span * 0.1;
     });
     if (!fits.length) return false;
     if (dist > 1) this.facing = sgn(e.x - this.x);
@@ -213,72 +233,18 @@ class HittingBody extends WalledBody {
   }
 
   applyGrab(e) {
-    const m = this.move, af = this.facing, keep = keepTumble(e);
+    const m = this.move, keep = keepTumble(e);
+    // Its back turned in, the thrower now faces the way the body goes, and goes on facing it
+    if (m.turns) { this.facing = -this.facing; this.spin = false; this.md.turned = true; }
+    const af = this.facing;
     if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
     e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12; e.clearMove();
     e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1; stats.throws++;
     spawnSparks(e.W.sh.x, e.W.sh.y, '#ffe28a', 6);
-    if (m.grab === 'over') {
-      // The hip lands on the highest surface under it at or below the thrower's feet: its
-      // platform, say, with the body pulled back to lie on it, or the floor (issue #165). A
-      // landing just past a platform's end is moved out until the arc clears its corner.
-      const feet = groundY(this.z) - this.alt, hx0 = e.W.hip.x, hy0 = e.W.hip.y;
-      // The body lies from the hip by the lying pose's hip height, not the one at the grab:
-      // a crouched victim's hip is lower than once it lies down (issue #216)
-      const lie = -fk(DOWN).hip.y;
-      let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc, to;
-      // The surface q under a hip at x, the x that lays the body on it, and whether q holds that hip
-      const lay = x => {
-        const q = surfaceUnder(x, e.z, feet);
-        // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
-        // from the hip again on landing can round to just past it, over the floor (#634)
-        if (!isFloor(q)) x = placeOn(q, x - af * lie, 0.5) + af * lie;
-        return { q, x, holds: isFloor(q) || fits(q, x) };
-      };
-      for (let n = 0; n < 80; n++) {
-        let { q, x: hx, holds } = lay(hx1);
-        hx1 = hx;
-        // A ledge shorter than the hip is from the feet (a side ledge at large figure sizes on a
-        // portrait screen) holds no lying hip: the body lands on the surface below, beside the
-        // ledge, with its feet just past the end in front or its hip just past the end behind,
-        // whichever is nearer and inside the walls (issue #633). In a world so narrow that neither
-        // is, or that the one inside is over the other side ledge, as short, it lands on the floor
-        // in the middle, between the two (#952)
-        if (!holds) {
-          const [a, b] = span(q), front = af > 0 ? b : a, back = af > 0 ? a : b;
-          const ok = [front + af * (lie + 4), back - af * 4].filter(x => x >= 40 && x <= worldW - 40 && lay(x).holds);
-          ({ q, x: hx1 } = lay(ok.length ? ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m)) : worldW / 2));
-        }
-        land = groundY(e.z) - topY(q, e.z); to = q;
-        hy1 = groundY(e.z) - land - 5;
-        // The arc over the thrower's head, lower on a short screen: the health bar can be
-        // about 70 above the spinning hip, and stays on screen
-        arc = clamp(Math.min(hy0, hy1) - 72, 0, 150);
-        // A ledge above the thrower's feet is one it stands under: the arc is kept low enough that
-        // the hip passes under its top, or it would rise up through the ledge and come back down
-        // through it from above (issue #528)
-        for (let k = 1; k < 40; k++) {
-          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u);
-          const c = ceilingOver(feet, x);
-          if (c > -Infinity) arc = Math.min(arc, Math.max(0, (y - c - 10) / Math.sin(Math.PI * u)));
-        }
-        let hits = false;
-        for (let k = 1; k <= 40 && !hits; k++) {
-          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u) - Math.sin(Math.PI * u) * arc;
-          if (inLedge(x, y, feet)) hits = true;
-        }
-        const nx = clamp(hx1 - af * 2, 40, worldW - 40);
-        // The search ends on a landing this pass laid out, feet on its surface: at the wall, with
-        // the feet at a ledge's end (the next pass would only pull them back), or out of passes,
-        // the arc still hitting (#634)
-        if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx - af * lie, 0.5)) break;
-        hx1 = nx;
-      }
-      e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
-      // on: the ledge it lands on, which carries the landing with it as it drifts (#625)
-      e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie, on: isFloor(to) ? null : to };
-    } else if (m.grab === 'belt') {
+    if (m.lift) this.hoist(e);
+    else if (THROWS[m.grab]) this.throwAlong(e, THROWS[m.grab]);
+    else if (m.grab === 'belt') {
       // Lifted by the belt and swung on out in front, low: out toward the wall or off its ledge,
       // as a shove's ring-out (#622)
       e.launch(af * BELT_THROW.vx, BELT_THROW.va);
@@ -286,6 +252,98 @@ class HittingBody extends WalledBody {
       e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
     }
     keep();   // From how a tumbling body was drawn, not upright in one step (#819)
+  }
+
+  // Sends e, held by this fighter, along the arc of a kind of throw (THROWS) from where its hip is
+  throwAlong(e, { way, far, rise, secs, turn, slam }) {
+    // The hip lands on the highest surface under it at or below the thrower's feet: its
+    // platform, say, with the body pulled back to lie on it, or the floor (issue #165). A
+    // landing just past a platform's end is moved out until the arc clears its corner.
+    const feet = groundY(this.z) - this.alt, { x: hx0, y: hy0 } = e.th ? { x: e.th.hx, y: e.th.hy } : e.W.hip;
+    // The body lies from the hip by the lying pose's hip height, not the one at the grab:
+    // a crouched victim's hip is lower than once it lies down (issue #216)
+    const lie = -fk(DOWN).hip.y;
+    // out: the way it goes; face: the way it faces, in which its feet lie from its hip
+    const out = way * this.facing, face = slam ? -out : out;
+    let hx1 = clamp(this.x + out * far, 40, worldW - 40), land, hy1, arc, to;
+    // The surface q under a hip at x, the x that lays the body on it, and whether q holds that hip
+    const lay = x => {
+      const q = surfaceUnder(x, e.z, feet);
+      // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
+      // from the hip again on landing can round to just past it, over the floor (#634)
+      if (!isFloor(q)) x = placeOn(q, x + face * lie, 0.5) - face * lie;
+      return { q, x, holds: isFloor(q) || fits(q, x) };
+    };
+    for (let n = 0; n < 80; n++) {
+      let { q, x: hx, holds } = lay(hx1);
+      hx1 = hx;
+      // A ledge shorter than the hip is from the feet (a side ledge at large figure sizes on a
+      // portrait screen) holds no lying hip: the body lands on the surface below, beside the
+      // ledge, with its feet just past the end its head points to or its hip just past the other,
+      // whichever is nearer and inside the walls (issue #633). In a world so narrow that neither
+      // is, or that the one inside is over the other side ledge, as short, it lands on the floor
+      // in the middle, between the two (#952)
+      if (!holds) {
+        const [a, b] = span(q), head = face > 0 ? a : b, foot = face > 0 ? b : a;
+        const ok = [head - face * (lie + 4), foot + face * 4].filter(x => x >= 40 && x <= worldW - 40 && lay(x).holds);
+        ({ q, x: hx1 } = lay(ok.length ? ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m)) : worldW / 2));
+      }
+      land = groundY(e.z) - topY(q, e.z); to = q;
+      hy1 = groundY(e.z) - land - 5;
+      // The arc over the thrower's head, lower on a short screen: the health bar can be
+      // about 70 above the spinning hip, and stays on screen
+      arc = clamp(Math.min(hy0, hy1) - 72, 0, rise);
+      // A ledge above the thrower's feet is one it stands under: the arc is kept low enough that
+      // the hip passes under its top, or it would rise up through the ledge and come back down
+      // through it from above (issue #528)
+      for (let k = 1; k < 40; k++) {
+        const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u);
+        const c = ceilingOver(feet, x);
+        if (c > -Infinity) arc = Math.min(arc, Math.max(0, (y - c - 10) / Math.sin(Math.PI * u)));
+      }
+      let hits = false;
+      for (let k = 1; k <= 40 && !hits; k++) {
+        const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u) - Math.sin(Math.PI * u) * arc;
+        if (inLedge(x, y, feet)) hits = true;
+      }
+      const nx = clamp(hx1 + out * 2, 40, worldW - 40);
+      // The search ends on a landing this pass laid out, feet on its surface: at the wall, with
+      // the feet at a ledge's end (the next pass would only pull them back), or out of passes,
+      // the arc still hitting (#634)
+      if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx + face * lie, 0.5)) break;
+      hx1 = nx;
+    }
+    e.facing = face; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
+    // on: the ledge it lands on, which carries the landing with it as it drifts (#625)
+    e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: secs, arc, lie, rot0: e.rot, turn, slam, on: isFloor(to) ? null : to };
+  }
+
+  // A bodyslam's lift (#1092): the thrower's move goes on as m.lift, and carry() moves the body until its wind-up is
+  // through. The body follows only while the thrower's md names it (held) and its own th names the thrower
+  // (by), so whatever ends either one's part, a hit, a hold of the pointer, a new round, ends the other's
+  hoist(e) {
+    const { x, y } = e.W.hip;
+    e.facing = -this.facing; e.setState('thrown'); e.from = clonePose(e.pose);
+    e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, lie: 0, on: null };
+    this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose); this.md.held = e;
+  }
+  // Holds e up level over the head, then slams it down, the hands on it all the way. Under a ledge, or near the top
+  // of the screen, it is held only as high as there is room: it would come back down through the ledge (#528)
+  carry(e) {
+    const { wind } = this.move, { sh } = this.joints(), fac = this.drawFacing();
+    if (e.state !== 'thrown' || !(e.th.by === this || e.th.slam)) { this.md.held = null; return; }
+    if (e.th.by && this.st >= wind) this.throwAlong(e, THROWS.slam);
+    const { th } = e;
+    if (th.by) {
+      const u = ease(Math.min(1, this.st / (wind * LIFT_UP))), feet = groundY(this.z) - this.alt;
+      const x = clamp(this.x, LIFT_HALF, worldW - LIFT_HALF);
+      const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));
+      th.hx = th.hx0 + (x - th.hx0) * u; th.hy = th.hy0 + (y - th.hy0) * u;
+      e.alt = Math.max(0, groundY(e.z) - feet); e.rot = -Math.PI / 2 * u;   // One farther off stands on a floor drawn higher
+      lerpPose(e.from, DOWN, u, e.pose);
+    }
+    // A hand either side of its hip
+    for (const [k, off] of [['F', 9], ['B', -9]]) armTo(this.pose, k, (th.hx - sh.x) * fac + off, th.hy + 2 - sh.y);
   }
 
   // Every loss of health goes through here: it restarts the round's time-out, which ends only a
@@ -352,6 +410,7 @@ class HittingBody extends WalledBody {
     let Lv = o.launch;
     // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
     // flinch would stand it on its feet in one frame (#629)
+    const footing = this.state !== 'splat' && !wasFrozen && !climb && !tumbling && !this.aloft();
     if (!Lv && !o.hold && (this.aloft() || tumbling || rand(0, 1) < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
       Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : m.up ? 620 : m.ring ? RING_VA : 200 + rand(0, 240) };
     }
@@ -372,7 +431,9 @@ class HittingBody extends WalledBody {
       if (Jair) this.holdAt(Jair.hip);
       return;
     }
-    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; keep(); if (Jair) this.holdAt(Jair.hip); return; }
+    // A sweep takes the feet from under one that stands on them: it falls on the spot (#1092)
+    if (Lv && m.trip && footing) { this.knockDown(dir, 0.32, true); this.vx = dir * 60; return; }
+    if (Lv) { this.launch(Lv.vx, Lv.va); if (m.flip) this.rotV = -this.rotV; this.rot = spin; keep(); if (Jair) this.holdAt(Jair.hip); return; }
     // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
     // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
     // does not snap upright in one frame (#535)

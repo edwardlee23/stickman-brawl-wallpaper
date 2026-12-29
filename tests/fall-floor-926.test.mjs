@@ -22,7 +22,7 @@ for (const ledge of [false, true]) test('a body knocked down out of any strike f
     let hip = a.W.hip;
     while (a.state === 'fall' || (a.state === 'down' && a.st < 0.1)) {
       away(); G.update(DT); falls++;
-      const top = G.groundY(a.z) - a.alt;
+      const top = G.groundY(a.z) - a.surfaceAlt();   // One knocked down out of a jump (#1092) has nothing at its own height
       if (a.state === 'fall') for (const k in a.W) assert.ok(a.W[k].y - top <= 2, at + ': ' + k + ' ' + (a.W[k].y - top).toFixed(1) + ' under the surface');
       const d = Math.hypot(a.W.hip.x - hip.x, a.W.hip.y - hip.y);
       assert.ok(d <= 16, at + ': the hip moved ' + d.toFixed(1) + ' in one step of ' + a.state);

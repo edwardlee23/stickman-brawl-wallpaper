@@ -31,6 +31,108 @@
   },
   {
     "file": "fighter.js",
+    "line": "this.th = null; this.swept = false; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
+    "change": "remove this.swept = false",
+    "reason": "Makes no difference: knockDown() sets it before the only state that reads it."
+  },
+  {
+    "file": "fighter.js",
+    "line": "dust(this.x, groundY(this.z) - this.alt, 4);",
+    "change": "remove dust(this.x, groundY(this.z) - this.alt, 4)",
+    "reason": "A puff of dust under a jump: decoration."
+  },
+  {
+    "file": "fighter.js",
+    "line": "dust(this.x, groundY(this.z) - this.alt, 4);",
+    "change": "4 -> 5",
+    "reason": "One speck of dust more under a jump: decoration."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.launch(0, 0, true);",
+    "change": "0 -> 1",
+    "reason": "A speed of 1 a second, which nobody sees, in a body let go of."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.vx = 0; this.va = 0; this.setState('down'); this.downDur = secs;",
+    "change": "0 -> 1",
+    "reason": "A speed of 1 a second, which the slide of a lying body stops in its next step."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.vx = 0; this.va = 0; this.setState('down'); this.downDur = secs;",
+    "change": "remove this.va = 0",
+    "reason": "A body lies down only on a surface, where the step sets it."
+  },
+  {
+    "file": "hits.js",
+    "line": "const LIFT_UP = 0.45;       // The share of a lift's wind-up in which the body goes up; the rest it is held there",
+    "change": "0.45 -> 0.5625",
+    "reason": "A tuned share: the body is held up a little shorter."
+  },
+  {
+    "file": "hits.js",
+    "line": "const LIFT_HALF = 52;       // Half as long as a body held up level: it is kept this far from the walls",
+    "change": "52 -> 65",
+    "reason": "A tuned length: a body lifted beside a wall is held a little farther in."
+  },
+  {
+    "file": "hits.js",
+    "line": "e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, lie: 0, on: null };",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: throwAlong() gives the body a landing of its own before one is read."
+  },
+  {
+    "file": "hits.js",
+    "line": "this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose); this.md.held = e;",
+    "change": "remove this.from = clonePose(this.pose)",
+    "reason": "The lift would start from the pose of the wind-up instead, and the ease (ease.js) carries the body over the difference."
+  },
+  {
+    "file": "hits.js",
+    "line": "if (e.state !== 'thrown' || !(e.th.by === this || e.th.slam)) { this.md.held = null; return; }",
+    "change": "drop || !(e.th.by === this || e.th.slam)",
+    "reason": "Matters only when another fighter has thrown the body in the very step it was let go of."
+  },
+  {
+    "file": "hits.js",
+    "line": "const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));",
+    "change": "10 -> 13",
+    "reason": "A tuned gap: a body lifted under a ledge is held a little lower."
+  },
+  {
+    "file": "hits.js",
+    "line": "const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));",
+    "change": "40 -> 50",
+    "reason": "A tuned gap: a body lifted near the top of the screen is held a little lower."
+  },
+  {
+    "file": "hits.js",
+    "line": "e.alt = Math.max(0, groundY(e.z) - feet); e.rot = -Math.PI / 2 * u;   // One farther off stands on a floor drawn higher",
+    "change": "0 -> 1",
+    "reason": "A body lifted hangs from its hip; its altitude is set again as it is thrown down."
+  },
+  {
+    "file": "hits.js",
+    "line": "for (const [k, off] of [['F', 9], ['B', -9]]) armTo(this.pose, k, (th.hx - sh.x) * fac + off, th.hy + 2 - sh.y);",
+    "change": "2 -> 3",
+    "reason": "A tuned grip: the hands one lower on the body."
+  },
+  {
+    "file": "hits.js",
+    "line": "const footing = this.state !== 'splat' && !wasFrozen && !climb && !tumbling && !this.aloft();",
+    "change": "drop && !climb",
+    "reason": "A body that has begun to climb is off the ground a step later."
+  },
+  {
+    "file": "hits.js",
+    "line": "return d >= n.range[0] + (n.grab ? 0 : span * 0.5) && d <= n.range[1] - span * 0.1;",
+    "change": "0 -> 1",
+    "reason": "A hold follows on from 1 farther in."
+  },
+  {
+    "file": "fighter.js",
     "line": "else if (this.state === 'launched' || this.state === 'splat' || this.state === 'grabbed' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }",
     "change": "remove px = J.hip.x",
     "reason": "Makes no difference: fk() puts the hip at x 0."
@@ -205,7 +307,7 @@
   },
   {
     "file": "hits.js",
-    "line": "if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx - af * lie, 0.5)) break;",
+    "line": "if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx + face * lie, 0.5)) break;",
     "change": "79 -> 99",
     "reason": "Reached by about one throw in a thousand at 200% figure size, whose body then lands 2 further along the floor, still lying on it."
   },

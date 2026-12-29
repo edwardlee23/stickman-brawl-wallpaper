@@ -43,7 +43,7 @@ test('a hit that knocks a fighter down launches it at 4 times the push plus 200'
   const w = load(), { a, e, game, state } = w;
   face(w, 300, 40);
   state.fixed = 0;   // The roll that knocks down
-  for (const m of game.MOVES.filter(n => n.kd && !n.grab)) {
+  for (const m of game.MOVES.filter(n => n.kd && !n.grab && !n.trip)) {
     Object.assign(e, { state: 'hit', st: 0, dur: 999, alt: 0, va: 0, vx: 0, hp: 1000 });
     e.takeHit(a, m, 'body', { x: e.x, y: 300 });
     assert.equal(e.state, 'launched', m.id);

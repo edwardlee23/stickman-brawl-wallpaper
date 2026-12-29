@@ -118,7 +118,7 @@ function resize() {
 const TEAM_COLOR = ['#ff6b6b', '#4dabf7', '#ffcc00', '#00e699'];
 const TEAM_NAME = ['RED', 'BLUE', 'YELLOW', 'GREEN'];
 // The states a strike that got through leaves its target in, rather than blocked or shielded
-const LANDED = new Set(['hit', 'launched', 'frozen', 'ko']);
+const LANDED = new Set(['hit', 'fall', 'launched', 'frozen', 'ko']);
 const HIT_STATES = new Set(['idle', 'air', 'attack', 'hit', 'block', 'launched', 'splat', 'frozen']);
 const SOLID = new Set(['idle', 'attack', 'hit', 'block', 'frozen']);
 // States in which a fighter lies or turns between lying and standing, kept inside the walls (issue #244)
