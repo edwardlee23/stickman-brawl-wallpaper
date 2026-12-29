@@ -42,6 +42,18 @@
     "reason": "Makes no difference: no ledge is as low as 1 above the floor, and a body over the short ledge is higher than that, so it neither lands on 1 nor is held up by it. Below the ledge the floor catches it."
   },
   {
+    "file": "platforms.js",
+    "line": "if (inside(o) && o.y > top + 0.5 && (o.sx <= q.x0 || o.sx >= q.x1)) out(o);",
+    "change": "0.5 -> 0.625",
+    "reason": "Makes no difference to see: a point that far under the line comes in an eighth of a unit nearer to it, and is lifted onto it instead of put out."
+  },
+  {
+    "file": "platforms.js",
+    "line": "if (Object.keys(P).some(k => P[k].y >= groundY(f.z) - line(k) - 2)) {",
+    "change": "2 -> 3",
+    "reason": "Makes no difference to see: a body draped down to the floor lies on it, and one still coming down is carried a step less."
+  },
+  {
     "file": "fighter.js",
     "line": "this.starts = 0;                      // States it has started: a hit in a flinch starts another",
     "change": "0 -> 1",
