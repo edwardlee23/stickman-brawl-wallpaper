@@ -108,7 +108,6 @@ const contrast = (B, [op, a, cs]) => Math.max(...cs.map(c => { const C = parse(c
 test('on a light background each glow stands out from it by at least 60 levels (#532)', () => {
   const faint = [];
   for (const [light, B] of Object.entries(LIGHTS)) for (const [name, setUp] of Object.entries(EFFECTS)) {
-    if (name === 'bolt' && light === '0.8 0.8 0.8') continue;   // 51 levels there, a fault of its own
     const w = load(light);
     setUp(w);
     const { draws } = w.draw();
@@ -163,6 +162,47 @@ test('the body of a shuriken, of an ice shard and of a boomerang in flight stand
     }
   }
   assert.deepEqual(faint, []);
+});
+
+// A bolt u of the way through its 0.25 s: its wide stroke and its core over it, [op, alpha, [color]] each
+function boltAt(w, u) {
+  w.game.fx.length = 0;
+  EFFECTS.bolt(w);
+  w.game.fx[0].t = u * 0.25;
+  const { draws } = w.draw();
+  assert.equal(draws.length, 2, 'a bolt is two strokes');
+  return draws;
+}
+test('the core of a fresh bolt stands 3:1 against any Background color (#1040)', () => {
+  const w = load(), faint = [], check = B => {
+    w.game.cfg.bg = 'rgb(' + B + ')';
+    // As it leaves the screen 0.02 s old, the core laid over the wide stroke
+    const out = boltAt(w, 0.08).reduce((on, [op, a, [c]]) => { const C = parse(c); return blend(op, on, C, a * C[3]); }, B), is = ratio(out, B);
+    if (is < 3) faint.push(B + ' (' + is.toFixed(2) + ')');
+  };
+  for (let v = 0; v <= 255; v += 3) check([v, v, v]);
+  const steps = [0, 0.2, 0.4, 0.5, 0.6, 0.8, 1].map(v => Math.round(v * 255));
+  for (const r of steps) for (const g of steps) for (const b of steps) check([r, g, b]);
+  assert.deepEqual(faint, []);
+});
+
+test('on the dark default and on a drawn scene a bolt adds light, white at its core, as it did (#1040)', () => {
+  for (const [bg, theme] of [[null, 'plain'], [null, 'dojo'], ['1 1 1', 'dojo'], ['1 1 1', 'rooftop']]) {
+    const w = load(bg);
+    w.game.cfg.bgTheme = theme;
+    assert.deepEqual(boltAt(w, 0), [['lighter', 0.5, [ELEMENT.bolt]], ['lighter', 1, ['#ffffff']]], bg + ' over ' + theme);
+  }
+});
+
+test('on a light background a bolt is one darker yellow, its halo too, painted over it (#1040)', () => {
+  const canvas = logCanvas(), { game } = loadMain({ canvas, properties: { backgroundcolor: { value: LIGHT } } });
+  for (const f of game.fighters) f.invis = true;
+  EFFECTS.bolt({ game });
+  canvas.log.length = 0; game.render();
+  const strokes = canvas.log.filter(o => o.k === 'stroke' && o.shadowBlur > 0), [r, g, b] = parse(strokes[0].strokeStyle);
+  assert.deepEqual(strokes.map(e => [e.lineWidth, e.globalAlpha, e.lineJoin, e.globalCompositeOperation]), [[7, 0.5, 'round', 'source-over'], [2.5, 1, 'round', 'source-over']]);
+  assert.equal(new Set(strokes.flatMap(e => [e.strokeStyle, e.shadowColor])).size, 1);
+  assert.ok(r > g && g > b && r < 200, 'not a darker yellow: ' + strokes[0].strokeStyle);
 });
 
 test('on the dark default and on a drawn scene a shuriken, an ice shard and a boomerang in flight keep their color and add light (#992, #1021)', () => {

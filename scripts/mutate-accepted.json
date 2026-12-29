@@ -126,6 +126,18 @@
     "reason": "A larger clip draws the same picture, only slower; a test holds that it is not too small (#621)."
   },
   {
+    "file": "render.js",
+    "line": "glowClip(x1, y1, 4, 18);",
+    "change": "4 -> 5",
+    "reason": "A larger clip draws the same picture, only slower; a test holds that it is not too small (#621)."
+  },
+  {
+    "file": "render.js",
+    "line": "glowClip(x1, y1, 4, 18);",
+    "change": "18 -> 23",
+    "reason": "A larger clip draws the same picture, only slower; a test holds that it is not too small (#621)."
+  },
+  {
     "file": "skeleton.js",
     "line": "const DIVE = P({ t: -0.35, lF: 1.0, kF: 0, lB: -0.4, kB: -1.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.5 });",
     "change": "0.5 -> 0.625",

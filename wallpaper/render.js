@@ -658,12 +658,18 @@ function fx_mark(o) {
   ctx.globalAlpha = 0.15 * p; ctx.fillStyle = col; ctx.fill();
 }
 function fx_bolt(o, u) {
+  // A glow as pale as this one stays near a light Plain Background color, inked into it or not. Where the
+  // bolt's color does not stand 3:1 there, it is painted over it instead in one that does, as a shuriken is
+  // (solidShot), at the alpha it has faded to 0.02 s in (issue #1040)
+  const col = ink(o.col, 0.92), solid = col !== o.col;
   let x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of o.pts) { x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-  ctx.save(); glowClip(x1, y1, 4, 18); ctx.globalCompositeOperation = glowOpFor(o.col); ctx.lineJoin = 'round';
-  ctx.shadowColor = o.col; ctx.shadowBlur = glowBlur(18);
-  for (const [w, col, a] of [[7, o.col, 0.5], [2.5, glowCore(o.col), 1]]) {
-    ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = col; ctx.lineWidth = w;
+  ctx.save();
+  glowClip(x1, y1, 4, 18);
+  ctx.globalCompositeOperation = solid ? 'source-over' : glowOpFor(col); ctx.lineJoin = 'round';
+  ctx.shadowColor = col; ctx.shadowBlur = glowBlur(18);
+  for (const [w, paint, a] of [[7, col, 0.5], [2.5, solid ? col : glowCore(col), 1]]) {
+    ctx.globalAlpha = a * (1 - u); ctx.strokeStyle = paint; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(o.pts[0][0], o.pts[0][1]);
     for (let i = 1; i < o.pts.length; i++) ctx.lineTo(o.pts[i][0], o.pts[i][1]);
     ctx.stroke();
