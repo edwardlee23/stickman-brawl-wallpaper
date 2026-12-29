@@ -103,7 +103,7 @@ test('a queued strike is the hammer\'s only while its target is not too near, ho
   }
   a.target = null;
   assert.ok(M.withStaff(a, MOVE_BY.lowkick).hammer, 'with nobody near');
-  a.held = { kind: 'staff', n: 3 }; a.target = e; e.x = a.x + 1;
+  a.held = { kind: 'staff', n: 3 }; a.target = e; e.x = a.x + 0.5;
   assert.ok(M.withStaff(a, MOVE_BY.lowkick).staff, 'a staff is swung from any distance');
 });
 
