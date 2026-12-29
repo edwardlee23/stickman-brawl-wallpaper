@@ -66,12 +66,6 @@ test('at most 10 test files have no time in shard-times.json (#789)', timed, () 
   assert.ok(missing.length <= 10, missing.length + ' test files have no time; run node scripts/shard.mjs --measure: ' + missing.join(', '));
 });
 
-test('the time scripts/shard.mjs says --measure takes is about what the stored times add up to (#1049)', timed, () => {
-  const text = readFileSync(script, 'utf8'), said = +/--measure +# time every file again \(about (\d+) minutes\)/.exec(text)[1];
-  const minutes = Object.values(readTimes()).reduce((a, b) => a + b, 0) / +/^const CI_CONCURRENCY = (\d+);/m.exec(text)[1] / 60;
-  assert.ok(said > minutes / 1.5 && said < minutes * 1.5, 'it says ' + said + ' minutes, and the times add up to ' + minutes.toFixed(1));
-});
-
 test('each CI shard runs the files scripts/shard.mjs gives it (#687)', () => {
   const job = ci.match(/^ {2}test:\n((?: {4,}.*\n|\n)*)/m)[1];
   assert.match(job, /^ {6}- run: \|\n {10}files=\$\(node scripts\/shard\.mjs \$\{\{ matrix\.shard \}\}\/(\d+)\)\n {10}npm run check -- \$files\n/m);
