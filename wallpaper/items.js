@@ -4,7 +4,7 @@ import { clamp, approach, sgn, rand, pick } from './util.js';
 import { P, lerpPose, fk } from './skeleton.js';
 import { MOVE_BY, WOOD, ELEMENT } from './moves.js';
 import { ctx, worldW, DEPTH, groundY, isEnemy, fighters, shots } from './world.js';
-import { FLOOR, ledgeOf, ledgeBetween, placeOn, platformAlt } from './platforms.js';
+import { FLOOR, ledges, ledgeOf, surfaceUnder, ledgeBetween, placeOn, platformAlt, span, driftReach } from './platforms.js';
 import { spawnSparks, addFx, puff, quake, blastThrow } from './fx.js';
 import { sfx } from './sound.js';
 import { pushRag } from './ragdoll.js';
@@ -16,7 +16,8 @@ import { pathOn, ink, lineInk } from './render.js';
 
 // ---------- Items ----------
 // Optional pick-ups (the Items setting): every 8 to 15 s one of the kinds in ITEMS
-// drops from the top of the screen, at most two at a time. Everything is drawn with lines.
+// drops from the top of the screen, at most two at a time, besides one on each ledge. Everything is
+// drawn with lines.
 cfg.items = false;
 const items = [];
 let itemTimer = null;        // Seconds to the next drop; null until the setting is first on in a round
@@ -45,6 +46,19 @@ function spawnItem(kind, x, z = rand(0, DEPTH), alt = groundY(z) + 20) {
   if (props.length) clearOfProps(it);
   items.push(it);
   return it;
+}
+// Where the next one drops: anywhere but on a ledge that holds one already, or they would pile up there
+// all through a round as long as Ladder's (#1064). A lit bomb holds none, as it is gone in a moment. The
+// stretches such ledges take, as far as a drift may carry them while it falls, are left out of the width
+// the place is drawn from, so it takes one random number however many there are, and with none the same place.
+function dropX() {
+  const holds = p => items.some(it => !isLit(it) && surfaceUnder(it.x, it.z, groundY(it.z) - it.alt) === p);
+  // A ledge's end is still on it, so its stretch goes 1 past that
+  const stretch = p => { const [a, b] = span(p), [l, r] = driftReach(p); return [Math.max(40, a + l), Math.min(worldW - 40, b + r + 1)]; };
+  const taken = ledges().filter(holds).map(stretch).sort(([a], [b]) => a - b);
+  let x = rand(40, worldW - 40 - taken.reduce((sum, [a, b]) => sum + b - a, 0));
+  for (const [a, b] of taken) if (x >= a) x += b - a;
+  return x;
 }
 // Clears the field; with drop, fighters let go of what they hold too. Dropping also stops a
 // boomerang throw still winding up and bursts any boomerang in flight, so none hits once the
@@ -381,9 +395,9 @@ function updateItems(dt) {
     // No tool drops while nobody can use one: it would hold an item slot all round (issue #340).
     // One already down holds none then either (#886)
     // One resting on a ledge holds no slot: only fighters on that ledge reach it, so two there
-    // could stop every drop for the rest of the round (issue #591)
+    // could stop every drop for the rest of the round (issue #591); each ledge has a limit of its own (dropX)
     const usable = k => ITEMS[k].usable();
-    if (items.filter(it => !isLit(it) && !(it.rest && it.alt > 0) && usable(it.kind)).length < 2) spawnItem(pick(ITEM_KINDS.filter(usable)), rand(40, worldW - 40));
+    if (items.filter(it => !isLit(it) && !(it.rest && it.alt > 0) && usable(it.kind)).length < 2) spawnItem(pick(ITEM_KINDS.filter(usable)), dropX());
   }
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];

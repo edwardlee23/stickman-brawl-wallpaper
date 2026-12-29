@@ -4,7 +4,7 @@
 import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
 import { VICTORIES } from './skeleton.js';
-import { FLOOR, layoutPlatforms, relandThrows, settleFx, placeOn } from './platforms.js';
+import { FLOOR, ledges, layoutPlatforms, relandThrows, settleFx, placeOn } from './platforms.js';
 import { ragView } from './ragdoll.js';
 import { newRound, ladderQueue, layoutWaiting, onSides } from './rounds.js';
 import { items } from './items.js';
@@ -86,8 +86,10 @@ function resize() {
   // in a hit stop) would show the bodies where they stood before the resize (issue #388)
   // An ease under way (ease.js) is over: its joints are in the world as it was before the resize
   for (const f of fighters) if (f.W) { f.ease = f.drawn = null; f.tag = undefined; f.W = f.rag ? f.rag.pts : f.joints(); f.V = f.rag ? ragView(f.rag) : f.viewJoints(); }
-  // Items on the floor too, or one left past the edge could never be picked up
-  for (const it of items) it.x = clamp(it.x, 40, worldW - 40);
+  // Items on the floor too, or one left past the edge could never be picked up. One on a ledge keeps its
+  // place across the screen, as the ledges do: left where it was, it could fall onto another's (#1064).
+  // layoutPlatforms has it falling, as it has any above the floor
+  for (const it of items) it.x = clamp(ledges().length && !it.rest ? it.x * worldW / oldW : it.x, 40, worldW - 40);
   // The props slide along their surfaces once the bodies and the items are where the resize puts
   // them, so one is not slid onto a body lying there (#677) and no item is left inside one (#755)
   placeProps();

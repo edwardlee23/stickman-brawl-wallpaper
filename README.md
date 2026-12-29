@@ -264,7 +264,8 @@ bomb's blast the same way.
 Shots and energy beams coming down stop at a ledge, as lightning does, while
 those fired from below pass up through it. With Items on too, an item can
 land on a ledge, and fighters standing on that ledge pick it up; one lying
-there does not count toward the two at a time. It is off by default.
+there does not count toward the two at a time, but each ledge holds one at
+most. It is off by default.
 
 ![Fighters jumping between three floating ledges](docs/images/platforms.gif)
 

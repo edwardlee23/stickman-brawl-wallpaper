@@ -182,7 +182,7 @@ function dealTeams(teams) {
 // champion. Only decided rounds count, so a time-out plays its round again.
 const STRETCH = { normal: 2, king: 2, boss: 2, ladder: 2, survival: 3, tournament: Infinity };
 let rule, roundsLeft;   // roundsLeft: of the stretch, this one included; 0 with any choice but Random
-// Sets the rule of the round about to start, while roundOver, roundTime and tourney still tell of the one
+// Sets the rule of the round about to start, while roundOver, fighters and tourney still tell of the one
 // before. Returns whether Random begins a stretch. Any other choice draws no random number, so the fight
 // a seed gives with it is the same as without Random
 function pickRule() {
@@ -191,8 +191,10 @@ function pickRule() {
   // The others are free-for-all rules, and play as Normal in teams
   const fits = teamCount() ? ['normal', 'survival'] : Object.keys(STRETCH);
   if (roundsLeft > 0 && fits.includes(rule) && (tourney?.champion ?? null) === null) return false;
-  // Never the rule just played. The round that stood behind the settings of a start was not (roundTime)
-  rule = pick(fits.filter(r => r !== rule || !roundTime));
+  // Never the rule just played. The round that stood behind the settings of a start was not: no step gave
+  // its fighters joints. roundTime does not tell, as each blow sets it to 0, the last one too (#1064)
+  const played = roundOver || fighters.some(f => f.W);
+  rule = pick(fits.filter(r => r !== rule || !played));
   roundsLeft = STRETCH[rule];
   return true;
 }
