@@ -32,7 +32,7 @@ import { pickTarget, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { shotLife } from './shots.js';
-import { staffTip, STAFF_HITS, martialOn, withStaff, staffForms, seekItem } from './items.js';
+import { toolOf, toolPoints, martialOn, withStaff, staffForms, seekItem } from './items.js';
 import { avoidProps } from './props.js';
 import { colorOf } from './render.js';
 import { DrawnBody } from './motion.js';
@@ -585,7 +585,7 @@ class Fighter extends DrawnBody {
     this.hitDone = false; this.prevHP = null; this.from = clonePose(this.pose);
     this.md = { ph: INIT_PHASE[m.type], next: 0.05, fired: 0, wait: 0, turn: 0, warns: !m.type && !surprise };
     stats.att[m.id] = (stats.att[m.id] || 0) + 1;
-    if (m.staff && this.held) this.held.n--;
+    if (toolOf(m) && this.held) this.held.n--;
   }
 
   // Warns of a strike or throw begun in this step, once every fighter has taken the step
@@ -834,7 +834,7 @@ class Fighter extends DrawnBody {
     const pts = this.hitPoints(m);
     const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
     this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
-    const r = this.sweepHit(prev, pts);
+    const R = reachOf(m), r = this.sweepHit(prev, pts, R.pad, R);
     const c = this.clashWith(P0, H, r && r[0]);
     if (c) return { m, e: c[0], H, E: c[1], order: 0 };
     return r && { m, e: r[0], zone: r[1], H: r[2], order: this.hitOrder(r[0]) };
@@ -864,14 +864,14 @@ class Fighter extends DrawnBody {
     if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
   }
 
-  // The points strike m hits with: its fist, foot, elbow or knee. A staff strikes with its whole
+  // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole
   // length, from the tip back to the hand, not with its tip alone: in the hook the forearm points
   // up and the tip passes over the head (#582)
   hitPoints(m) {
-    return m.staff ? STAFF_HITS.map(k => staffTip(this.W, m.hit, k)) : [this.W[m.hit]];
+    return toolPoints(this.W, m) ?? [this.W[m.hit]];
   }
 
-  // An enemy striking back at this one whose fist or foot (or staff tip) is within CLASH_DIST
+  // An enemy striking back at this one whose fist or foot (or tool's tip) is within CLASH_DIST
   // of this strike's point as it moved from P0 to H, or struck, the enemy it is landing on, as
   // [enemy, its point]: the two strikes meet
   clashWith(P0, H, struck) {
@@ -882,7 +882,7 @@ class Fighter extends DrawnBody {
       if (Math.abs(e.z - this.z) > REACH.strike.depth || !inBand(REACH.strike, e.alt - this.alt)) continue;
       // Measured against this step's sweep of the point, P0 to H: fists closing at speed pass
       // each other between two steps
-      const E = n.staff ? staffTip(e.W, n.hit) : e.W[n.hit];
+      const E = e.hitPoints(n)[0];
       // or the enemy this strike is about to land on strikes back with the same kind of limb
       if (segDist(E.x, E.y, P0, H) < CLASH_DIST || (e === struck && n.hit[0] === this.move.hit[0])) return [e, E];
     }

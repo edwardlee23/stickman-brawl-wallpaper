@@ -16,9 +16,9 @@ import {
   layoutPlatforms, relandThrows, settleFx, ledgeOf, span, firstHitDown, ragPlatform, ragCorners, ledges, driftSetting,
   driftKeep, driftLedges
 } from './platforms.js';
-import { shatterIce, crack, impact } from './fx.js';
+import { shatterIce, crack, impact, blastThrow } from './fx.js';
 import { snd, sfx, soundSetVolume, soundSetPaused } from './sound.js';
-import { RAG_H, ragView } from './ragdoll.js';
+import { pushRag, ragView } from './ragdoll.js';
 import { hitTest } from './reach.js';
 import { pickTarget, pickMove } from './ai.js';
 import { music, musicReset } from './music.js';
@@ -428,24 +428,15 @@ function clickBlast(e) {
   // A click a little above the back edge counts as on it, so the crack starts there (#989)
   if (onFloor) crack(x, Math.max(y, floorTop), 'ground', 60); else crack(x, y, 'wall', 60);
   for (const f of fighters) {
-    if (f.rag) {
-      for (const o of Object.values(f.rag.pts)) {
-        const dx = o.x - x, dy = o.y - y, d = Math.hypot(dx, dy) || 1;
-        if (d >= BLAST_R) continue;
-        const v = 300 + 600 * (1 - d / BLAST_R);
-        o.px = o.x - dx / d * v * RAG_H; o.py = o.y - (dy / d * v - 250) * RAG_H;
-      }
-      f.rag.age = Math.min(f.rag.age, 3.5);   // A body at rest simulates again
-      continue;
-    }
+    if (f.rag) { pushRag(f.rag, x, y, BLAST_R); continue; }
     if (!f.alive || f.invis || f.state === 'thrown' || f.state === 'wait') continue;
     const c = f.bodyPoint(), dx = c.x - x, dy = c.y - y, d = Math.hypot(dx, dy);
     if (d >= BLAST_R) continue;
-    const k = 1 - d / BLAST_R, uy = d ? dy / d : 0;
     if (f.state === 'frozen') shatterIce(c);   // The blast shatters the ice as a hit does (issue #354)
     const keep = keepTumble(f);
     f.clearMove();
-    f.launch(sgn(dx) * (260 + 540 * k), (220 + 480 * k) * clamp(0.5 - uy, 0.3, 1.5));
+    const { vx, va } = blastThrow(dx, dy, d, BLAST_R);
+    f.launch(vx, va);
     keep();   // From how a tumbling, lying or climbing body was drawn (#819)
   }
 }

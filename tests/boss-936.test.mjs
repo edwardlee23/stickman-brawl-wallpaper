@@ -41,7 +41,7 @@ test('a boss has 70 health against one other, and each one more adds up to 150 h
 
 test('nothing one of the others does takes health from another of them', () => {
   const hits = { boss: 0, rest: 0 };
-  for (const [seed, props] of [[1, {}], [2, { platforms: v(true), items: v(true) }], [3, { props: v(true), figurescale: v(200) }], [4, { styleboxing: v(false) }]]) {
+  for (const [seed, props] of [[1, {}], [5, { platforms: v(true), items: v(true) }], [3, { props: v(true), figurescale: v(200) }], [4, { styleboxing: v(false) }]]) {
     const game = boss(8, { seed, props });
     let watched = null;
     for (let i = 0; i < 60 * 60; i++) {

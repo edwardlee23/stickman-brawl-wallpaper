@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { source } from './load-main.mjs';
+import { loadMain, source } from './load-main.mjs';
 import { SHOTS } from '../scripts/settings-shots.mjs';
 import { fileOf, parseNames, musicFrame, fixedDate, SHOWS, tilePictures } from '../scripts/record-settings.mjs';
 
@@ -72,7 +72,7 @@ const TILE_FIELDS = SHOT_FIELDS.filter(k => !['name', 'tiles', 'secs', 'shows'].
 // The move ids and item kinds main.js has, for the item and shows fields (#466)
 const MAIN = source;   // Every module, as the tests' loader runs them (#620)
 const MOVE_IDS = new Set([...MAIN.matchAll(/\bid: '(\w+)'/g)].map(m => m[1]));
-const ITEM_KINDS = JSON.parse(MAIN.match(/const ITEM_KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+const ITEM_KINDS = [...loadMain({ expose: 'window.__kinds = ITEM_KINDS;' }).window.__kinds];
 
 // What is wrong with a shot, as a list of messages; empty when nothing is
 function shotProblems(shot) {
@@ -168,7 +168,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'signature-styles': { moves: ['ice', 'fireball', 'blast', 'shuriken', 'clones', 'cross'] },
     'reduce-motion-off': { fx: ['flash'] },
     'slow-motion': { ko: true },
-    items: { item: 'boomerang' },
+    items: { item: 'bomb', moves: ['bomb'] },
     'click-blast': { launched: 1 },
     platforms: { hops: 3 },
     props: { fx: ['planks'] },
@@ -191,8 +191,8 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
   for (const name of [...Object.keys(want), ...Object.keys(nothing)]) assert.ok(gifs.includes(name), name + ' is not a GIF in the list');
   for (const name of Object.keys(nothing)) assert.equal(SHOTS.find(s => s.name === name).shows, undefined, name + ' has shows: pin it in want');
   for (const [name, shows] of Object.entries(want)) assert.deepEqual(SHOTS.find(s => s.name === name).shows, shows, name);
-  // The items clip waits for the boomerang its caption names, not for whatever drops first
-  assert.equal(SHOTS.find(s => s.name === 'items').item.kind, 'boomerang');
+  // The items clip waits for the bomb its caption names, not for whatever drops first
+  assert.equal(SHOTS.find(s => s.name === 'items').item.kind, 'bomb');
 });
 
 test('the recorder records only pictures the list has', () => {

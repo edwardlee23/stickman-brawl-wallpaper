@@ -1,0 +1,510 @@
+// The bomb and the hammer (issue #1014). The bomb is lobbed at a target in range, lands, burns down
+// its fuse and throws everyone near it outward, its thrower too; whoever sees it land may jump back.
+// The hammer is swung twice in place of bare strikes and launches whoever it hits. Both go with a
+// knockout, a new round and the setting, as the other items do. The reach of both is checked with
+// every other move's in tests/reach-grid.test.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadMain } from './load-main.mjs';
+
+const DT = 1 / 60;
+const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, updateItems, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
+
+// Two fighters facing each other gap apart; both are held where they are (a hit that lasts), so only
+// what the test does moves them. random 0.99: no jump, no dash, nobody heeds a bomb
+function load({ random = 0.99, properties = {}, gap = 200, search, ...rest } = {}) {
+  const { game, window } = loadMain({ random, search, expose: EXPOSE, look: false, ...rest,
+    properties: { items: { value: true }, ...Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, { value: v }])) } });
+  const [a, e] = game.fighters;
+  put(a, { x: 400, target: e }); put(e, { x: 400 + gap, facing: -1, target: a });
+  return { game, we: window.wallpaperPropertyListener, M: window.__in, a, e };
+}
+function put(f, o) {
+  Object.assign(f, { z: 50, alt: 0, va: 0, vx: 0, vz: 0, facing: 1, rot: 0, hp: 100, cool: 99, retarget: 99, held: null }, o);
+  f.setState('hit'); f.dur = 99;
+  f.ease = f.drawn = null; f.W = f.joints();
+}
+const free = (f, cool = 0) => { f.setState('idle'); f.cool = cool; };
+// Lets a throw what it holds: with every style off no special of its own comes first
+const throws = (game, a) => { for (const s in game.cfg.styles) game.cfg.styles[s] = false; free(a); };
+const run = (game, secs, until = () => false) => {
+  for (let t = 0; t < secs; t += DT) { game.update(DT); if (until()) return true; }
+  return false;
+};
+const lit = game => game.items.find(it => it.fuse !== undefined);
+// A bomb lying at x on the floor, thrown by f, its fuse at secs
+const lay = (game, f, x, o) => { const it = { kind: 'bomb', x, z: 50, alt: 0, va: 0, vx: 0, t: 0, rest: true, fuse: DT / 2, by: f, ...o }; game.items.push(it); return it; };
+
+test('a bomb and a hammer drop with the other items', () => {
+  const { M } = load();
+  assert.deepEqual([...M.ITEM_KINDS], ['staff', 'boomerang', 'heart', 'bomb', 'hammer']);
+});
+
+// ---------- The hammer ----------
+test('a hammer picked up is swung for two strikes, launches whoever it hits, and is gone', () => {
+  const { game, M, a, e } = load({ gap: 50 });
+  game.spawnItem('hammer', a.W.hip.x, a.z, 0);
+  game.update(DT);
+  assert.equal(a.held?.kind, 'hammer');
+  assert.equal(game.items.length, 0);
+  for (let i = 0; i < 2; i++) {
+    put(e, { x: 450, facing: -1, target: a }); put(a, { x: 400, target: e, held: a.held }); a.setState('idle');
+    const m = game.withStaff(a, game.MOVE_BY.lowkick);
+    assert.ok(m.hammer, 'swing ' + (i + 1) + ' is bare');
+    assert.equal(m.style, 'muaythai', 'it keeps the style of the kick');
+    a.startMove(m, true);
+    assert.ok(run(game, m.wind + m.act, () => e.hp < 100), 'swing ' + (i + 1) + ' missed');
+    assert.equal(e.state, 'launched');
+    assert.ok(e.vx > 0, 'launched back at its attacker');
+    run(game, 1, () => a.state !== 'attack');
+  }
+  game.update(DT);
+  assert.equal(a.held, null);
+  assert.equal(game.withStaff(a, M.HAMMER), Object.getPrototypeOf(M.HAMMER));
+  assert.ok(!game.withStaff(a, game.MOVE_BY.jab).hammer);
+});
+
+test('a hammer swing is slow, and hits harder than any bare strike', () => {
+  const { game, M } = load();
+  const bare = game.MOVES.filter(m => !m.grab);
+  assert.ok(bare.every(m => M.HAMMER.wind > m.wind && M.HAMMER.dmg > m.dmg));
+});
+
+test('a hammer holder neither meets a strike nor counters a parry with it: it is too slow for both', () => {
+  const { game, a, e } = load({ gap: 40, random: 0 });
+  a.held = { kind: 'hammer', n: 2 };
+  free(a);
+  a.parry(e, { x: 420, y: 300 });
+  assert.equal(a.state, 'idle');
+  a.held = null; e.x = 440;
+  a.parry(e, { x: 420, y: 300 });
+  assert.equal(a.state, 'attack', 'with bare hands it does counter from there');
+  assert.ok(game.stats.counters === 1);
+});
+
+test('the hammer follows the style switches as the staff does', () => {
+  const off = { styleboxing: false, stylemuaythai: false, styletaekwondo: false };
+  const { game, a } = load({ properties: off });
+  a.held = { kind: 'hammer', n: 2 };
+  game.update(DT);
+  assert.equal(a.held, null);
+  game.spawnItem('hammer', a.W.hip.x, a.z, 0);
+  game.update(DT);
+  assert.equal(a.held, null);
+  assert.equal(game.items.length, 1);
+});
+
+test('Items turned off in mid-swing leaves the bare strike, and drops the hammer', () => {
+  const { game, we, a } = load();
+  a.held = { kind: 'hammer', n: 2 };
+  a.startMove(game.withStaff(a, game.MOVE_BY.jab), true);
+  we.applyUserProperties({ items: { value: false } });
+  assert.equal(a.held, null);
+  assert.equal(a.move, game.MOVE_BY.jab);
+});
+
+// ---------- The bomb ----------
+test('a bomb picked up is lobbed at a target in range, lands beside it, burns down and throws it outward', () => {
+  const { game, M, a, e } = load();
+  game.spawnItem('bomb', a.W.hip.x, a.z, 0);
+  game.update(DT);
+  assert.equal(a.held?.kind, 'bomb');
+  throws(game, a);
+  assert.ok(run(game, 1, () => lit(game)), 'never thrown');
+  assert.equal(a.held, null);
+  const it = lit(game);
+  put(a, { x: 400, target: e });   // Or it walks on into the blast
+  assert.ok(run(game, 2, () => it.rest), 'never landed');
+  assert.ok(Math.abs(it.x - e.x) < 15, 'landed ' + (it.x - e.x) + ' from the target');
+  assert.ok(it.fuse > 0.6 * M.BOMB_FUSE, 'no fuse left to see once it lies there: ' + it.fuse);
+  assert.equal(e.hp, 100, 'hurt before it went off');
+  assert.ok(run(game, 2, () => !game.items.includes(it)), 'never went off');
+  assert.ok(e.hp < 100 && e.hp > 100 - 1.15 * Math.max(...game.MOVES.map(m => m.dmg || 0)), 'more than a heavy strike: ' + e.hp);
+  assert.equal(e.state, 'launched');
+  assert.equal(game.stats.hits.bomb, 1);
+  assert.equal(a.hp, 100, 'the thrower was out of its reach');
+});
+
+test('a bomb throws everyone near it outward, its thrower and teammates too, and nobody farther', () => {
+  const { game, M, a, e } = load({ search: '?count=4&mode=teams' });
+  const [, , c, d] = game.fighters, R = M.REACH.bomb.radius;
+  put(a, { x: 460 }); put(e, { x: 540 }); put(c, { x: 500 + R + 5 }); put(d, { x: 530, z: 50 + M.REACH.bomb.depth + 1 });
+  lay(game, a, 500);
+  game.update(DT);
+  assert.ok(a.hp < 100 && a.vx < 0, 'the thrower');
+  assert.ok(e.hp < 100 && e.vx > 0, 'the one on the other side');
+  assert.equal(c.hp, 100); assert.equal(d.hp, 100);
+  assert.equal(game.items.length, 0);
+});
+
+test('in a Boss round a bomb takes no health from the side of its thrower, but throws it (#936)', () => {
+  for (const byBoss of [false, true]) {
+    const { game } = load({ search: '?count=3&mode=ffa', properties: { roundrules: 'boss' } });
+    const boss = game.fighters.find(f => f.boss), rest = game.fighters.filter(f => !f.boss);
+    const by = byBoss ? boss : rest[0];
+    game.fighters.forEach((f, i) => put(f, { x: 460 + i * 40, hp: f.maxHp }));
+    lay(game, by, 500);
+    game.update(DT);
+    for (const f of game.fighters) {
+      if (f.boss !== by.boss) { assert.ok(f.hp < f.maxHp, 'the other side'); continue; }
+      assert.equal(f.hp, f.maxHp); assert.equal(f.state, 'launched');
+    }
+  }
+});
+
+test('a bomb whose ledge is gone when its fuse ends goes off where it lands', () => {
+  const { game, a } = load();
+  lay(game, a, 500);
+  Object.assign(lit(game), { alt: 80, rest: false });
+  game.update(DT);
+  assert.ok(lit(game), 'went off in the air');
+  assert.ok(run(game, 1, () => !lit(game)), 'never went off');
+});
+
+test('a bomb is lobbed onto a ledge, moving or not, and goes off there', () => {
+  for (const movingplatforms of [false, true]) for (const figurescale of [50, 100, 200]) {
+    const { game, M, a, e } = load({ properties: { platforms: true, movingplatforms, figurescale } });
+    const p = game.platforms[0], at = 'size ' + figurescale + (movingplatforms ? ' moving' : '');
+    put(e, { x: (p.x0 + p.x1) / 2, alt: game.groundY(50) - p.y, facing: -1 });
+    put(a, { x: e.x + 200, facing: -1, target: e, held: { kind: 'bomb' } });
+    throws(game, a);
+    let low = Infinity;
+    assert.ok(run(game, 1.5, () => { const it = lit(game); if (it) low = Math.min(low, game.groundY(it.z) - it.alt); return it?.rest; }), at + ': never landed');
+    assert.ok(low >= 0, at + ': left the top of the screen: ' + low);
+    assert.equal(M.surfaceOf(lit(game)), game.platforms[0], at + ': not on the ledge');
+    assert.ok(run(game, 2, () => e.hp < 100), at + ': missed');
+  }
+});
+
+test('a bomb beside a wall stays inside it, and throws its target against it', () => {
+  const { game, M, a, e } = load();
+  put(e, { x: M.WALL + 6, target: a }); put(a, { x: 220, facing: -1, target: e, held: { kind: 'bomb' } });
+  throws(game, a);
+  assert.ok(run(game, 2, () => lit(game)?.rest));
+  const it = lit(game);
+  assert.ok(it.x >= M.WALL);
+  it.x += 25;   // The target between it and the wall
+  assert.ok(run(game, 2, () => e.state === 'splat'), 'not thrown at the wall: ' + e.state);
+});
+
+test('a bomb lands clear of a prop, and breaks every one near it', () => {
+  const { game, M, a, e } = load({ properties: { props: true } });
+  game.props.length = 0;
+  M.addProp('crate', M.FLOOR, -1, 600, 50); M.addProp('barrel', M.FLOOR, -1, 600 + 2 * M.REACH.bomb.radius, 50);
+  put(e, { x: 600, z: 70, facing: -1 }); put(a, { x: 400, z: 70, target: e, held: { kind: 'bomb' } });
+  throws(game, a);
+  e.z = 55;
+  assert.ok(run(game, 2, () => lit(game)?.rest));
+  assert.ok(Math.abs(lit(game).z - 50) >= 12, 'inside the crate, at depth ' + lit(game).z);
+  assert.equal(game.props.length, 2);
+  run(game, 2, () => !lit(game));
+  assert.deepEqual([...game.props].map(p => p.kind), ['barrel']);
+});
+
+test('whoever stands by where a bomb lands may see it and jump back out of its reach', () => {
+  for (const [random, heeds] of [[0.1, true], [0.99, false]]) {
+    const { game, a, e } = load({ random });
+    free(e, 99);
+    e.update = function (dt, hold) { this.cool = 99; return Object.getPrototypeOf(this).update.call(this, dt, hold); };
+    const it = lay(game, a, 570, { alt: 0.5, va: -10, rest: false, fuse: 0.8 });
+    run(game, 0.1, () => it.rest);
+    assert.equal(e.evade > 0, heeds);
+    run(game, 1.5, () => !game.items.includes(it));
+    assert.equal(e.hp < 100, !heeds, heeds ? 'jumped back too little' : 'not hit');
+  }
+});
+
+test('a lit bomb is not picked up, walked to or counted as one of the two items', () => {
+  const { game, a } = load();
+  const it = lay(game, a, a.W.hip.x, { fuse: 1e9 });
+  run(game, 0.5);
+  assert.equal(a.held, null);
+  assert.ok(game.items.includes(it));
+  free(a, 99); a.x = 700; game.fighters[1].x = 40;
+  a.target = null;
+  const it2 = lay(game, a, 800, { fuse: 1e9 });
+  for (const f of game.fighters) f.hp = 1e9;
+  run(game, 33);
+  assert.ok(game.items.includes(it2));
+  assert.ok(game.items.length > 2, 'the bombs hold the places of the drops');
+});
+
+test('a bomb is gone with a new round and with the setting, and its fuse goes out once the round is decided', () => {
+  const fizzles = ({ M, game }) => { M.setRoundOver('x'); M.updateItems(DT); };
+  for (const end of [({ game }) => game.newRound(), ({ we }) => we.applyUserProperties({ items: { value: false } }), fizzles]) {
+    const w = load();
+    lay(w.game, w.a, 600, { fuse: 5 });
+    w.game.fx.length = 0;
+    end(w);
+    assert.equal(w.game.items.length, 0);
+    if (end === fizzles) assert.ok(w.game.fx.some(o => o.type === 'puff'), 'no smoke as its fuse goes out');
+    assert.ok(w.game.fighters.every(f => f.hp === f.maxHp));
+  }
+  // Wound up to throw as the setting goes off: nothing is thrown
+  const { game, we, a } = load();
+  a.held = { kind: 'bomb' };
+  throws(game, a);
+  assert.ok(run(game, 0.5, () => a.state === 'attack'));
+  we.applyUserProperties({ items: { value: false } });
+  assert.equal(a.state, 'idle');
+  assert.equal(a.held, null);
+});
+
+test('a bomb and a hammer go with a knockout', () => {
+  for (const kind of ['bomb', 'hammer']) {
+    const { game, a } = load({ search: '?count=3&mode=ffa' });
+    a.held = { kind, n: 2 };
+    a.ko(0, 0);
+    game.update(DT);
+    assert.equal(a.held, null);
+  }
+});
+
+test('a blast pushes a knocked-out body near it as a click does', () => {
+  const { game, a, e } = load({ search: '?count=3&mode=ffa' });
+  e.ko(0, 0);
+  run(game, 3);
+  const x = e.rag.pts.hip.x;
+  lay(game, a, x - 40);
+  run(game, 0.5);
+  assert.ok(e.rag.pts.hip.x > x + 20, 'moved by ' + (e.rag.pts.hip.x - x));
+});
+
+test('the numbers the fight was tuned with: a bomb and a hammer hit about as hard as a heavy strike', () => {
+  const { M } = load(), { BOMB, HAMMER, REACH } = M;
+  assert.deepEqual([...BOMB.range, BOMB.dmg, M.BOMB_FUSE, REACH.bomb.radius, REACH.bomb.depth], [120, 290, 14, 0.8, 110, 40]);
+  assert.deepEqual([HAMMER.wind, HAMMER.act, HAMMER.rec, HAMMER.dmg, HAMMER.push, HAMMER.lunge], [0.42, 0.14, 0.45, 18, 110, 14]);
+  assert.deepEqual([REACH.hammer.depth, REACH.hammer.alt, REACH.hammer.pad], [16, 35, 5]);
+  // From where its arc no longer passes over a body to where its head comes down
+  assert.equal(HAMMER.range[0], 40);
+  const head = M.toolPoints(M.fk(HAMMER.A), HAMMER)[0].x;
+  assert.ok(Math.abs(HAMMER.range[1] - head - 17.8) < 1e-9, HAMMER.range + ' for a head ' + head + ' out');
+  // It hits with its head, its middle and its grip
+  const H = M.fk(HAMMER.A), [tip, middle, grip] = M.toolPoints(H, HAMMER);
+  assert.ok(Math.abs(Math.hypot(tip.x - H.hF.x, tip.y - H.hF.y) - 25) < 1e-9);
+  assert.deepEqual([grip.x, grip.y], [H.hF.x, H.hF.y]);
+  assert.ok(Math.abs(middle.x - (tip.x + grip.x) / 2) < 1e-9);
+  assert.deepEqual(Object.values(M.ITEMS).map(k => k.half), [18, 9, 9, 9, 17]);   // What props keep clear of
+  assert.ok(M.toolPoints(M.fk(HAMMER.W), HAMMER)[0].y < M.fk(HAMMER.W).head.y, 'swung from overhead');
+});
+
+test('any other strike becomes a staff swing that reaches as far as the target is', () => {
+  for (const random of [0, 0.35, 0.7, 0.99]) {
+    const { M, a } = load({ random }), { STAFF_MOVE } = M;
+    a.held = { kind: 'staff', n: 3 };
+    for (let dist = 0; dist < 140; dist += 2) {
+      const swing = M.withStaff(a, M.MOVE_BY.lowkick, dist);
+      const reaches = Object.values(STAFF_MOVE).filter(m => dist >= m.range[0] && dist <= m.range[1]);
+      const any = reaches.length ? reaches : Object.values(STAFF_MOVE);
+      assert.equal(Object.getPrototypeOf(swing), any[Math.floor(random * any.length)], 'at ' + dist);
+    }
+  }
+});
+
+test('a tool turns only a bare strike into its swings: no special, throw or swing it made already', () => {
+  const { M, a } = load(), { MOVE_BY } = M;
+  a.held = { kind: 'staff', n: 3 };
+  assert.equal(M.staffForms(a, MOVE_BY.lowkick).length, 4);
+  for (const m of [null, MOVE_BY.fireball, MOVE_BY.seoinage, M.STAFF_MOVE.jab]) assert.deepEqual([...M.staffForms(a, m)], [m]);
+});
+
+test('the thrower waits for its own bomb instead of walking into it, and nobody else does', () => {
+  for (const [name, vx, x, by, want] of [['toward it', 100, 400, 'a', 70], ['away from it', -100, 400, 'a', -100], ['from out of its reach', 100, 345, 'a', 100], ['slowly', 10, 400, 'a', 0], ['toward another\'s', 100, 400, 'e', 100]]) {
+    const { game, M, a, e } = load();
+    put(a, { x, vx }); put(e, { x: 900 }); a.setState('idle'); a.vx = vx;
+    lay(game, { a, e }[by], 500, { fuse: 0.5 });
+    M.seekItem(a, DT);
+    assert.ok(Math.abs(a.vx - want) < 1e-9, name + ': ' + a.vx);
+  }
+});
+
+test('half of those near a bomb heed it, once each, and stop their dash', () => {
+  for (const [random, heeds] of [[0.45, true], [0.55, false]]) {
+    const { game, M, a, e } = load({ random });
+    put(e, { x: 560 }); e.setState('idle'); e.dash = 0.5; e.trailOn = true;
+    lay(game, a, 500);
+    M.heedBomb(lit(game));
+    assert.equal(e.evade > 0, heeds);
+    if (!heeds) { assert.equal(e.vx, 0); continue; }
+    // Fast enough to come to rest 10 past its reach as it slows, at 500 px/s a second
+    assert.ok(Math.abs(e.vx - Math.sqrt(2 * 500 * 60)) < 1e-6 && Math.abs(e.evade - e.vx / 500) < 1e-9);
+    assert.equal(e.dash, 0); assert.equal(e.trailOn, false);
+    const v = e.vx = 5; M.heedBomb(lit(game));
+    assert.equal(e.vx, v, 'one jumping back already jumps again');
+    e.evade = 0; e.x = 500 - 20; M.heedBomb(lit(game));
+    assert.equal(e.vx, -Math.sqrt(2 * 500 * 100), 'to the side it stands on');
+    e.evade = 0; e.x = 500 + 5; M.heedBomb(lit(game));
+    assert.equal(e.vx, 320, 'no faster than this');
+  }
+});
+
+test('a bomb lands still, and going off it shakes the ground, with a ring as wide as its reach and smoke', () => {
+  const { game, M, a, e } = load();
+  const it = M.lob(a, e, a.W.hF);
+  assert.ok(it.vx > 0 && it.t === 0);
+  const top = it.alt + it.va ** 2 / 1400;   // Over the hand it leaves, the higher end of the flight
+  assert.ok(Math.abs(top - it.alt - 50) < 1e-9, 'its arc is ' + (top - it.alt) + ' high');
+  game.items.push(it);
+  assert.ok(run(game, 2, () => it.rest));
+  assert.equal(it.vx, 0); assert.equal(it.va, 0);
+  assert.ok(Math.abs(it.x - e.x) < 4 && Math.abs(it.fuse - M.BOMB_FUSE) < 0.04, 'at ' + it.x + ', its fuse at ' + it.fuse);
+  game.fx.length = 0; a.x = e.x = -900;   // Out of its reach, so every effect is its own
+  a.W = a.joints(); e.W = e.joints();
+  M.explode(it);
+  const [quake, ring] = game.fx.filter(o => o.type === 'ring').map(o => [o.x, o.r0, o.r1, o.dur, o.w]);
+  assert.deepEqual([quake, ring], [[it.x, 6, 90, 0.4, 3], [it.x, 8, M.REACH.bomb.radius, 0.35, 5]]);
+  assert.ok(game.fx.some(o => o.type === 'puff'), 'no smoke');
+  assert.ok(M.shaking() > 0);
+});
+
+test('a blast throws a body away from it, harder the closer it is, and higher the more it is over it', () => {
+  const { M } = load(), near = (o, vx, va) => assert.ok(Math.abs(o.vx - vx) < 1e-9 && Math.abs(o.va - va) < 1e-9, JSON.stringify(o));
+  near(M.blastThrow(50, 0, 50, 100), 530, 230);
+  near(M.blastThrow(-50, 0, 50, 100), -530, 230);
+  near(M.blastThrow(30, -40, 50, 100), 530, 598);      // Up and over
+  near(M.blastThrow(3, -50, 50, 100), 530, 690);
+  assert.equal(M.blastThrow(0, 0, 0, 100).va, 350);    // Right in it
+  near(M.blastThrow(30, 40, 50, 100), 530, 138);       // Below it: still off its feet
+});
+
+test('a bomb is lobbed beside a prop in front of its target, and stays under the top of a low screen', () => {
+  const { game, M, a, e } = load({ properties: { props: true, figurescale: 200 }, width: 640, height: 300 });
+  game.props.length = 0;
+  M.addProp('crate', M.FLOOR, 1, e.x, 50);
+  const it = M.lob(a, e, { x: a.x, y: 40 });
+  assert.ok(Math.abs(it.z - 50) >= 12, 'in the crate, at depth ' + it.z);
+  // The drawn bomb's middle comes no nearer to the top than its own width
+  assert.ok(Math.abs(game.groundY(it.z) - it.alt - it.va ** 2 / 1400 - 13) < 1e-9);
+  // Thrown from the very top, it still rises a little: a flight, not a root of less than nothing
+  const high = M.lob(a, e, { x: a.x, y: 5 });
+  assert.ok(Math.abs(high.va ** 2 / 1400 - 1) < 1e-9);
+});
+
+test('a bomb flies straight over a prop on its way', () => {
+  const { game, M, a, e } = load({ properties: { props: true } });
+  game.props.length = 0;
+  M.addProp('crate', M.FLOOR, 1, 500, 50);
+  const it = M.lob(a, e, a.W.hF), { x, z, fuse } = it, vx = it.vx;
+  game.items.push(it);
+  assert.ok(run(game, 2, () => { if (!it.rest) { assert.equal(it.z, z); assert.ok(Math.abs(it.x - x - vx * (fuse - it.fuse)) < 1e-6); } return it.rest; }));
+});
+
+test('a bomb that goes off takes no other item with it', () => {
+  const { game, a, e } = load();
+  a.x = e.x = -900; a.W = a.joints(); e.W = e.joints();
+  lay(game, a, 500); game.items.push({ kind: 'staff', x: 700, z: 50, alt: 0, va: 0, t: 0, rest: true });
+  game.update(DT);
+  assert.deepEqual([...game.items].map(it => it.kind), ['staff']);
+});
+
+test('a blast breaks a prop when its middle is in reach', () => {
+  const { game, M } = load({ properties: { props: true } });
+  const breaks = off => {
+    game.props.length = 0;
+    M.addProp('crate', M.FLOOR, 1, 400, 50);
+    const p = game.props[0], R = { depth: 40, radius: 100 };
+    M.breakPropsNear(p.x - Math.sqrt(100 ** 2 - (p.h / 2) ** 2) - off, M.propBase(p), p.z, R);
+    return !game.props.length;
+  };
+  assert.ok(breaks(-0.1)); assert.ok(!breaks(0.1));
+});
+
+test('a blast pushes a body\'s points away and up, and wakes one at rest', () => {
+  const { M } = load();
+  const pts = { near: { x: 150, y: 100, px: 150, py: 100 }, far: { x: 201, y: 100, px: 201, py: 100 } }, r = { pts, age: 9 };
+  M.pushRag(r, 100, 100, 100);
+  const h = M.RAG_H;
+  assert.ok(Math.abs(pts.near.px - (150 - 600 * h)) < 1e-9 && Math.abs(pts.near.py - (100 + 250 * h)) < 1e-9, JSON.stringify(pts));
+  assert.equal(pts.far.px, 201);
+  assert.equal(r.age, 3.5);
+  r.age = 1; M.pushRag(r, 100, 100, 100); assert.equal(r.age, 1);
+});
+
+// ---------- How they look ----------
+// What draw(M) puts on the canvas: each line and circle as [name, its numbers, stroke color, width, fill color]
+function strokes(draw) {
+  const calls = [], at = {};
+  const ctx = new Proxy({}, {
+    get: (_, k) => (...n) => { if (['moveTo', 'lineTo', 'arc', 'bezierCurveTo'].includes(k)) calls.push([k, n, at.strokeStyle, at.lineWidth, at.fillStyle]); return { addColorStop() {} }; },
+    set: (_, k, v) => { at[k] = v; return true; },
+  });
+  const { game, window } = loadMain({ ctx, expose: 'window.__draw = { ITEMS, drawItems, drawBomb, drawHammer, ink, WOOD, ELEMENT, BOMB_COL };' });
+  calls.length = 0;
+  draw(window.__draw, game);
+  return { calls, M: window.__draw };
+}
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ', not ' + b);
+const lines = calls => calls.flatMap((c, i) => (c[0] === 'moveTo' ? [{ from: c[1], to: calls[i + 1][1], col: calls[i + 1][2], w: calls[i + 1][3] }] : []));
+
+test('a lit bomb has a spark at the end of a fuse that shortens, and turns red just before it goes off', () => {
+  const look = it => { const { calls, M } = strokes(M => M.drawBomb(100, 50, it)); return { M, body: calls.find(c => c[0] === 'arc'), all: lines(calls) }; };
+  const cold = look(undefined);
+  assert.equal(cold.all.length, 1, 'only its fuse');
+  assert.equal(cold.body[4], cold.M.BOMB_COL);
+  assert.deepEqual(cold.body[1], [100, 50, 6.5, 0, Math.PI * 2]);
+  assert.deepEqual([cold.body[2], cold.body[3], cold.all[0].col], [cold.M.ink('#ffffff'), 1.2, cold.M.ink(cold.M.WOOD)]);
+  const early = look({ fuse: 2, t: 0 }), half = look({ fuse: 0.4, t: 0 }), last = look({ fuse: 0.3, t: 0 });
+  assert.deepEqual(early.all[0].to, cold.all[0].to, 'whole until it lies there');
+  assert.ok(half.all[0].to[1] > early.all[0].to[1] && last.all[0].to[1] > half.all[0].to[1], 'the fuse burns down');
+  assert.equal(half.body[4], half.M.BOMB_COL);
+  assert.notEqual(last.body[4], last.M.BOMB_COL);
+  // Four strokes across the fuse's end, evenly round it, each 8 long as it lights
+  const spark = half.all.slice(1), tip = half.all[0].to;
+  assert.equal(spark.length, 4);
+  spark.forEach((s, k) => {
+    near((s.from[0] + s.to[0]) / 2, tip[0]); near((s.from[1] + s.to[1]) / 2, tip[1]);
+    near(s.to[0] - tip[0], 4 * Math.cos(k * Math.PI / 4)); near(s.to[1] - tip[1], 4 * Math.sin(k * Math.PI / 4));
+    assert.equal(s.col, half.M.ink(half.M.ELEMENT.fire)); assert.equal(s.w, 1.5);
+  });
+});
+
+test('a bomb is carried in the front hand, and a hammer has its head across the end of its handle', () => {
+  const held = strokes(M => M.ITEMS.bomb.hold({ hF: { x: 100, y: 50 } })).calls.find(c => c[0] === 'arc');
+  assert.deepEqual(held[1].slice(0, 2), [100, 46]);
+  const [handle, head] = lines(strokes(M => M.drawHammer({ x: 10, y: 20 }, { x: 40, y: 20 })).calls);
+  assert.deepEqual([handle.from, handle.to], [[10, 20], [40, 20]]);
+  assert.deepEqual([head.from, head.to], [[40, 11], [40, 29]]);
+  assert.ok(head.w > 3 * handle.w && head.col !== handle.col);
+  const wood = strokes(() => {}).M;
+  assert.equal(handle.col, wood.ink(wood.WOOD));
+});
+
+test('an item at rest bobs, but a lit bomb lies still', () => {
+  const middle = o => strokes((D, game) => {
+    game.items.push({ kind: 'bomb', x: 300, z: 50, alt: 0, va: 0, rest: true, ...o });
+    D.drawItems();
+    return game;
+  }).calls.find(c => c[0] === 'arc')[1][1];
+  const low = middle({ t: 0 });
+  assert.ok(Math.abs(middle({ t: Math.PI / 6 }) - low + 3) < 1e-9);
+  for (const t of [0, 0.3, 0.7]) assert.equal(middle({ t, fuse: 0.5 }), low);
+});
+
+// The poses (head, front hand and elbow, back hand, front knee and foot, back knee and foot) and the
+// lines (from, to, width) as they were looked at in Chrome, to a tenth of a pixel
+const LOOK = {
+  W: '-7,-88.2 -8.6,-108.1 -2.7,-92.1 2.1,-104.3 9.6,-21.9 11.8,0 -8.6,-21.4 -22.7,-4.6',
+  A: '24.6,-79.8 46.3,-50.4 31.6,-58.8 47.9,-60.3 12.4,-21.6 16.8,0 -12.4,-21.6 -26.6,-4.7',
+  F: '30.3,-75.2 45.7,-41 33.5,-52.8 48.3,-48.4 13.3,-21.8 16.6,0 -13.3,-21.8 -28.3,-5.7',
+  bomb: ['2 -5.5 9 -12.5 1.6'],
+  lying: ['-15 4 10 -2 2.5', '7.9 -10.8 12.1 6.8 9'],
+  held: ['-5.3 -5.3 17.7 17.7 2.5', '24 11.3 11.3 24 9'],
+  heart: ['0 6', '-9 -1 -5 -8 0 -3', '5 -8 9 -1 0 6'], rim: 1.2,
+  boomerang: ['-5.9 -3.8', '0 0', '5.9 -3.8'],
+  spark: ['13.7 -14.7 4.3 -10.3 1.5', '13.9 -10.7 4.1 -14.3 1.5', '11.2 -7.8 6.8 -17.2 1.5', '7.2 -7.6 10.8 -17.4 1.5'],
+};
+test('the items look as they were drawn', () => {
+  const r = v => Math.round(v * 10) / 10, { M } = load(), at = ls => ls.map(l => [...l.from, ...l.to, l.w].map(r).join(' '));
+  const swing = k => { const J = M.fk(M.HAMMER[k]); return ['head', 'hF', 'eF', 'hB', 'kF', 'fF', 'kB', 'fB'].map(j => r(J[j].x) + ',' + r(J[j].y)).join(' '); };
+  const J = { hF: { x: 0, y: 0 }, eF: { x: -10, y: -10 } };
+  const curve = strokes(D => D.ITEMS.heart.draw(0, 0)).calls;
+  const got = {
+    W: swing('W'), A: swing('A'), F: swing('F'),
+    bomb: at(lines(strokes(D => D.drawBomb(0, 0)).calls)), lying: at(lines(strokes(D => D.ITEMS.hammer.draw(0, 0)).calls)),
+    held: at(lines(strokes(D => D.ITEMS.hammer.hold(J)).calls)),
+    heart: curve.map(c => c[1].join(' ')), rim: curve.at(-1)[3],
+    boomerang: strokes(D => D.ITEMS.boomerang.hold(J)).calls.map(c => c[1].map(r).join(' ')),
+    spark: at(lines(strokes(D => D.drawBomb(0, 0, { fuse: 9, t: 0.3 })).calls).slice(1)),
+  };
+  assert.deepEqual(got, LOOK);
+});

@@ -22,7 +22,7 @@ function load(seed, moving, [width, height] = [1920, 1080]) {
 // The share of an item's drawn box that lies in prop p's
 function covered(game, M, it, p) {
   const y = game.groundY(it.z) - it.alt - 6, base = M.propBase(p);
-  const [half, up, down] = it.kind === 'staff' ? [18, 3, 3] : [9, 9, 7];
+  const [half, up, down] = { staff: [18, 3, 3], hammer: [17, 9, 7] }[it.kind] ?? [9, 9, 7];
   const w = Math.min(it.x + half, p.x + p.w / 2) - Math.max(it.x - half, p.x - p.w / 2);
   const h = Math.min(y + down, base) - Math.max(y - up, base - p.h);
   return w > 0 && h > 0 ? w * h / (2 * half * (up + down)) : 0;
@@ -39,7 +39,7 @@ for (const moving of [false, true]) {
       const { game, M } = load(seed, moving);
       for (let k = 0; k < 10; k++) {
         M.items.length = 0;
-        const it = M.spawnItem(M.ITEM_KINDS[k % 3], 40 + (game.worldW - 80) * ((k * 0.618 + seed * 0.382) % 1));
+        const it = M.spawnItem(M.ITEM_KINDS[k % M.ITEM_KINDS.length], 40 + (game.worldW - 80) * ((k * 0.618 + seed * 0.382) % 1));
         fall(M, it);
         assert.ok(it.rest, 'seed ' + seed + ': an item never landed');
         if (M.surfaceOf(it) === M.FLOOR) continue;
@@ -54,7 +54,7 @@ for (const moving of [false, true]) {
 }
 
 test('an item over a prop on a ledge is beside it from the start, and falls straight down (#805)', () => {
-  for (const kind of ['staff', 'boomerang', 'heart']) for (const dx of [-14, -3, 3, 14]) {
+  for (const kind of ['staff', 'boomerang', 'heart', 'bomb', 'hammer']) for (const dx of [-14, -3, 3, 14]) {
     const { game, M } = load(1, false);
     M.props.length = 0;
     const s = game.platforms[0], x = (s.x0 + s.x1) / 2;

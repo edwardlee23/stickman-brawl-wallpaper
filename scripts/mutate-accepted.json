@@ -166,5 +166,23 @@
     "line": "if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return null; }",
     "change": "remove this.prevHP = null",
     "reason": "Makes no difference: past that time the strike looks for no hit, a throw keeps no point, and the next move starts with none (startMove)."
+  },
+  {
+    "file": "items.js",
+    "line": "if (f.state === 'attack' && f.move && toolOf(f.move)) f.move = withStaff(f, f.move);",
+    "change": "&& -> ||",
+    "reason": "Makes no difference: with nothing held any more, withStaff hands a bare move, or none, back as it is."
+  },
+  {
+    "file": "items.js",
+    "line": "const HAMMER = { id: 'hammer', hammer: true, style: 'items', hit: 'hF', wind: 0.42, act: 0.14, rec: 0.45, dmg: 18, push: 110, lunge: 14, kd: 1,",
+    "change": "1 -> 2",
+    "reason": "Makes no difference: a chance of 1 is certain already."
+  },
+  {
+    "file": "reach.js",
+    "line": "for (let s = it.fuse; s > 0 && !it.rest; s -= 1 / 60) fall(it, 1 / 60);",
+    "change": "&& -> ||",
+    "reason": "Makes no difference: a bomb that has landed falls no farther, so the steps after it change nothing."
   }
 ]
