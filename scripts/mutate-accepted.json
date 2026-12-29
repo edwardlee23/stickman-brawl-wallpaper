@@ -31,6 +31,18 @@
   },
   {
     "file": "fighter.js",
+    "line": "else if (this.state === 'launched' || this.state === 'splat' || this.state === 'grabbed' || (this.state === 'frozen' && this.iceHip)) { px = J.hip.x; py = J.hip.y; ay -= 14; }",
+    "change": "remove px = J.hip.x",
+    "reason": "Makes no difference: fk() puts the hip at x 0."
+  },
+  {
+    "file": "fighter.js",
+    "line": "if (base > 0) { const [a, b] = span(surfaceUnder(this.x, this.z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: no ledge is as low as 1 above the floor, and a body over the short ledge is higher than that, so it neither lands on 1 nor is held up by it. Below the ledge the floor catches it."
+  },
+  {
+    "file": "fighter.js",
     "line": "this.starts = 0;                      // States it has started: a hit in a flinch starts another",
     "change": "0 -> 1",
     "reason": "Makes no difference: the count is only compared with what it was a step before."
@@ -238,5 +250,11 @@
     "line": "drawWorn(f, f.V, '', 1, {",
     "change": "1 -> 2",
     "reason": "Makes no difference: the stand-in context draws nothing, so it leaves the alpha unread."
+  },
+  {
+    "file": "main.js",
+    "line": "if (!f.alive || f.invis || f.state === 'thrown' || f.state === 'grabbed' || f.state === 'wait') continue;",
+    "change": "drop !f.alive ||",
+    "reason": "Makes no difference: a knocked-out fighter has a ragdoll, which the line above has dealt with."
   }
 ]

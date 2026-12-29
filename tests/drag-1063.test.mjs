@@ -241,7 +241,7 @@ const ENDS = {
   'a move with no button down': w => w.point('pointermove', 300, 200, { buttons: 0 }),
   'the window losing the focus': w => w.fire('blur'),
   'five seconds': w => { for (let i = 0; i < 300 - 61; i++) { assert.equal(w.a.state, 'grabbed', 'after ' + i); w.step(); } w.step(2); },
-  'a pause': w => { w.we.setPaused(true); w.we.setPaused(false); },
+  'a pause': w => { w.we.setPaused(true); assert.equal(w.in.hold, null, 'held on in the pause'); w.we.setPaused(false); },
   'the setting turned off': w => w.we.applyUserProperties(v({ dragthrow: false })),
   'the end of the round': w => { w.b.hp = 0; w.b.ko(0, 0); w.step(); assert.ok(w.in.roundOver); },
 };
@@ -346,6 +346,12 @@ test('with Click to blast on, a press on a body grabs and any other blasts, but 
   const q = load({ properties: { clickblast: true } }), d = q.chest(q.a);
   q.point('pointerdown', d.x + 50, d.y);
   assert.equal(q.a.state, 'launched');
+  // A body knocked out lies where it is, whichever the press is
+  const r = load({ count: 3, properties: { clickblast: true } });
+  r.a.ko(0, 0);
+  r.press(r.a);
+  assert.deepEqual([r.a.state, r.in.hold], ['ko', null]);
+  assert.ok(r.game.fx.length > 0, 'the press blasts');
 });
 
 test('taken from a tumble, a fall, a lie, the ice, a wall, a dash or a throw, the body does not jump (#1063)', () => {
