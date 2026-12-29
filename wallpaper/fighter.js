@@ -1,41 +1,37 @@
-// The stickman: the Fighter class, its states, strikes and hits (issue #620). The specials
-// are in specials.js (issue #743)
+// The stickman: the Fighter class, its states, footwork, moves and launches (issue #620). The specials
+// are in specials.js (issue #743), its strikes and the hits it takes in hits.js, and what keeps it
+// inside the walls and on its ledge in walls.js (issue #1084)
 import { cfg } from './config.js';
 import { clamp, approach, ease, easeOut, sgn, rand, pick, mid } from './util.js';
 import {
-  L, LEAN_REACH, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORIES,
-  AIR, TUMBLE, SPLAT, fk, walkPose
+  L, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, CROUCH, VICTORIES, AIR, TUMBLE, SPLAT, fk, walkPose
 } from './skeleton.js';
 import {
   MOVES, SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, FOLLOW,
   MOVE_BY, ELEMENT
 } from './moves.js';
 import {
-  worldW, DEPTH, G, groundY, maxAlt, LANDED, HIT_STATES, SUB_STATES, isEnemy,
-  fighters, shots, shake, setShake, hitStop, victoryOf, setLastKO, stats
+  worldW, DEPTH, G, groundY, maxAlt, HIT_STATES, isEnemy, fighters, shots, shake, setShake, hitStop,
+  victoryOf, setLastKO, stats
 } from './world.js';
 import {
-  FLOOR, isFloor, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY, platformAlt, catchAlt, inAir, span,
-  fits, placeOn, stopAtEnds, ceilingOver, inLedge, ragOnLedge, driftReach, jumpAt
+  FLOOR, platformAt, ledgeOf, surfaceOf, topY, platformAlt, catchAlt, inAir, span, fits, placeOn,
+  ragOnLedge, jumpAt
 } from './platforms.js';
 import {
-  spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
-  RING_VA, BELT_THROW, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
-  STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, quake
+  spawnSparks, shatterIce, addFx, crack, impact, MEET_CHANCE, slideDrag, STANDOFF_RATE, STANDOFF_DZ,
+  RUSH_SPEED, puff, dust, debris, quake
 } from './fx.js';
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
-import {
-  segDist, hitOnPath, WARN_PAD, REACH, reachOf, inBand, reachable, inReach, afterDash
-} from './reach.js';
+import { segDist, WARN_PAD, reachOf, inBand, reachable, inReach, afterDash } from './reach.js';
 import { pickTarget, letAct, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
-import { roundOver, setRoundTime } from './rounds.js';
+import { roundOver } from './rounds.js';
 import { shotLife } from './shots.js';
-import { toolOf, toolPoints, martialOn, withStaff, staffForms, seekItem } from './items.js';
+import { toolOf, martialOn, withStaff, staffForms, seekItem } from './items.js';
 import { avoidProps } from './props.js';
-import { colorOf } from './render.js';
-import { DrawnBody } from './motion.js';
+import { HittingBody } from './hits.js';
 import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
 import { takeJoints, stepEase, snapJoints, keepTumble } from './ease.js';
 import { hang } from './drag.js';
@@ -49,27 +45,6 @@ function lerpVia(a, via, b, u, out) {
 const TMP = clonePose(GUARD);
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
 const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
-// Combos: a strike that lands and leaves its target reeling may run straight on into the next
-// strike of a chain, cancelling the rest of its recovery. Each strike lists what it can lead on
-// to; the uppercut, back kick and axe kick end a chain, as they launch or knock down.
-const COMBO_NEXT = {
-  jab: ['jab', 'cross', 'hook', 'lowkick'],
-  cross: ['hook', 'uppercut', 'lowkick', 'roundhouse'],
-  hook: ['uppercut', 'cross', 'elbow', 'roundhouse'],
-  elbow: ['knee', 'uppercut', 'hook'],
-  knee: ['elbow', 'uppercut'],
-  lowkick: ['roundhouse', 'cross', 'sidekick'],
-  teep: ['roundhouse', 'sidekick', 'backkick'],
-  roundhouse: ['backkick', 'axekick', 'cross'],
-  sidekick: ['backkick', 'axekick'],
-  tsuppari: ['harite', 'tsuppari', 'oshidashi'],
-  harite: ['tsuppari', 'oshidashi'],
-  tachiai: ['tsuppari', 'harite', 'oshidashi'],
-  cabecada: ['rasteira', 'armada'],
-  armada: ['meialua', 'rasteira', 'aubatido'],
-};
-const COMBO_MAX = 4;        // Strikes at most in one combo
-const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
 // ---------- State changes (#628) ----------
 // Every change of a fighter's state goes through Fighter.setState, which starts the new state as
 // STATE_ENTER says, and every end of a move goes through Fighter.clearMove, which resets what
@@ -114,12 +89,10 @@ const STATE_ENTER = {
   ko: { dash: 0, trailOn: true },
   wait: {},
 };
-// The share of plain hits a boss takes on its feet without a flinch (issue #936)
-const BOSS_POISE = 0.8;
 // How much sooner than others a boss strikes again; how many of the others go for it at once, and how far off
 // the rest wait
 const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
-class Fighter extends DrawnBody {
+class Fighter extends HittingBody {
   constructor(id, x, z, team, hue) {
     super();
     Object.assign(this, { id, x, z, team, hue });
@@ -730,21 +703,6 @@ class Fighter extends DrawnBody {
     this.keepOnLedge(this.standingLedge(), dt);
   }
 
-  // Of the enemies within R's depth and height band, the one touched first by the points sweeping
-  // from those in from to those in to, the nearer along x when two are touched at once: the first in
-  // the list took the hit before, through a nearer body (#966). As [enemy, zone, the point that hit it]
-  sweepHit(from, to, pad = 0, R = REACH.strike) {
-    let best = null, first = Infinity, near = Infinity;
-    for (const e of fighters) {
-      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - this.alt) || !e.W) continue;
-      const d = Math.abs(e.x - this.x);
-      to.forEach((P, i) => {
-        const h = hitOnPath(from[i], P, e.W, pad);
-        if (h && (h.u < first || (h.u === first && d < near))) { best = [e, h.zone, P]; first = h.u; near = d; }
-      });
-    }
-    return best;
-  }
   bodyPoint() { return this.W ? mid(this.W.sh, this.W.hip) : { x: this.x, y: groundY(this.z) - this.alt - 50 }; }
 
   // ---- What specials need from the fighter (the specials themselves are in specials.js, #743) ----
@@ -759,9 +717,6 @@ class Fighter extends DrawnBody {
   // air uses it to stop at the platform's ends too: shield, lightning, boomerang, barrage (#505)
   standingLedge() {
     return ledgeOf(this);
-  }
-  keepOnLedge(ledge, dt) {
-    this.vx = stopAtEnds(ledge, this.x, this.vx, dt);
   }
 
   // Moves right behind t, facing it; with its back to a wall there is no room behind, so in front.
@@ -809,228 +764,6 @@ class Fighter extends DrawnBody {
 
   shieldUp() { return this.state === 'attack' && this.move && this.move.type === 'shield' && this.md.ph === 'up'; }
 
-  // The special under way hits e at H, from the side dir faces: kept for landHit(), which lands it once
-  // every fighter has taken the step. Landed at once, of two who hit each other in one step the first
-  // in the list cut the other's special short, and won up to 56% of the rounds (#993)
-  strike(e, zone, H, o, dir = this.facing) {
-    this.struck.push({ m: this.move, e, zone, H, o, dir, order: this.hitOrder(e) });
-  }
-  // When among the hits of a step one on e lands: before the others where a substitution waits for it
-  hitOrder(e) { return e.subFrom === this ? 1 : 2; }
-
-  // What this fighter's strike or throw meets in this step, or null, for landHit(): its move m, the
-  // enemy e, and when among what the others meet it lands (order). Looked up for every fighter before any of
-  // them lands, so neither of two who strike each other in one step is first (#982)
-  checkHit() {
-    if (this.state !== 'attack' || this.hitDone || this.move.type) return null;
-    const m = this.move, T1 = m.wind;
-    if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return null; }
-    // In the wind-up the strike's point is only followed, so its first sweep starts where the
-    // wind-up left it: from where its first step carried it, a body close in was passed unhit (#626)
-    if (this.st < T1) { this.prevHP = this.W ? this.hitPoints(m).map(p => ({ x: p.x, y: p.y })) : null; return null; }
-    if (m.grab) {
-      if (this.st < T1 + m.act * 0.35) return null;
-      let best = null, bd = Infinity;
-      for (const e of fighters) {
-        if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > REACH.grab.depth || !inBand(REACH.grab, e.alt - this.alt)) continue;
-        const dx = e.x - this.x, d = Math.abs(dx);
-        if (d < m.reach && (sgn(dx) === this.facing || d < 8) && d < bd) { bd = d; best = e; }
-      }
-      return best && { m, e: best, order: 3 };
-    }
-    const pts = this.hitPoints(m);
-    const prev = this.prevHP || pts, H = pts[0], P0 = prev[0];
-    this.prevHP = pts.map(p => ({ x: p.x, y: p.y }));
-    const R = reachOf(m), r = this.sweepHit(prev, pts, R.pad, R);
-    const c = this.clashWith(P0, H, r && r[0]);
-    if (c) return { m, e: c[0], H, E: c[1], order: 0 };
-    return r && { m, e: r[0], zone: r[1], H: r[2], order: this.hitOrder(r[0]) };
-  }
-
-  // Lands what checkHit() or a special (strike()) found. The clashes come first, as strikes that meet land
-  // on nobody, then the hits a substitution waits for, as whoever slips away strikes nobody, then the other
-  // hits, and then the throws of those no strike has shaken off (order). A strike lands even when its thrower
-  // was hit in this step: the two trade blows
-  landHit({ m, e, zone, H, E, order, o, dir }) {
-    // Away from there by a substitution
-    if (!e.hittable || this.move?.type === 'substitute') return;
-    if (m.type) { e.takeHit({ facing: dir, owner: this }, m, zone, H, o); return; }
-    if (this.hitDone) return;   // Clashed already
-    if (order === 0) { clash(this, e, H, E); return; }
-    if (order === 3) {
-      if (!this.move) return;
-      // Each has hold of the other: neither throws, and they break apart as strikes that meet do
-      if (e.move?.grab && e.checkHit()?.e === this) { clash(this, e, this.W.hF, e.W.hF); return; }
-      this.hitDone = true; this.applyGrab(e);
-      return;
-    }
-    this.hitDone = true;
-    if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;
-    this.combo++;
-    // Only a target still reeling on its feet can be caught by the next strike
-    if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
-  }
-
-  // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole
-  // length, from the tip back to the hand, not with its tip alone: in the hook the forearm points
-  // up and the tip passes over the head (#582)
-  hitPoints(m) {
-    return toolPoints(this.W, m) ?? [this.W[m.hit]];
-  }
-
-  // An enemy striking back at this one whose fist or foot (or tool's tip) is within CLASH_DIST
-  // of this strike's point as it moved from P0 to H, or struck, the enemy it is landing on, as
-  // [enemy, its point]: the two strikes meet
-  clashWith(P0, H, struck) {
-    for (const e of fighters) {
-      const n = e.move;
-      if (!isEnemy(this, e) || e.state !== 'attack' || !n || n.type || n.grab || e.hitDone || !e.W) continue;
-      if (e.st < n.wind || e.st > n.wind + n.act * 0.85 || e.facing !== -this.facing) continue;
-      if (Math.abs(e.z - this.z) > REACH.strike.depth || !inBand(REACH.strike, e.alt - this.alt)) continue;
-      // Measured against this step's sweep of the point, P0 to H: fists closing at speed pass
-      // each other between two steps
-      const E = e.hitPoints(n)[0];
-      // or the enemy this strike is about to land on strikes back with the same kind of limb
-      if (segDist(E.x, E.y, P0, H) < CLASH_DIST || (e === struck && n.hit[0] === this.move.hit[0])) return [e, E];
-    }
-    return null;
-  }
-
-  // A block made in time turns att's strike aside at H: no damage, the attacker thrown off
-  // balance, and this fighter strikes straight back with a martial-arts strike that reaches it
-  parry(att, H) {
-    stats.parries++;
-    addFx({ type: 'ring', x: H.x, y: H.y, r0: 3, r1: 30, dur: 0.2, w: 2.5 });
-    spawnSparks(H.x, H.y, '#ffffff', 10);
-    sfx('block', H.x, 1.4); hitStop(0.06);
-    att.clearMove(); att.chain = null; att.combo = 0;
-    att.setState('hit'); att.dur = PARRY_STAGGER; att.vx = -att.facing * 90;
-    this.setState('idle');
-    const dist = Math.abs(att.x - this.x);
-    // The staggered attacker slides back and leans away, so a counter reaches past where it will
-    // be when the strike lands, halfway through its active time, by a margin of 10 (#583). Each
-    // as it is thrown: with a staff held, a staff swing with its own reach, short of its far end
-    // by more where the swing leans over a leaning target (lean, #689)
-    const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(this, n))
-      .filter(n => dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);
-    if (!fits.length) return;
-    if (dist > 1) this.facing = sgn(att.x - this.x);
-    this.target = att; stats.counters++;
-    // A surprise: the staggered attacker gets no warning to block it
-    this.startMove(pick(favored(this, fits)), true);
-  }
-
-  // Starts the next strike of a combo at this.chain, from those of this strike's chain whose
-  // style is on and that reach the target; false when none can be thrown, which ends the combo
-  chainOn() {
-    const e = this.chain, m = this.move;
-    this.chain = null;
-    if (!e.alive || !e.hittable || Math.abs(e.z - this.z) > REACH.strike.depth || !inBand(REACH.strike, e.alt - this.alt)) return false;
-    const dx = e.x - this.x, dist = Math.abs(dx);
-    // A reeling target slides on, slowing at 520 a second each second (update()), so a strike is
-    // aimed at where it will be when the strike lands, halfway through its active time
-    const away = e.vx * sgn(dx), slide = T => reelSlide(away, T);
-    // Each candidate as it would be thrown: with a staff held, a staff strike with its own reach
-    const next = COMBO_NEXT[(m.bare || m).id].filter(id => martialOn(MOVE_BY[id].style)).map(id => withStaff(this, MOVE_BY[id]));
-    const fits = next.filter(n => {
-      const T = n.wind + n.act * 0.5, d = dist + slide(T);
-      // In the far half of the reach, short of its very end: thrown from closer, the fist or foot
-      // sweeps past the target's body between two frames, and at its farthest it can fall short
-      const span = n.range[1] - n.range[0];
-      return d >= n.range[0] + span * 0.5 && d <= n.range[1] - span * 0.1;
-    });
-    if (!fits.length) return false;
-    if (dist > 1) this.facing = sgn(e.x - this.x);
-    this.target = e; stats.combos++;
-    const n = pick(favored(this, fits));
-    // The combo keeps its target reeling until the next strike lands, or it would be back on
-    // guard and walk out of reach of a slower strike. Its time in the flinch is stretched with
-    // it, so its pose (st / dur) holds where it was and recovers on from there (#465)
-    const keep = n.wind + n.act * 0.5 + 0.05;
-    if (e.state === 'hit' && e.st < e.dur && e.dur - e.st < keep) {
-      const p = e.st / e.dur;
-      e.dur = keep / (1 - p); e.st = p * e.dur;
-    } else e.dur = Math.max(e.dur, e.st + keep);
-    this.startMove(n, false, true);
-    return true;
-  }
-
-  applyGrab(e) {
-    const m = this.move, af = this.facing, keep = keepTumble(e);
-    if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
-    e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12; e.clearMove();
-    e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
-    stats.hits[m.id] = (stats.hits[m.id] || 0) + 1; stats.throws++;
-    spawnSparks(e.W.sh.x, e.W.sh.y, '#ffe28a', 6);
-    if (m.grab === 'over') {
-      // The hip lands on the highest surface under it at or below the thrower's feet: its
-      // platform, say, with the body pulled back to lie on it, or the floor (issue #165). A
-      // landing just past a platform's end is moved out until the arc clears its corner.
-      const feet = groundY(this.z) - this.alt, hx0 = e.W.hip.x, hy0 = e.W.hip.y;
-      // The body lies from the hip by the lying pose's hip height, not the one at the grab:
-      // a crouched victim's hip is lower than once it lies down (issue #216)
-      const lie = -fk(DOWN).hip.y;
-      let hx1 = clamp(this.x - af * 68, 40, worldW - 40), land, hy1, arc, to;
-      // The surface q under a hip at x, the x that lays the body on it, and whether q holds that hip
-      const lay = x => {
-        const q = surfaceUnder(x, e.z, feet);
-        // The feet half a unit in from the ledge's end: laid at the end itself, the body's x found
-        // from the hip again on landing can round to just past it, over the floor (#634)
-        if (!isFloor(q)) x = placeOn(q, x - af * lie, 0.5) + af * lie;
-        return { q, x, holds: isFloor(q) || fits(q, x) };
-      };
-      for (let n = 0; n < 80; n++) {
-        let { q, x: hx, holds } = lay(hx1);
-        hx1 = hx;
-        // A ledge shorter than the hip is from the feet (a side ledge at large figure sizes on a
-        // portrait screen) holds no lying hip: the body lands on the surface below, beside the
-        // ledge, with its feet just past the end in front or its hip just past the end behind,
-        // whichever is nearer and inside the walls (issue #633). In a world so narrow that neither
-        // is, or that the one inside is over the other side ledge, as short, it lands on the floor
-        // in the middle, between the two (#952)
-        if (!holds) {
-          const [a, b] = span(q), front = af > 0 ? b : a, back = af > 0 ? a : b;
-          const ok = [front + af * (lie + 4), back - af * 4].filter(x => x >= 40 && x <= worldW - 40 && lay(x).holds);
-          ({ q, x: hx1 } = lay(ok.length ? ok.reduce((m, x) => (Math.abs(x - hx1) < Math.abs(m - hx1) ? x : m)) : worldW / 2));
-        }
-        land = groundY(e.z) - topY(q, e.z); to = q;
-        hy1 = groundY(e.z) - land - 5;
-        // The arc over the thrower's head, lower on a short screen: the health bar can be
-        // about 70 above the spinning hip, and stays on screen
-        arc = clamp(Math.min(hy0, hy1) - 72, 0, 150);
-        // A ledge above the thrower's feet is one it stands under: the arc is kept low enough that
-        // the hip passes under its top, or it would rise up through the ledge and come back down
-        // through it from above (issue #528)
-        for (let k = 1; k < 40; k++) {
-          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u);
-          const c = ceilingOver(feet, x);
-          if (c > -Infinity) arc = Math.min(arc, Math.max(0, (y - c - 10) / Math.sin(Math.PI * u)));
-        }
-        let hits = false;
-        for (let k = 1; k <= 40 && !hits; k++) {
-          const u = k / 40, x = hx0 + (hx1 - hx0) * ease(u), y = hy0 + (hy1 - hy0) * ease(u) - Math.sin(Math.PI * u) * arc;
-          if (inLedge(x, y, feet)) hits = true;
-        }
-        const nx = clamp(hx1 - af * 2, 40, worldW - 40);
-        // The search ends on a landing this pass laid out, feet on its surface: at the wall, with
-        // the feet at a ledge's end (the next pass would only pull them back), or out of passes,
-        // the arc still hitting (#634)
-        if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx - af * lie, 0.5)) break;
-        hx1 = nx;
-      }
-      e.facing = -af; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
-      // on: the ledge it lands on, which carries the landing with it as it drifts (#625)
-      e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: 0.75, arc, lie, on: isFloor(to) ? null : to };
-    } else if (m.grab === 'belt') {
-      // Lifted by the belt and swung on out in front, low: out toward the wall or off its ledge,
-      // as a shove's ring-out (#622)
-      e.launch(af * BELT_THROW.vx, BELT_THROW.va);
-    } else {
-      e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
-    }
-    keep();   // From how a tumbling body was drawn, not upright in one step (#819)
-  }
-
   // Shadow clones still out when their technique stops early (the caster hit, the target gone)
   // vanish in a puff each, as they do at its end (#259)
   poofClones() {
@@ -1046,120 +779,6 @@ class Fighter extends DrawnBody {
   clearMove(ran) {
     this.poofClones();
     for (const k in MOVE_FIELDS) if (!ran || !MOVE_END_KEEPS.has(k)) this[k] = MOVE_FIELDS[k];
-  }
-
-  // Every loss of health goes through here: it restarts the round's time-out, which ends only a
-  // round in which nobody is hurt (issue #744)
-  loseHp(n, by) { this.hp -= n * by.might; this.hurtBy = by; setRoundTime(0); }
-
-  // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
-  // Returns 'sub' when a readied substitution took the hit instead.
-  takeHit(att, m, zone, H, o = {}) {
-    const dir = att.facing, src = att.owner || att;
-    if (this.subFrom === src && src.alive && !this.invis && SUB_STATES.has(this.state)) {
-      spawnSparks(H.x, H.y, '#ffe28a', 6); sfx('hit', H.x);
-      this.substitute(src);
-      return 'sub';
-    }
-    // A star of a fan whose first star broke this shield is stopped too: the fan is one hit
-    const fanBroke = o.fan && this.state === 'attack' && this.move && this.move.type === 'shield' && this.md.fan === o.fan;
-    if (!o.unblockable && fanBroke && this.facing === -dir) {
-      spawnSparks(H.x, H.y, colorOf(this), 6); sfx('shield', H.x, 0.4);
-      return;
-    }
-    if (!o.unblockable && this.shieldUp() && this.facing === -dir) {
-      // The shield takes the hit in full and breaks
-      this.md.ph = 'rec'; this.md.t0 = this.st; this.md.fan = o.fan;
-      addFx({ type: 'ring', x: H.x, y: H.y, r0: 6, r1: 40, dur: 0.25, w: 2.5, col: colorOf(this) });
-      spawnSparks(H.x, H.y, colorOf(this), 12); stats.shielded++; sfx('shield', H.x);
-      this.vx = dir * 60;
-      return;
-    }
-    if (!o.unblockable && this.state === 'block' && this.facing === -dir) {
-      // A martial-arts strike blocked in time is parried, from the attacker itself (not a shot)
-      if (!m.type && att === src && att.state === 'attack' && att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H); return; }
-      this.loseHp((o.dmg ?? m.dmg) * 0.15, src);
-      this.vx = dir * (o.launch ? Math.abs(o.launch.vx) * 0.5 : (m.push || 30) * 1.2 + 60);
-      spawnSparks(H.x, H.y, '#9fd4ff', 8); stats.blocked++; sfx('block', H.x);
-      if (this.hp <= 0) this.ko(dir * 300, -250);
-      return;
-    }
-    const dmg = (o.dmg ?? m.dmg) * (zone === 'head' ? 1.35 : zone === 'leg' ? 0.8 : 1) * rand(0.85, 1.15) * 0.85;
-    this.loseHp(dmg, src); this.flash = 0.1;
-    // Any hit shatters the ice; another ice shard does not freeze again, so nobody is frozen in a loop
-    const wasFrozen = this.state === 'frozen';
-    if (wasFrozen) shatterIce(H);
-    // A boss on its feet takes most hits without so much as a flinch, or a crowd would never let it strike (#936)
-    else if (this.boss && this.hp > 0 && (this.state === 'idle' || this.state === 'attack') && !this.aloft() && rand(0, 1) < BOSS_POISE) {
-      stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
-      impact(H.x, H.y, false);
-      return;
-    }
-    // A hit that launches or freezes a tumbling fighter keeps its spin; only a special's own
-    // rotation is dropped (#347, #389). A wall runner turned sideways in its climb keeps its turn
-    // too, and is held by its hip from where it was, so it does not stand upright in one frame (#631)
-    const climb = this.state === 'attack' && this.move && this.move.type === 'wallrun' && this.md.ph === 'climb';
-    const spin = this.move && !climb ? 0 : this.rot, tumbling = this.state === 'launched', trail = this.trailOn;
-    const J0 = climb ? this.joints() : null;
-    const keep = () => { if (J0) this.holdAt(J0.hip); };
-    // A body frozen in the air in a move (a dive, a leap) is held by its hip in the ice as well,
-    // from where it was: its feet, in no stance, stood the move's pose on them as it came down,
-    // and the next hit moved its hip up to 20 in one frame (#626). So is one launched from the air,
-    // whose hip dropped by 23 in the step it was hit (#850)
-    const Jair = !climb && (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints() : null;
-    this.clearMove();
-    stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
-    let Lv = o.launch;
-    // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
-    // flinch would stand it on its feet in one frame (#629)
-    if (!Lv && !o.hold && (this.aloft() || tumbling || rand(0, 1) < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
-      Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : m.up ? 620 : m.ring ? RING_VA : 200 + rand(0, 240) };
-    }
-    const big = o.big || (Lv && Math.hypot(Lv.vx, Lv.va) > 650);
-    impact(H.x, H.y, big);
-    if (this.hp <= 0) {
-      const v = Lv || { vx: dir * 520, va: 380 };
-      hitStop(0.16); setShake(Math.max(shake, 12));
-      addFx({ type: 'focus', x: H.x, y: H.y, dur: 0.4 });
-      this.ko(v.vx * 1.4, -v.va * 1.3 - 150);
-      return;
-    }
-    if (o.freeze && !wasFrozen) {
-      // A body tumbling or splatted, held by its hip, is held by it in the ice too, so it does not jump (#534)
-      this.iceHip = this.state === 'launched' || this.state === 'splat' || climb || !!Jair;
-      this.setState('frozen'); this.dur = o.freeze;
-      this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin; keep();
-      if (Jair) this.holdAt(Jair.hip);
-      return;
-    }
-    if (Lv) { this.launch(Lv.vx, Lv.va); this.rot = spin; keep(); if (Jair) this.holdAt(Jair.hip); return; }
-    // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
-    // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
-    // does not snap upright in one frame (#535)
-    if (o.hold && tumbling) {
-      this.rot = spin; this.trailOn = trail; this.vx = dir * 20; this.va = Math.max(this.va, 90);
-      return;
-    }
-    // One on a fighter splatted against a wall leaves it pinned there, and one that shatters the
-    // ice round a body held in it by its hip sets it tumbling from there, so neither body is
-    // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
-    // that ice the same way (#629), and leaves a splatted body pinned as a hold hit does: stood
-    // by its feet, a body that hit the wall tumbling in the same step jumped (#622)
-    if (this.state === 'splat') { this.rot = spin; return; }
-    if ((wasFrozen && this.iceHip) || climb) {
-      this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin; keep();
-      return;
-    }
-    this.setState('hit');
-    if (o.hold) {
-      this.dur = 0.22; this.vx = dir * 20;
-      if (this.aloft()) this.va = Math.max(this.va, 90);
-      return;
-    }
-    this.dur = 0.16 + dmg * 0.025;
-    this.vx = dir * ((m.push || 30) + dmg * 2) * 2.2;
-    // A hard push slides the feet back over the floor, kicking up dust
-    if (!this.aloft() && Math.abs(this.vx) > 150) dust(this.x, groundY(this.z) - this.alt, 3, dir, 0.8);
   }
 
   // Moves the body so its hip is at H, as it was before a change of state that holds it another
@@ -1201,221 +820,6 @@ class Fighter extends DrawnBody {
     this.clearMove();
     this.launch(vx, va);
     keep();   // From how a tumbling, lying or climbing body was drawn (#819)
-  }
-
-  // Moves a splatted fighter out from its wall until no joint of the given pose is closer than
-  // 4 to it, where a ragdoll's points stop, so a knockout during the splat leaves the body where it was
-  offWall(pose = this.pose) {
-    const now = this.pose;
-    this.pose = pose;
-    const J = this.joints(), side = this.splatSide;
-    this.pose = now;
-    let d = 0;
-    for (const k in J) d = Math.max(d, side < 0 ? 4 - J[k].x : J[k].x - (worldW - 4));
-    if (d > 0) this.x -= side * d;
-  }
-
-  // Moves a fighter falling, lying or getting up out from the side walls until every joint is at
-  // least 4 inside them, where a ragdoll's points stop, and the head its radius, so it is drawn
-  // whole and a knockout there leaves the body where it lay (issue #244)
-  // A body lying on a ledge that this would push off its end lies the other way round instead,
-  // pointing away from the near wall: on a narrow screen the gap between a side ledge and the
-  // wall is shorter than a lying body, which would otherwise fall to the floor lying (issue #384)
-  // A body falling beside a ledge can be pushed over the ledge's end with its feet at the top:
-  // alongLedge() found no ledge under x before the push, so it runs again (issue #653)
-  inWalls(again = true) {
-    this.alongLedge();
-    const shift = () => {
-      const J = this.joints();
-      let lo = 0, hi = 0;
-      for (const k in J) {
-        const m = k === 'head' ? L.head : 4;
-        lo = Math.max(lo, m - J[k].x); hi = Math.max(hi, J[k].x - (worldW - m));
-      }
-      return lo - hi;
-    };
-    let d = shift();
-    const ledge = d ? ledgeOf(this) : null;
-    const off = d => !fits(ledge, this.x + d);
-    if (ledge && off(d)) {
-      this.facing = -this.facing;
-      const d2 = shift();
-      if (off(d2)) this.facing = -this.facing; else d = d2;
-    }
-    this.x += d;
-    if (again && d && !ledge && ledgeOf(this)) this.inWalls(false);
-  }
-
-  // How far x must move for the head's centre and the shoulders of joints J to be inside the
-  // side walls. The head may lean out to its centre, as a body pressed to a wall does
-  wallLean(J = this.joints()) {
-    let lo = 0, hi = 0;
-    for (const k of ['head', 'sh']) { lo = Math.max(lo, -J[k].x); hi = Math.max(hi, J[k].x - worldW); }
-    return lo - hi;
-  }
-
-  // Moves a body standing, leaping, striking, thrown, tumbling or frozen out from a side wall
-  // until its head's centre and its shoulders are inside it: only x is held inside the walls, so
-  // at one a lean, a kick, a throw or a tumble put the whole head past it (issue #632). A thrown
-  // body is drawn along the throw's path, so that moves instead; one on a ledge stays on it
-  headInWalls() {
-    const ax = this.state === 'thrown' ? this.th.hx : this.x;
-    if (ax > LEAN_REACH && ax < worldW - LEAN_REACH) return;
-    const d = this.wallLean();
-    if (!d) return;
-    if (this.state === 'thrown') this.th.hx += d;
-    else this.moveIn(d);
-  }
-
-  // The spin turns the body round at once as the strike starts, and beside a side wall the turned
-  // body's head would be past it. Winding up it moves share of the way in to where the turned body
-  // has room, so that it is there as the spin starts instead of pushed in by then (#918)
-  spinRoom(m, share) {
-    if (this.x > LEAN_REACH && this.x < worldW - LEAN_REACH) return;
-    const now = this.pose;
-    this.spin = true;
-    let d = 0;
-    for (const pose of [m.W, m.A]) { this.pose = pose; const lean = this.wallLean(); if (Math.abs(lean) > Math.abs(d)) d = lean; }
-    this.pose = now; this.spin = false;
-    if (d) this.moveIn(d * share);
-  }
-  // On a ledge, a hand the strike puts down on it (a cartwheel's, a handstand's) comes down on it too, not
-  // past its end: the body moves share of the way in. The hands are down halfway through the wind-up,
-  // so it is there by then, and stays while the lunge carries it on (#923)
-  handRoom(m, share) {
-    const ledge = this.standingLedge();
-    if (!ledge) return;
-    const [x0, x1] = span(ledge), { pose, spin } = this, top = groundY(this.z) - this.alt;
-    if (this.x - x0 > LEAN_REACH && x1 - this.x > LEAN_REACH) return;
-    this.spin = !!m.spin;
-    let d = 0;
-    for (const p of [m.V || m.W, m.W, m.A, m.F]) {
-      this.pose = p;
-      const J = this.joints();
-      for (const k of ['hF', 'hB']) {
-        const over = J[k].y > top - 6 ? clamp(J[k].x, x0, x1) - J[k].x : 0;
-        if (Math.abs(over) > Math.abs(d)) d = over;
-      }
-    }
-    this.pose = pose; this.spin = spin;
-    if (d) this.moveIn(d * share);
-  }
-  // Moves the body d from a side wall or a ledge's end; one on a ledge stays on it
-  moveIn(d) {
-    const ledge = this.aloft() ? null : ledgeOf(this);
-    this.x = ledge ? placeOn(ledge, this.x + d) : this.x + d;
-  }
-
-  // Keeps a body falling, lying or getting up on a ledge lying along it: a lying body reaches
-  // about 90 from x, so near a ledge's end its hip and head would hang past the end in mid-air
-  // (issue #529). Taken from the lying pose it is falling into, so it turns before it tips: it
-  // falls the other way round when that keeps the hip and head over the ledge, or else lies the
-  // way that needs the shorter slide along the ledge and slides that far
-  alongLedge() {
-    const ledge = ledgeOf(this);
-    if (!ledge) return;
-    const [x0, x1] = span(ledge), rot = this.rot, fs = this.fallSign;
-    // The joints lying the way s says, in the lying pose and in the pose now (getting up, the
-    // head leans past x as it stands)
-    const poses = s => {
-      this.rot = s * Math.PI / 2;
-      const J = this.joints(DOWN);
-      this.rot = s === fs ? rot : -rot;
-      const N = this.joints();
-      this.rot = rot;
-      return [J, N];
-    };
-    // The slide that brings the hip and head over the ledge lying the way s says, or null when
-    // the ledge is too short for that or x would leave it. Too short is when the two poses
-    // together reach wider than the ledge: a slide that brings one end in would push the other
-    // out, and the next step would slide it back (issue #635)
-    const need = s => {
-      let lo = -Infinity, hi = -Infinity;
-      for (const J of poses(s)) for (const j of [J.hip, J.head]) { lo = Math.max(lo, x0 - j.x); hi = Math.max(hi, j.x - x1); }
-      if (lo > -hi) return null;
-      const d = lo > 0 ? lo : hi > 0 ? -hi : 0, x = this.x + d;
-      return x < x0 || x > x1 ? null : d;
-    };
-    // On a portrait screen a side ledge is shorter than a lying body: it lies from the ledge's
-    // end along the whole ledge, with the hip over it and the head past the other end as
-    // little as can be, or null when that end would put the body in a side wall, here or, for a
-    // body not lying yet, anywhere the ledge may drift while it lies: carried there, it would turn
-    // head for feet in one step (issue #790)
-    const lies = this.state === 'getup' || (this.state === 'down' && this.st > 0);
-    const [left, right] = lies ? [0, 0] : driftReach(ledge);
-    const fromEnd = s => {
-      const P = poses(s), [J] = P, d = (J.head.x > this.x ? x0 : x1) - this.x;
-      for (const N of P) if (N.hip.x + d < x0 || N.hip.x + d > x1) return null;
-      for (const k in J) {
-        const m = k === 'head' ? L.head : 4;
-        if (J[k].x + d + left < m || J[k].x + d + right > worldW - m) return null;
-      }
-      return d;
-    };
-    // x + (x0 - x) can round to a hair past x0, off the ledge in mid-air, so a slide to an end is
-    // put on the ledge (placeOn, #775)
-    // Getting up, it is already turning upright the way it lay, so it only slides
-    const turn = this.state !== 'getup';
-    for (const f of [need, fromEnd]) {
-      const d = f(fs);
-      if (d === 0) return;
-      const d2 = turn ? f(-fs) : null;
-      if (d2 !== null && (d === null || Math.abs(d2) < Math.abs(d))) {
-        this.fallSign = -fs; this.rot = -rot; this.x = placeOn(ledge, this.x + d2);
-        return;
-      }
-      if (d !== null) { this.x = placeOn(ledge, this.x + d); return; }
-    }
-    // A ledge as long as the lying hip is from the feet can still hold it, once the body is
-    // lying: a step where neither fits yet (turning as it falls, a resize) leaves it be (#529)
-    const [J] = poses(fs);
-    if (x1 - x0 >= Math.abs(J.hip.x - this.x)) return;
-    this.offLedge(x0, x1, poses, turn);
-  }
-
-  // On a ledge shorter than a lying body's hip is from its feet (a side ledge at large figure
-  // sizes on a portrait screen) no way of lying along it keeps the hip over it (issue #633): the
-  // body slides off the end and falls lying to the surface below. It goes past the nearer end
-  // where it fits inside the walls lying away from the ledge, so its hip does not come down
-  // through it; a body lying or getting up falls again, already lying. In a world so narrow that such
-  // a slide would take it over the other side ledge, which slid it back in the next step, or past
-  // it, it only leaves the ledge (#952)
-  offLedge(x0, x1, poses, turn) {
-    const fs = this.fallSign, rot = this.rot;
-    const ends = this.x - x0 < x1 - this.x ? [-1, 1] : [1, -1];
-    let best = null;
-    for (const side of ends) for (const s of turn ? [fs, -fs] : [fs]) {
-      const P = poses(s);
-      // The least slide that takes x, the hip, shoulders and head past this end, lying away from
-      // the ledge, and the most the walls allow
-      let d = side > 0 ? x1 + 1 - this.x : x0 - 1 - this.x, lim = side > 0 ? Infinity : -Infinity;
-      for (const J of P) for (const k in J) {
-        const m = k === 'head' ? L.head : 4;
-        if (k === 'hip' || k === 'sh' || k === 'head') d = side > 0 ? Math.max(d, x1 + 1 - J[k].x) : Math.min(d, x0 - 1 - J[k].x);
-        lim = side > 0 ? Math.min(lim, worldW - m - J[k].x) : Math.max(lim, m - J[k].x);
-      }
-      // Short of room at the wall, it slides only as far as the walls let it, if that still takes
-      // x and the hip past the end: its head may then come down beside the ledge's other end
-      if (side > 0 ? d > lim : d < lim) d = lim;
-      const past = x => (side > 0 ? x > x1 + 0.5 : x < x0 - 0.5);
-      const clear = ceilingOver(Infinity, side > 0 ? x1 : x0, this.x + d) === -Infinity;   // No ledge on the way, at any height
-      if (clear && past(this.x + d) && P.every(J => past(J.hip.x + d)) && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, s };
-    }
-    // No room past either end inside the walls: x only leaves the ledge, past the nearer end that
-    // is not at a side wall, which would hold x on the ledge (#952)
-    if (!best) {
-      const out = ends.map(side => (side > 0 ? x1 + 1 : x0 - 1));
-      best = { d: (out.find(x => fits(FLOOR, x)) ?? out[0]) - this.x, s: fs };
-      // One already lying is as wide as the world, and the walls push it back over the ledge: just under
-      // the top, it falls on past it, and is not held there step after step (#952)
-      this.alt -= 1;
-    }
-    if (best.s !== fs) { this.fallSign = -fs; this.rot = -rot; }
-    this.x += best.d;
-    if (this.state !== 'fall') {
-      this.from = clonePose(this.pose);
-      this.setState('fall'); this.dur = 0.2; this.st = this.dur;
-    }
   }
 
   updLaunched(dt) {
@@ -1490,4 +894,4 @@ class Fighter extends DrawnBody {
   }
 }
 
-export { COMBO_NEXT, COMBO_MAX, Fighter };
+export { Fighter };

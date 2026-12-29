@@ -255,7 +255,7 @@ function winSound() { sfx('win', worldW / 2); }
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
 // a stalled round ends after 150 real seconds at any Speed (issue #533). Every hit that takes
-// health restarts it (loseHp in fighter.js), so a round fought to its end is never cut short,
+// health restarts it (loseHp in hits.js), so a round fought to its end is never cut short,
 // however long it takes at a low Speed (issue #744). frame() counts the
 // time-out itself and passes real for the banner after the steps; a test or a call without
 // it counts game time as real.
@@ -310,7 +310,7 @@ const KING_HP = 315, KING_HP_LESS = 960;
 // A boss's health against one other fighter, and what each one more adds to its health and to how
 // hard it hits, less for each as the crowd grows (crowd ** BOSS_CROWD). Found by simulation, so that it
 // wins about half of its rounds against 1 to 15 others: against one, 70 health is made up for by its
-// pace and by the hits it shrugs off (BOSS_PACE and BOSS_POISE in fighter.js). That holds with every style
+// pace and by the hits it shrugs off (BOSS_PACE in fighter.js, BOSS_POISE in hits.js). That holds with every style
 // on; with only martial arts, say, it would win nearly every round, so each round it wins in a row
 // (bossWins) leaves it BOSS_WEAR of its strength, until the others can take it down (issue #949).
 const BOSS_HP = 70, BOSS_HP_MORE = 150, BOSS_MIGHT_MORE = 1, BOSS_CROWD = 0.86, BOSS_WEAR = 0.8;

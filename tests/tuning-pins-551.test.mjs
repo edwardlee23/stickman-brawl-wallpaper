@@ -181,6 +181,17 @@ test('a strike hits only in the first 85% of its active time', () => {
   }
 });
 
+test('a throw takes hold of a target it faces within its reach, and of one behind it within 8 only (#1084)', () => {
+  const w = load(), { a, e, game } = w, m = game.MOVE_BY.seoinage;
+  for (const [d, holds] of [[m.reach - 1, true], [m.reach + 1, false], [-7.5, true], [-8.5, false]]) {
+    face(w, 300, d);
+    a.facing = 1;
+    a.startMove(m, true);
+    a.st = m.wind + m.act * 0.5;
+    assert.equal(a.checkHit()?.e === e, holds, 'at ' + d);
+  }
+});
+
 // The distance from point P to the segment from A to B
 function segDist(P, A, B) {
   const dx = B.x - A.x, dy = B.y - A.y, k = Math.max(0, Math.min(1, ((P.x - A.x) * dx + (P.y - A.y) * dy) / (dx * dx + dy * dy)));
