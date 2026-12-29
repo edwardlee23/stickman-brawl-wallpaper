@@ -25,7 +25,7 @@ test('the tag of a fighter jumping to the top of the screen at 100% goes beside 
   assert.ok(Math.abs(was.tag.x + was.tag.w / 2 - was.head.x) < 1e-6, 'the tag did not come back above the bar');
 });
 
-test('a tag beside the bar goes left of it near the right wall, over 12 in from where it goes back right', () => {
+test('a tag beside the bar goes left of it near the right wall, and back right over 12 in from there', () => {
   const w = load({ count: 2 }), { game } = w;
   // The longest name takes 12 em of 9 and the 16 from the head to it; the head turns back 24 before
   const fits = game.worldW - 16 - 12 * 9;
@@ -33,8 +33,9 @@ test('a tag beside the bar goes left of it near the right wall, over 12 in from 
   const go = x => { f.x += x - f.W.head.x; f.W = f.joints(); f.V = null; w.I.stepTag(f, 1); return f.tag; };
   assert.equal(go(fits - 25), 1);
   assert.equal(go(fits - 1), 1);
-  assert.equal(go(fits + 1), -1);
-  assert.equal(go(fits - 23), -1);
+  // Under the bar: 3 is left of it, and 1 right (#1035)
+  assert.equal(go(fits + 1), 3);
+  assert.equal(go(fits - 23), 3);
   assert.equal(go(fits - 25), 1);
 });
 
@@ -47,11 +48,11 @@ test('in a world too narrow for the longest name on either side, a tag goes to t
   }
 });
 
-test('a tag takes a quarter of a second to go beside the bar', () => {
+test('a tag takes a third of a second to go round the end of the bar', () => {
   const w = load({ count: 2 }), f = stand(w, 25);
   f.tag = 0;
   w.I.stepTag(f, 0.125);
-  assert.equal(f.tag, 0.5);
+  assert.equal(f.tag, 0.375);
 });
 
 test('a tag stands on its baseline whatever was drawn before it', () => {

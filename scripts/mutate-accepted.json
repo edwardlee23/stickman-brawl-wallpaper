@@ -196,5 +196,11 @@
     "line": "for (let s = it.fuse; s > 0 && !it.rest; s -= 1 / 60) fall(it, 1 / 60);",
     "change": "&& -> ||",
     "reason": "Makes no difference: a bomb that has landed falls no farther, so the steps after it change nothing."
+  },
+  {
+    "file": "render.js",
+    "line": "const peak = f.va > 0 ? f.alt + f.va * f.va / (2 * G) : -Infinity;",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: a body going up at 1 a second or less rises under a thousandth of a world unit."
   }
 ]
