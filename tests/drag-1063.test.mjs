@@ -74,10 +74,21 @@ test('a fighter unseen, knocked out, out of health or waiting for its turn is no
   none('waiting', f => f.setState('wait'));
   none('the right button', () => {}, { button: 2 });
   none('the setting off', (f, w) => w.we.applyUserProperties(v({ dragthrow: false })));
-  const w = load({ count: 3 });
-  w.a.hp = 0; w.a.ko(0, 0);
-  w.point('pointerdown', w.a.rag.pts.hip.x, w.a.rag.pts.hip.y);
-  assert.equal(w.in.hold, null, 'knocked out');
+  // Knocked out, also with health left, as by a ring-out
+  for (const hp of [0, 40]) {
+    const w = load({ count: 3 });
+    w.a.hp = hp; w.a.ko(0, 0);
+    w.press(w.a);
+    assert.equal(w.in.hold, null, 'knocked out');
+  }
+  // Before the first step nobody has joints to take hold of
+  const w = load(), c = w.chest(w.a);
+  w.a.W = null;
+  w.point('pointerdown', c.x, c.y);
+  assert.equal(w.in.hold, null, 'not placed yet');
+  const q = load();
+  q.a.hp = 1; q.press(q.a);
+  assert.equal(q.a.state, 'grabbed', 'one point of health is enough');
 });
 
 test('the chest of a held fighter comes to the pointer and stays there, at no more than the limit (#1063)', () => {
