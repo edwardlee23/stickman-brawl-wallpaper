@@ -61,6 +61,23 @@ for (const n of [3, 8, 16]) {
   });
 }
 
+for (const n of [5, 8]) {
+  test('Tournament with ' + n + ' fighters: those knocked out wait farther from the bout than those still in it (#1074)', () => {
+    const { game } = load(n);
+    const out = new Set();
+    for (let k = 0; k < n - 2; k++) {
+      // The first of the two loses one match, the second the next, so both sides of the bracket lose some
+      playMatch(game, (a, b) => { const loser = k % 2 ? a : b; out.add(loser.id); return loser; });
+      const far = ids => ids.map(f => Math.abs(f.x - game.worldW / 2));
+      const waiting = game.fighters.filter(f => f.state === 'wait');
+      const still = far(waiting.filter(f => !out.has(f.id))), gone = far(waiting.filter(f => out.has(f.id)));
+      assert.equal(gone.length, k + 1, 'every fighter knocked out waits');
+      // Two of the same place in the rows left and right stand equally far
+      assert.ok(Math.max(...still) <= Math.min(...gone) + 0.01, 'after match ' + (k + 1) + ': still in at ' + still.map(Math.round) + ', knocked out at ' + gone.map(Math.round));
+    }
+  });
+}
+
 test('Tournament: the bracket is drawn at random, from the seed', () => {
   const draw = seed => load(8, { seed }).game.tournament.rounds[0].map(m => m.a + ',' + m.b).join(' ');
   assert.equal(draw(1), draw(1));
