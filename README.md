@@ -58,8 +58,9 @@ larger ones each round.
 Each of the ten styles can be turned off: boxing, Muay Thai, taekwondo,
 judo, wrestling, sumo, capoeira, specials, magic and ninjutsu. With every style
 turned off, fighters use all seven martial-arts styles, without the specials,
-magic or ninjutsu. Sumo fights low and heavy: slap barrages, a charge, a stomp that
-shakes the floor, a belt throw, and shoves that drive a body out toward the
+magic or ninjutsu. They also do so with magic alone when the screen is too narrow
+for a spell, as a slim upright window can be at 200% figure size. Sumo fights
+low and heavy: slap barrages, a charge, a stomp that shakes the floor, a belt throw, and shoves that drive a body out toward the
 wall or off its ledge. Capoeira turns the body over: a sweep of the legs from a
 crouch, a headbutt, spinning kicks, one with a hand on the floor, and kicks out
 of a cartwheel and a handstand. Below, sumo only, capoeira only, specials only,
