@@ -183,10 +183,27 @@ test('a log goes too when the ledge comes back more than 1 away (#961)', () => {
   assert.ok(!l.M.fx.includes(o));
 });
 
-test("the soak's rule sees a chip left hanging by a change of the ledges, and none is (#961)", () => {
+test("the soak's rule sees a chip or a log left hanging by a change of the ledges, and none is (#961)", () => {
   const c = matrix().find(d => d.name === '8f ledges items all 100% landscape normal teams4 settings');
-  const run = patch => soak(c, { seed: 9, seconds: 30, only: ['marks-on-air'], patch });
-  const fails = run(s => { assert.ok(s.includes('function settleFx() {')); return s.replace('function settleFx() {', 'function settleFx() { return;'); });
-  assert.ok(fails.length > 0 && fails.every(f => / on no surface$/.test(f.what)), 'the rule saw nothing');
-  assert.deepEqual(run().map(f => f.what), []);
+  // The ledges go a third of the way in. A chip bound for one, and a log on it, are put there two
+  // steps before, so what the rule sees hangs on no seed: the fight's own are rare (#1046)
+  const seconds = 3, put = seconds * 60 / 3 - 1;
+  const run = patch => {
+    const trace = ({ game }, step) => {
+      if (step !== put) return;
+      const p = game.platforms[0], x = (p.x0 + p.x1) / 2, y = p.y - 10;
+      game.fx.push({ type: 'debris', t: 0, dur: 0.9, x, y, fy: game.groundY(40), bits: [{ vx: 10, vy: -60, tl: landing(y, -60, p.y), s: 2, spin: 0 }] },
+        { type: 'log', t: 0, dur: 1.2, x, y: p.y, dir: 1 });
+    };
+    return soak(c, { seconds, stressRate: 0, only: ['marks-on-air'], trace, patch }).map(f => f.what);
+  };
+  // Each of the two places that clear them taken out, and what the rule then says
+  for (const [from, to, what] of [
+    ['function settleFx() {', 'function settleFx() { return;', /^a chip comes to rest at .* on no surface$/],
+    ['else if (LIES.has(o.type) &&', 'else if (false &&', /^a log hangs at .* where a ledge was$/],
+  ]) {
+    const fails = run(s => { assert.ok(s.includes(from)); return s.replace(from, to); });
+    assert.ok(fails.some(f => what.test(f)), 'without ' + from + ' the rule saw ' + (fails.join('; ') || 'nothing'));
+  }
+  assert.deepEqual(run(), []);
 });
