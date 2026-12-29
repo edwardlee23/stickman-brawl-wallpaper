@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60;
-const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
+const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, updateItems, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
 
 // Two fighters facing each other gap apart; both are held where they are (a hit that lasts), so only
 // what the test does moves them. random 0.99: no jump, no dash, nobody heeds a bomb
@@ -230,7 +230,7 @@ test('a lit bomb is not picked up, walked to or counted as one of the two items'
 });
 
 test('a bomb is gone with a new round and with the setting, and its fuse goes out once the round is decided', () => {
-  const fizzles = ({ M, game }) => { M.setRoundOver('x'); game.update(DT); };
+  const fizzles = ({ M, game }) => { M.setRoundOver('x'); M.updateItems(DT); };
   for (const end of [({ game }) => game.newRound(), ({ we }) => we.applyUserProperties({ items: { value: false } }), fizzles]) {
     const w = load();
     lay(w.game, w.a, 600, { fuse: 5 });
