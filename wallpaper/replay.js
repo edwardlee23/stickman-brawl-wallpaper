@@ -3,7 +3,7 @@ import { cfg } from './config.js';
 import { clamp, ease } from './util.js';
 import {
   ctx, SW, SH, S, worldW, worldH, groundY, fighters, setFighters, sparks, fx, shots, shake, setShake,
-  lastKO, slowmoZoom, setSlowmoT
+  lastKO, headRoom, slowmoZoom, setSlowmoT
 } from './world.js';
 import { ledgeSnap, ledgePut } from './platforms.js';
 import { Fighter } from './fighter.js';
@@ -36,9 +36,12 @@ const REPLAY_STEPS = 150, REPLAY_TAIL = 45, REPLAY_RATE = 0.5, REPLAY_ZOOM = 0.3
 // The zoom keeps the hip of the body knocked out this far inside the picture, in world units before
 // the zoom, and its center moves at most REPLAY_PAN a step to do so (issue #806)
 const REPLAY_MARGIN = 60, REPLAY_PAN = 40;
+// What the heads leave room for changes the zoom by at most this a step, a little less than the
+// zoom's own way out does (#1036)
+const REPLAY_ZOOM_PACE = 0.025;
 // phase: null, 'tail' (the steps after the knockout) or 'play'; pos: the step drawn, from 0;
-// at: where the body knocked out lay as the round ended, and id: its number; way: the world point
-// the view zooms toward at each step
+// at: where the body knocked out lay as the round ended, and id: its number; way: at each step the
+// world point the view zooms toward, and the most it can zoom in there
 const replay = { buf: [], phase: null, tail: 0, pos: 0, at: null, id: null, way: null };
 // Every end of a replay comes through here, its last step or a cut, so the round it held back is announced here
 function replayClear() {
@@ -97,7 +100,11 @@ function replayRun(real) {
 function replayWay() {
   const hips = replay.buf.map(r => r.fighters.find(f => f.id === replay.id)?.V?.hip || replay.at);
   const xs = keepIn(hips.map(p => p.x), replay.at.x, worldW), ys = keepIn(hips.map(p => p.y), replay.at.y, worldH);
-  return xs.map((x, i) => ({ x, y: ys[i] }));
+  // Every head stays in at the top too, the zoom giving way before one goes up and coming back after it (#1036)
+  const zs = replay.buf.map((r, i) => headRoom(ys[i], r.fighters)), n = zs.length;
+  for (let i = 1; i < n; i++) zs[i] = Math.min(zs[i], zs[i - 1] + REPLAY_ZOOM_PACE);
+  for (let i = n - 2; i >= 0; i--) zs[i] = Math.min(zs[i], zs[i + 1] + REPLAY_ZOOM_PACE);
+  return xs.map((x, i) => ({ x, y: ys[i], z: zs[i] }));
 }
 // One axis of it: the center nearest to at, at each step, that keeps v in a picture size long. The
 // center stays between 0 and size, so the view never shows past the picture's edge. Each step's
@@ -117,9 +124,11 @@ function keepIn(vs, at, size) {
 function replayZoom() {
   if (cfg.reduceMotion || !replay.way) return null;
   const u = replay.pos / Math.max(1, replay.buf.length - 1);
-  const z = 1 + REPLAY_ZOOM * ease(clamp(u / 0.3, 0, 1)) * (1 - ease(clamp((u - 0.85) / 0.15, 0, 1)));
+  const full = 1 + REPLAY_ZOOM * ease(clamp(u / 0.3, 0, 1)) * (1 - ease(clamp((u - 0.85) / 0.15, 0, 1)));
   const i = Math.floor(replay.pos), a = replay.way[i], b = replay.way[Math.min(i + 1, replay.way.length - 1)], k = replay.pos - i;
-  return { z, cx: clamp((a.x + (b.x - a.x) * k) * S, 0, SW), cy: clamp((a.y + (b.y - a.y) * k) * S, 0, SH) };
+  // (Not between two steps with room to spare: from Infinity there is no way to Infinity)
+  const room = a.z === b.z ? a.z : a.z + (b.z - a.z) * k;
+  return { z: Math.min(full, room), cx: clamp((a.x + (b.x - a.x) * k) * S, 0, SW), cy: clamp((a.y + (b.y - a.y) * k) * S, 0, SH) };
 }
 // This frame's zoom: the replay's while it plays, else the slow-motion finish's
 const viewZoom = () => (replay.phase === 'play' ? replayZoom() : slowmoZoom());
