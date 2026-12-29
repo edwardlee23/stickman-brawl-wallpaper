@@ -109,9 +109,9 @@ test('limbs are drawn thinner than the torso, forearms and shins thinner than up
   const start = calls.findIndex((c, i) => c[0] === '=lineWidth' && c[1] === 3.2 && calls[i - 1][0] === '=strokeStyle');
   assert.ok(start >= 0, 'no body');
   const widths = [];
-  for (let i = start; i < calls.length && widths.length < 11; i++) if (calls[i][0] === '=lineWidth') widths.push(+calls[i][1].toFixed(4));
-  // Back arm, back leg, torso and head, front leg, front arm
-  assert.deepEqual(widths, [3.2, 2.88, 2.304, 2.88, 2.304, 3.2, 2.88, 2.304, 2.88, 2.304, widths[10]]);
+  for (let i = start; i < calls.length && widths.length < 5; i++) if (calls[i][0] === '=lineWidth') widths.push(+calls[i][1].toFixed(4));
+  // Torso and head, front leg, front arm; the back limbs are filled (see-through-joints-1033.test.mjs)
+  assert.deepEqual(widths, [3.2, 2.88, 2.304, 2.88, 2.304]);
 });
 
 test('a dash draws speed lines behind the fighter, except with Reduce motion on', () => {

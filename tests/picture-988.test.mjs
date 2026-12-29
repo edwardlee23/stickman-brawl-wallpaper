@@ -219,7 +219,7 @@ test('a head is filled with a tone inside the picture\'s range, at every brightn
   for (const p of [100, 50, 0]) {
     const w = load({ props: { picturebrightness: v(p) } });
     w.arrive();
-    const log = w.frame(), lightest = under(w, WHITE)[0], heads = log.filter((e, i) => e.k === 'fill' && log[i - 1]?.k === 'arc');
+    const log = w.frame(), lightest = under(w, WHITE)[0], heads = log.filter((e, i) => e.k === 'fill' && log[i - 1]?.k === 'arc' && log[i - 1].a[2] === 8);   // Not a back limb's round ends
     assert.ok(heads.length >= 2);
     for (const h of heads) for (const x of parse(h.fillStyle)) assert.ok(Math.abs(x - lightest / 2) <= 0.5, p + ': ' + h.fillStyle);
   }

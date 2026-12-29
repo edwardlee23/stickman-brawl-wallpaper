@@ -182,7 +182,8 @@ test('afterimages fade with their fighter (#356)', () => {
   f.alpha = 0.5;
   f.trail = [{ p: f.W, life: 1 }];
   w.render();
-  assert.ok(seq(w.screen, [isAlpha(0.15), ...pathSteps([f.W.hip, f.W.sh, f.W.head])]) >= 0, 'no afterimage at alpha 0.15');
+  // Drawn whole on a canvas of its own, which is laid down at 0.15 (#1033)
+  assert.ok(seq(w.screen, [isAlpha(0.15), ['save']]) >= 0, 'no afterimage at alpha 0.15');
 });
 
 test('a knocked-out fighter draws no aura (#356)', () => {

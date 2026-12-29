@@ -253,6 +253,15 @@ function pathOn(g, ...pts) {
 // A boss is drawn in heavier lines than the others (issue #936)
 const BOSS_LINE = 1.8;
 const LIMB_UPPER = 0.9, LIMB_LOWER = 0.72;
+// Adds a line from a to b, r to each side and with round ends, to the path as a shape to fill. Each
+// runs the same way round, so a fill of several that overlap covers them once.
+function lineShape(g, a, b, r) {
+  const t = Math.atan2(b.y - a.y, b.x - a.x) + Math.PI / 2;
+  g.moveTo(a.x + Math.cos(t) * r, a.y + Math.sin(t) * r);
+  g.arc(a.x, a.y, r, t, t + Math.PI); g.arc(b.x, b.y, r, t + Math.PI, t + Math.PI * 2);
+}
+// headFill false leaves the head an empty circle: what is in it is rubbed out, so g is then a canvas
+// of the body's own (asOne), never the screen
 function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
   g.strokeStyle = col; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round';
   const glow = musicGlow(); if (glow) { g.shadowColor = col; g.shadowBlur = glowBlur(10 * glow); }
@@ -262,24 +271,34 @@ function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
     g.lineWidth = width * LIMB_UPPER; pathOn(g, a, b);
     g.lineWidth = width * LIMB_LOWER; pathOn(g, b, c);
   };
-  g.globalAlpha = alpha * 0.55;
-  limb(J.sh, J.eB, J.hB); limb(J.hip, J.kB, J.fB);
-  g.lineWidth = width;
+  // The back limbs are see-through on every body, so their parts are one fill: stroked apart, they
+  // showed through each other at the elbow and the knee (issue #1033)
+  const up = width * LIMB_UPPER / 2, low = width * LIMB_LOWER / 2;
+  g.globalAlpha = alpha * 0.55; g.fillStyle = col;
+  g.beginPath();
+  lineShape(g, J.sh, J.eB, up); lineShape(g, J.eB, J.hB, low); lineShape(g, J.hip, J.kB, up); lineShape(g, J.kB, J.fB, low);
+  g.fill();
   g.globalAlpha = alpha;
   pathOn(g, J.hip, J.sh, J.head);
   g.beginPath(); g.arc(J.head.x, J.head.y, L.head, 0, Math.PI * 2);
   if (headFill) { g.fillStyle = headSky ? bg.dayNightAt(headSky, J.head.x, J.head.y) : headCol; g.fill(); }
+  else {
+    // Without the glow, which would rub out a ring around the head too
+    g.save(); g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out'; g.fill(); g.restore();
+  }
   g.stroke();
   limb(J.hip, J.kF, J.fF); limb(J.sh, J.eF, J.hF);
   if (glow) g.shadowBlur = 0;
 }
 // Draws a body and what it wears, as paint(g, a) does, as one picture at alpha: a faded one, knocked out,
-// a shadow clone or in smoke, would show through itself stroke by stroke, dark at every joint, with the
-// neck in its head (asOne, issue #991). BODY_REACH: how far past its joints anything of it is drawn, the
+// a shadow clone, in smoke or an afterimage (#1033), would show through itself stroke by stroke, dark at
+// every joint, with the neck in its head (asOne, issue #991). BODY_REACH: how far past its joints anything of it is drawn, the
 // tails of a headband the farthest; with the music, its glow of up to glowBlur(10) past that (glowClip).
-const BODY_REACH = 23;
-function drawWhole(J, alpha, paint) {
-  const [x0, y0, x1, y1] = boundsOf(J), r = BODY_REACH + musicGlow() * 15 + 2;
+// IMAGE_REACH: the same of an afterimage, which wears nothing, so its head's circle: up to ten a fighter
+// are laid down, and each costs by its size.
+const BODY_REACH = 23, IMAGE_REACH = L.head + 2;
+function drawWhole(J, alpha, paint, reach = BODY_REACH) {
+  const [x0, y0, x1, y1] = boundsOf(J), r = reach + musicGlow() * 15 + 2;
   asOne(alpha, x0 - r, y0 - r, x1 + r, y1 + r, paint);
 }
 // The box around a body's joints: its left, top, right and bottom
@@ -409,7 +428,7 @@ function drawFighter(f) {
   const J = f.V || f.W;
   if (!J || f.invis) return;
   const col = colorOf(f), heft = f.boss ? BOSS_LINE : 1;
-  for (const tr of f.trail) drawSkeleton(tr.p, col, tr.life * 0.3 * f.alpha, 2 * heft, false);
+  for (const tr of f.trail) drawWhole(tr.p, tr.life * 0.3 * f.alpha, (g, a) => drawSkeleton(tr.p, col, a, 2 * heft, false, g), IMAGE_REACH);
   // Speed lines streaming behind a dashing fighter; their places come from bgHash and the
   // fighter's clock, so a paused redraw draws the same lines
   if (f.dash > 0 && Math.abs(f.vx) > 300 && !cfg.reduceMotion) {

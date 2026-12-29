@@ -116,20 +116,22 @@ test('each head gear sits on the head, looking the way it does, its tails and kn
   for (const e of own.log.filter(e => e.k === 'stroke')) assert.deepEqual([e.strokeStyle, e.lineWidth, e.lineCap, e.lineJoin, e.globalAlpha], ['#abcdef', 2, 'round', 'round', 0.4]);
 });
 
-test('a body is drawn in round lines, the back limbs fainter, each limb thinner past its elbow or knee (#991)', () => {
+test('a body is drawn in round lines, each limb thinner past its elbow or knee (#991)', () => {
   const { f, skeleton } = load(), J = f.W, own = logCanvas(), g = own.getContext('2d');
   Object.assign(g, { lineCap: 'butt', lineJoin: 'miter' });
   skeleton(J, '#abcdef', 0.5, 10, true, g);
   const strokes = own.log.filter(e => e.k === 'stroke'), at = (...ks) => [ks.map(k => [J[k].x, J[k].y])];
   assert.deepEqual(strokes.map(e => [e.path, Math.round(e.lineWidth * 1e6) / 1e6, e.globalAlpha]), [
-    [at('sh', 'eB'), 9, 0.275], [at('eB', 'hB'), 7.2, 0.275], [at('hip', 'kB'), 9, 0.275], [at('kB', 'fB'), 7.2, 0.275],
     [at('hip', 'sh', 'head'), 10, 0.5], [[], 10, 0.5],
     [at('hip', 'kF'), 9, 0.5], [at('kF', 'fF'), 7.2, 0.5], [at('sh', 'eF'), 9, 0.5], [at('eF', 'hF'), 7.2, 0.5],
   ]);
   for (const e of strokes) assert.deepEqual([e.strokeStyle, e.lineCap, e.lineJoin], ['#abcdef', 'round', 'round']);
-  assert.deepEqual(own.log.filter(e => e.k === 'arc').map(e => e.a), [[J.head.x, J.head.y, 8, 0, Math.PI * 2]]);
-  const fill = own.log.findIndex(e => e.k === 'fill');
-  assert.ok(fill > own.log.indexOf(strokes[4]) && fill < own.log.indexOf(strokes[5]), 'the head is filled over the neck and under its circle');
+  // The back limbs, fainter, are one fill under it all (see-through-joints-1033.test.mjs)
+  const [back, fill] = own.log.flatMap((e, i) => (e.k === 'fill' ? [i] : []));
+  assert.deepEqual([own.log[back].fillStyle, own.log[back].globalAlpha], ['#abcdef', 0.275]);
+  assert.ok(back < own.log.indexOf(strokes[0]), 'the back limbs are not under the torso');
+  assert.deepEqual(own.log.slice(back).filter(e => e.k === 'arc').map(e => e.a), [[J.head.x, J.head.y, 8, 0, Math.PI * 2]]);
+  assert.ok(fill > own.log.indexOf(strokes[0]) && fill < own.log.indexOf(strokes[1]), 'the head is filled over the neck and under its circle');
 });
 
 test('each shadow clone is laid down once, faded as it is, with its head gear (#991)', () => {
