@@ -687,8 +687,10 @@ class Fighter extends DrawnBody {
     if (this.move && !this.move.type && !this.hitDone) { stats.whiff++; sfx('whiff', this.x); }
     this.clearMove(true);
     this.setState(this.aloft() ? 'air' : 'idle'); this.vz = 0;
-    this.cool = rand(0.15, 0.7) * musicDelay();
+    this.rest();
   }
+  // The wait before its next move, after one of its own has ended or clashed
+  rest() { this.cool = rand(0.15, 0.7) * musicDelay(); }
 
   updAttack(dt) {
     const m = this.move;
