@@ -24,7 +24,7 @@ import {
 } from './fx.js';
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
-import { segDist, WARN_PAD, reachOf, inBand, reachable, inReach, afterDash } from './reach.js';
+import { segDist, WARN_PAD, reachOf, inBand, reachable, inReach, afterDash, rushDepth } from './reach.js';
 import { pickTarget, letAct, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver } from './rounds.js';
@@ -559,7 +559,10 @@ class Fighter extends HittingBody {
     this.chain = null;
     // A move ends a dash, as a block does (#169), so the dash speed and afterimages do not
     // carry a shield, a smoke escape or the move's own pose along (#342); the move before it ends
-    if (this.dash > 0) this.vx = 0;
+    if (this.dash > 0) {
+      this.vx = 0;
+      if (this.rushing && this.target) this.vz = rushDepth(this.vz, this.target.z - this.z);
+    }
     if (this.move) this.clearMove();
     this.setState('attack'); this.move = m; this.nextMove = null; this.reachT = 0;
     this.hitDone = false; this.prevHP = null; this.from = clonePose(this.pose);
