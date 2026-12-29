@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
 
 const DT = 1 / 60;
-const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, shaking: () => shake, isOver: () => roundOver, setRoundOver: v => { roundOver = v; } };';
+const EXPOSE = 'window.__in = { ITEM_KINDS, ITEMS, BOMB, BOMB_FUSE, HAMMER, REACH, lob, blastOn, addProp, surfaceOf, FLOOR, WALL, propBase, STAFF_MOVE, MOVE_BY, withStaff, staffForms, seekItem, heedBomb, explode, toolPoints, fk, blastThrow, breakPropsNear, pushRag, RAG_H, shaking: () => shake, setRoundOver: v => { roundOver = v; } };';
 
 // Two fighters facing each other gap apart; both are held where they are (a hit that lasts), so only
 // what the test does moves them. random 0.99: no jump, no dash, nobody heeds a bomb
@@ -230,13 +230,14 @@ test('a lit bomb is not picked up, walked to or counted as one of the two items'
 });
 
 test('a bomb is gone with a new round and with the setting, and its fuse goes out once the round is decided', () => {
-  for (const end of [({ game }) => game.newRound(), ({ we }) => we.applyUserProperties({ items: { value: false } }), ({ M, game }) => { M.setRoundOver('x'); game.update(DT); }]) {
+  const fizzles = ({ M, game }) => { M.setRoundOver('x'); game.update(DT); };
+  for (const end of [({ game }) => game.newRound(), ({ we }) => we.applyUserProperties({ items: { value: false } }), fizzles]) {
     const w = load();
     lay(w.game, w.a, 600, { fuse: 5 });
     w.game.fx.length = 0;
     end(w);
     assert.equal(w.game.items.length, 0);
-    if (w.M.isOver()) assert.ok(w.game.fx.length > 0, 'no smoke as its fuse goes out');
+    if (end === fizzles) assert.ok(w.game.fx.some(o => o.type === 'puff'), 'no smoke as its fuse goes out');
     assert.ok(w.game.fighters.every(f => f.hp === f.maxHp));
   }
   // Wound up to throw as the setting goes off: nothing is thrown
@@ -283,8 +284,28 @@ test('the numbers the fight was tuned with: a bomb and a hammer hit about as har
   assert.ok(Math.abs(Math.hypot(tip.x - H.hF.x, tip.y - H.hF.y) - 25) < 1e-9);
   assert.deepEqual([grip.x, grip.y], [H.hF.x, H.hF.y]);
   assert.ok(Math.abs(middle.x - (tip.x + grip.x) / 2) < 1e-9);
-  assert.deepEqual(['bomb', 'hammer'].map(k => M.ITEMS[k].half), [9, 17]);   // What props keep clear of
+  assert.deepEqual(Object.values(M.ITEMS).map(k => k.half), [18, 9, 9, 9, 17]);   // What props keep clear of
   assert.ok(M.toolPoints(M.fk(HAMMER.W), HAMMER)[0].y < M.fk(HAMMER.W).head.y, 'swung from overhead');
+});
+
+test('any other strike becomes a staff swing that reaches as far as the target is', () => {
+  for (const random of [0, 0.35, 0.7, 0.99]) {
+    const { M, a } = load({ random }), { STAFF_MOVE } = M;
+    a.held = { kind: 'staff', n: 3 };
+    for (let dist = 0; dist < 140; dist += 2) {
+      const swing = M.withStaff(a, M.MOVE_BY.lowkick, dist);
+      const reaches = Object.values(STAFF_MOVE).filter(m => dist >= m.range[0] && dist <= m.range[1]);
+      const any = reaches.length ? reaches : Object.values(STAFF_MOVE);
+      assert.equal(Object.getPrototypeOf(swing), any[Math.floor(random * any.length)], 'at ' + dist);
+    }
+  }
+});
+
+test('a tool turns only a bare strike into its swings: no special, throw or swing it made already', () => {
+  const { M, a } = load(), { MOVE_BY } = M;
+  a.held = { kind: 'staff', n: 3 };
+  assert.equal(M.staffForms(a, MOVE_BY.lowkick).length, 4);
+  for (const m of [null, MOVE_BY.fireball, MOVE_BY.seoinage, M.STAFF_MOVE.jab]) assert.deepEqual([...M.staffForms(a, m)], [m]);
 });
 
 test('the thrower waits for its own bomb instead of walking into it, and nobody else does', () => {
@@ -317,7 +338,7 @@ test('half of those near a bomb heed it, once each, and stop their dash', () => 
   }
 });
 
-test('a bomb lands still, and going off it shakes the ground, with a ring as wide as its reach, sparks and smoke', () => {
+test('a bomb lands still, and going off it shakes the ground, with a ring as wide as its reach and smoke', () => {
   const { game, M, a, e } = load();
   const it = M.lob(a, e, a.W.hF);
   assert.ok(it.vx > 0 && it.t === 0);
@@ -330,8 +351,9 @@ test('a bomb lands still, and going off it shakes the ground, with a ring as wid
   game.fx.length = 0; a.x = e.x = -900;   // Out of its reach, so every effect is its own
   a.W = a.joints(); e.W = e.joints();
   M.explode(it);
-  assert.ok(game.fx.some(o => o.type === 'ring' && o.x === it.x && o.r1 === M.REACH.bomb.radius));
-  assert.ok(new Set(game.fx.map(o => o.type)).size >= 3, [...new Set(game.fx.map(o => o.type))].join(' '));
+  const [quake, ring] = game.fx.filter(o => o.type === 'ring').map(o => [o.x, o.r0, o.r1, o.dur, o.w]);
+  assert.deepEqual([quake, ring], [[it.x, 6, 90, 0.4, 3], [it.x, 8, M.REACH.bomb.radius, 0.35, 5]]);
+  assert.ok(game.fx.some(o => o.type === 'puff'), 'no smoke');
   assert.ok(M.shaking() > 0);
 });
 
@@ -356,6 +378,15 @@ test('a bomb is lobbed beside a prop in front of its target, and stays under the
   // Thrown from the very top, it still rises a little: a flight, not a root of less than nothing
   const high = M.lob(a, e, { x: a.x, y: 5 });
   assert.ok(Math.abs(high.va ** 2 / 1400 - 1) < 1e-9);
+});
+
+test('a bomb flies straight over a prop on its way', () => {
+  const { game, M, a, e } = load({ properties: { props: true } });
+  game.props.length = 0;
+  M.addProp('crate', M.FLOOR, 1, 500, 50);
+  const it = M.lob(a, e, a.W.hF), { x, z, fuse } = it, vx = it.vx;
+  game.items.push(it);
+  assert.ok(run(game, 2, () => { if (!it.rest) { assert.equal(it.z, z); assert.ok(Math.abs(it.x - x - vx * (fuse - it.fuse)) < 1e-6); } return it.rest; }));
 });
 
 test('a bomb that goes off takes no other item with it', () => {
@@ -394,10 +425,10 @@ test('a blast pushes a body\'s points away and up, and wakes one at rest', () =>
 function strokes(draw) {
   const calls = [], at = {};
   const ctx = new Proxy({}, {
-    get: (_, k) => (...n) => { if (['moveTo', 'lineTo', 'arc'].includes(k)) calls.push([k, n, at.strokeStyle, at.lineWidth, at.fillStyle]); return { addColorStop() {} }; },
+    get: (_, k) => (...n) => { if (['moveTo', 'lineTo', 'arc', 'bezierCurveTo'].includes(k)) calls.push([k, n, at.strokeStyle, at.lineWidth, at.fillStyle]); return { addColorStop() {} }; },
     set: (_, k, v) => { at[k] = v; return true; },
   });
-  const { game, window } = loadMain({ ctx, expose: 'window.__draw = { ITEMS, drawBomb, drawHammer, ink, WOOD, ELEMENT, BOMB_COL };' });
+  const { game, window } = loadMain({ ctx, expose: 'window.__draw = { ITEMS, drawItems, drawBomb, drawHammer, ink, WOOD, ELEMENT, BOMB_COL };' });
   calls.length = 0;
   draw(window.__draw, game);
   return { calls, M: window.__draw };
@@ -410,6 +441,8 @@ test('a lit bomb has a spark at the end of a fuse that shortens, and turns red j
   const cold = look(undefined);
   assert.equal(cold.all.length, 1, 'only its fuse');
   assert.equal(cold.body[4], cold.M.BOMB_COL);
+  assert.deepEqual(cold.body[1], [100, 50, 6.5, 0, Math.PI * 2]);
+  assert.deepEqual([cold.body[2], cold.body[3], cold.all[0].col], [cold.M.ink('#ffffff'), 1.2, cold.M.ink(cold.M.WOOD)]);
   const early = look({ fuse: 2, t: 0 }), half = look({ fuse: 0.4, t: 0 }), last = look({ fuse: 0.3, t: 0 });
   assert.deepEqual(early.all[0].to, cold.all[0].to, 'whole until it lies there');
   assert.ok(half.all[0].to[1] > early.all[0].to[1] && last.all[0].to[1] > half.all[0].to[1], 'the fuse burns down');
@@ -432,6 +465,19 @@ test('a bomb is carried in the front hand, and a hammer has its head across the 
   assert.deepEqual([handle.from, handle.to], [[10, 20], [40, 20]]);
   assert.deepEqual([head.from, head.to], [[40, 11], [40, 29]]);
   assert.ok(head.w > 3 * handle.w && head.col !== handle.col);
+  const wood = strokes(() => {}).M;
+  assert.equal(handle.col, wood.ink(wood.WOOD));
+});
+
+test('an item at rest bobs, but a lit bomb lies still', () => {
+  const middle = o => strokes((D, game) => {
+    game.items.push({ kind: 'bomb', x: 300, z: 50, alt: 0, va: 0, rest: true, ...o });
+    D.drawItems();
+    return game;
+  }).calls.find(c => c[0] === 'arc')[1][1];
+  const low = middle({ t: 0 });
+  assert.ok(Math.abs(middle({ t: Math.PI / 6 }) - low + 3) < 1e-9);
+  for (const t of [0, 0.3, 0.7]) assert.equal(middle({ t, fuse: 0.5 }), low);
 });
 
 // The poses (head, front hand and elbow, back hand, front knee and foot, back knee and foot) and the
@@ -442,17 +488,22 @@ const LOOK = {
   F: '30.3,-75.2 45.7,-41 33.5,-52.8 48.3,-48.4 13.3,-21.8 16.6,0 -13.3,-21.8 -28.3,-5.7',
   bomb: ['2 -5.5 9 -12.5 1.6'],
   lying: ['-15 4 10 -2 2.5', '7.9 -10.8 12.1 6.8 9'],
-  held: ['-7.5 0 25 0 2.5', '25 -9 25 9 9'],
+  held: ['-5.3 -5.3 17.7 17.7 2.5', '24 11.3 11.3 24 9'],
+  heart: ['0 6', '-9 -1 -5 -8 0 -3', '5 -8 9 -1 0 6'], rim: 1.2,
+  boomerang: ['-5.9 -3.8', '0 0', '5.9 -3.8'],
   spark: ['13.7 -14.7 4.3 -10.3 1.5', '13.9 -10.7 4.1 -14.3 1.5', '11.2 -7.8 6.8 -17.2 1.5', '7.2 -7.6 10.8 -17.4 1.5'],
 };
-test('the hammer and the bomb look as they were drawn', () => {
+test('the items look as they were drawn', () => {
   const r = v => Math.round(v * 10) / 10, { M } = load(), at = ls => ls.map(l => [...l.from, ...l.to, l.w].map(r).join(' '));
   const swing = k => { const J = M.fk(M.HAMMER[k]); return ['head', 'hF', 'eF', 'hB', 'kF', 'fF', 'kB', 'fB'].map(j => r(J[j].x) + ',' + r(J[j].y)).join(' '); };
-  const J = { hF: { x: 0, y: 0 }, eF: { x: -10, y: 0 } };
+  const J = { hF: { x: 0, y: 0 }, eF: { x: -10, y: -10 } };
+  const curve = strokes(D => D.ITEMS.heart.draw(0, 0)).calls;
   const got = {
     W: swing('W'), A: swing('A'), F: swing('F'),
     bomb: at(lines(strokes(D => D.drawBomb(0, 0)).calls)), lying: at(lines(strokes(D => D.ITEMS.hammer.draw(0, 0)).calls)),
     held: at(lines(strokes(D => D.ITEMS.hammer.hold(J)).calls)),
+    heart: curve.map(c => c[1].join(' ')), rim: curve.at(-1)[3],
+    boomerang: strokes(D => D.ITEMS.boomerang.hold(J)).calls.map(c => c[1].map(r).join(' ')),
     spark: at(lines(strokes(D => D.drawBomb(0, 0, { fuse: 9, t: 0.3 })).calls).slice(1)),
   };
   assert.deepEqual(got, LOOK);
