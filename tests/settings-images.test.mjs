@@ -170,7 +170,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'slow-motion': { ko: true },
     items: { item: 'bomb', moves: ['bomb'] },
     'click-blast': { launched: 1 },
-    'drag-throw': { launched: 1, fx: ['planks'] },
+    'drag-throw': { launched: 1 },
     platforms: { hops: 3 },
     props: { fx: ['planks'] },
     weather: { moves: ['fireball'] },

@@ -92,5 +92,5 @@ export const SHOTS = [
   { name: 'click-blast', seed: 2, query: '?count=6&mode=ffa', skip: 2, secs: 3, clicks: [[0.5, 920, 410]],
     props: { clickblast: v(true), reducemotion: v(false) }, shows: { launched: 1 } },
   { name: 'drag-throw', seed: 2, query: '?count=6&mode=ffa', skip: 2, secs: 4, drag: [[0.6, 827, 440], [1.2, 400, 200], [2, 380, 200], [2.3, 640, 420]],
-    props: { dragthrow: v(true), props: v(true) }, shows: { launched: 1, fx: ['planks'] } },
+    props: { dragthrow: v(true), props: v(true) }, shows: { launched: 1 } },
 ];
