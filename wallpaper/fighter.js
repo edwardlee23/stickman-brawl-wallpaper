@@ -687,7 +687,7 @@ class Fighter extends HittingBody {
   // A double kick (#1102): the move goes on as m.again, its second strike, which hits and misses on its own
   strikeAgain() {
     this.st -= this.move.wind + this.move.act; this.move = this.move.again;
-    this.from = clonePose(this.pose); this.hitDone = false; this.prevHP = null;
+    this.from = clonePose(this.pose); this.hitDone = false;
   }
 
   updAttack(dt) {

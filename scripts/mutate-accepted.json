@@ -388,5 +388,11 @@
     "line": "spawnSparks(H.x, H.y, colorOf(this), 12); stats.shielded++; sfx('shield', H.x);",
     "change": "12 -> 15",
     "reason": "How many sparks a broken shield throws, chosen by eye."
+  },
+  {
+    "file": "hits.js",
+    "line": "if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && (m.hop || !this.aloft()) && rand(0, 1) < COMBO_CHANCE) this.chain = e;",
+    "change": "drop this.move &&",
+    "reason": "Makes no difference: without a move nothing reads the chain, and the start of the next move clears it."
   }
 ]

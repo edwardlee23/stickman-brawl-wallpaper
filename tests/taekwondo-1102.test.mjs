@@ -11,7 +11,7 @@ const v = value => ({ value });
 // roll is what every random draw gives, which a test may change on the way
 function pair({ dir = 1, dist = 50, scale = 100, ledges = false } = {}) {
   const roll = { is: 0.5 };
-  const { game } = loadMain({ random: () => roll.is, look: true, properties: { figurescale: v(scale), platforms: v(ledges) } });
+  const { game, window } = loadMain({ random: () => roll.is, look: true, expose: 'window.__in = { inReach };', properties: { figurescale: v(scale), platforms: v(ledges) } });
   const [a, e] = game.fighters, x = game.worldW / 2 - dir * dist / 2;
   Object.assign(a, { x, z: 60, facing: dir, target: e });
   Object.assign(e, { x: x + dir * dist, z: 60, facing: -dir, target: a });
@@ -27,7 +27,7 @@ function pair({ dir = 1, dist = 50, scale = 100, ledges = false } = {}) {
     }
     return false;
   };
-  return { game, a, e, roll, struck, run, start: (id, surprise = true) => a.startMove(game.MOVE_BY[id], surprise) };
+  return { game, a, e, roll, struck, run, inReach: window.__in.inReach, start: (id, surprise = true) => a.startMove(game.MOVE_BY[id], surprise) };
 }
 const SIDES = [100, 200].flatMap(scale => [1, -1].map(dir => ({ scale, dir })));
 const over = a => () => a.state !== 'attack';
@@ -73,7 +73,7 @@ test('who blocks a double kick, or waits to slip out of it, does so until the se
   for (const [id, secs] of [['narae', 0.45], ['sidekick', 0.28]]) for (const [is, read] of [[0.1, e => e.state === 'block' && e.dur - 0.05 - 0.15 * 0.1], [0.56, e => e.subFrom && e.subT - 0.3]]) {
     const { game, e, a, run, start, roll } = pair({ dist: 45 });
     start(id, false); roll.is = is; run(DT);
-    assert.ok(Math.abs(read(e) - secs) < 0.02, id + ' at ' + is + ': ' + read(e));
+    assert.ok(Math.abs(read(e) - secs) < 0.01, id + ' at ' + is + ': ' + read(e));
     assert.ok(a.move === game.MOVE_BY[id]);
   }
 });
@@ -92,6 +92,26 @@ test('narae runs on into a combo once it is back on the floor, and sidekick into
   assert.equal(game.stats.combos, 1);
 });
 
+test('the legs of a double kick go from its first strike into its second without a jump', () => {
+  const { a, run, start } = pair({ dist: 58 });
+  let was;
+  start('narae');
+  assert.ok(run(1, () => a.move?.hit === 'fB', () => { if (a.move?.hit === 'fF') was = { ...a.pose }; }));
+  for (const k in was) assert.ok(Math.abs(a.pose[k] - was[k]) < 0.3, k + ' turned by ' + (a.pose[k] - was[k]).toFixed(2) + ' in one step');
+});
+
+test('a double kick still in the air as its recovery begins runs on only once it is down', () => {
+  const { a, run, start } = pair();
+  start('narae');
+  assert.ok(run(1, () => a.move?.hit === 'fB' && a.hitDone));
+  a.alt += 40;
+  let alt = null;
+  const { chainOn } = a;
+  a.chainOn = function () { alt ??= this.alt; return chainOn.call(this); };
+  run(1, () => alt !== null);
+  assert.equal(alt, 0);
+});
+
 test('dolgae turns its back and comes round in a jump, its foot at the head', () => {
   for (const o of SIDES) {
     const { game, a, e, run, start, struck } = pair({ ...o, dist: 58 }), x = a.x;
@@ -102,7 +122,7 @@ test('dolgae turns its back and comes round in a jump, its foot at the head', ()
       if (a.drawFacing() === -o.dir) back++;
     }), 'it did not land');
     assert.equal(face, -1, 'the drawn body turned to ' + face);
-    assert.ok(back * DT > 0.1 && back * DT < 0.22, 'its back is turned for ' + (back * DT).toFixed(2) + ' s');
+    assert.ok(back * DT > 0.155 && back * DT < 0.18, 'its back is turned for ' + (back * DT).toFixed(2) + ' s');
     assert.equal(a.drawFacing(), o.dir);
     assert.ok(a.face * o.dir > 0.99, 'the drawn body has not come round');
     assert.equal(struck[0].zone, 'head');
@@ -144,6 +164,14 @@ test('flyingside that hits nobody stumbles as it comes down', () => {
   assert.ok(lean(300) > 0.7); assert.ok(lean(128) < 0.45);
 });
 
+test('dolgae that hits nobody comes down into the crouch of one that hit', () => {
+  const { game, a, run, start } = pair({ dist: 300 }), { V } = game.MOVE_BY.dolgae;
+  let off = Infinity;
+  start('dolgae');
+  run(1.5, over(a), () => { off = Math.min(off, Math.max(...Object.keys(V).map(k => Math.abs(a.pose[k] - V[k])))); });
+  assert.ok(off < 0.15, 'it came no nearer to it than ' + off.toFixed(2));
+});
+
 test('a leap toward the end of its ledge comes down on the ledge', () => {
   for (const id of ['narae', 'dolgae', 'flyingside']) for (const dir of [1, -1]) {
     const { game, a, e, run, start } = pair({ dir, ledges: true }), p = game.platforms[1];
@@ -154,6 +182,20 @@ test('a leap toward the end of its ledge comes down on the ledge', () => {
     assert.ok(run(1.5, over(a), () => { up ||= a.aloft(); assert.ok(a.x >= p.x0 && a.x <= p.x1, id + ' past the end'); }));
     assert.ok(up, id + ' never left the ledge');
     assert.ok(Math.abs(game.groundY(a.z) - a.alt - p.y) < 0.01, id + ' ended ' + a.alt);
+  }
+});
+
+test('a strike counts on its lunge only as far as its ledge goes', () => {
+  const { game, a, e, inReach } = pair({ ledges: true }), p = game.platforms[1], m = game.MOVE_BY.flyingside;
+  // Whether e is in reach, dist away toward dir, of a standing room short of the ledge's end on that side
+  const at = (dir, room, dist) => {
+    a.x = dir > 0 ? p.x1 - room : p.x0 + room; e.x = a.x + dir * dist;
+    a.alt = e.alt = game.groundY(a.z) - p.y;
+    return inReach(a, m, e);
+  };
+  for (const dir of [1, -1]) {
+    assert.equal(at(dir, 64, 119), true); assert.equal(at(dir, 64, 122), false);
+    assert.equal(at(dir, 90, 139.5), true);
   }
 });
 
