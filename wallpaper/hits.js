@@ -17,7 +17,7 @@ import {
   BELT_THROW, reelSlide, dust
 } from './fx.js';
 import { sfx } from './sound.js';
-import { segDist, hitOnPath, REACH, reachOf, inBand } from './reach.js';
+import { segDist, hitOnPath, REACH, reachOf, inBand, meetsFall } from './reach.js';
 import { favored } from './ai.js';
 import { setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
@@ -68,6 +68,7 @@ const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
 // A body leaning more than this (radians) as its strike is stopped in the air is nearer to lying than to standing
 const TIPPED = Math.PI / 4;
+const BUMP = 16;   // How near two who leap at each other come before they clash: as near as two on their feet stand
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
 const BOSS_POISE = 0.8;
 
@@ -108,7 +109,11 @@ class HittingBody extends WalledBody {
     if (this.st > T1 + m.act * 0.85 || (m.grab && this.st < T1)) { this.prevHP = null; return null; }
     // In the wind-up the strike's point is only followed, so its first sweep starts where the
     // wind-up left it: from where its first step carried it, a body close in was passed unhit (#626)
-    if (this.st < T1) { this.prevHP = this.W ? this.hitPoints(m).map(p => ({ x: p.x, y: p.y })) : null; return null; }
+    if (this.st < T1) {
+      this.prevHP = this.W ? this.hitPoints(m).map(p => ({ x: p.x, y: p.y })) : null;
+      const e = this.bumps();
+      return e ? { m, e, H: this.prevHP[0], E: e.hitPoints(e.move)[0], order: 0 } : null;
+    }
     if (m.grab) {
       if (this.st < T1 + m.act * 0.35) return null;
       let best = null, bd = Infinity;
@@ -158,6 +163,19 @@ class HittingBody extends WalledBody {
   // target that may have come nearer than the hand or the foot meanwhile (#1092)
   hitPoints(m) {
     return toolPoints(this.W, m) ?? (m.limb ?? [m.hit]).map(k => this.W[k]);
+  }
+
+  // An enemy that leaps at this one as it leaps itself, the two about to pass each other in the air with neither
+  // leg out: they clash where they meet (#1109). Two who close in on each other reach the distance of the same
+  // kick in the same step, so many such kicks begin together
+  bumps() {
+    if (!this.move.hop || !this.aloft()) return null;
+    return fighters.find(e => {
+      const n = e.move, gap = (e.x - this.x) * this.facing;
+      return isEnemy(this, e) && n?.hop && e.st < n.wind && !e.hitDone && e.aloft() &&
+        e.facing === -this.facing && gap >= 0 && gap <= BUMP &&
+        Math.abs(e.z - this.z) <= REACH.strike.depth && inBand(REACH.strike, e.alt - this.alt);
+    }) ?? null;
   }
 
   // An enemy striking back at this one whose fist or foot (or tool's tip) is within CLASH_DIST
@@ -212,10 +230,12 @@ class HittingBody extends WalledBody {
     // The staggered attacker slides back and leans away, so a counter reaches past where it will
     // be when the strike lands, halfway through its active time, by a margin of 10 (#583). Each
     // as it is thrown: with a staff held, a staff swing with its own reach, short of its far end
-    // by more where the swing leans over a leaning target (lean, #689)
+    // by more where the swing leans over a leaning target (lean, #689). One that falls instead of
+    // reeling is struck only by a counter that meets it on its way down (#1110)
     const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(this, n))
-      .filter(n => dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);
-    if (!fits.length) return;
+      .filter(n => att.state === 'launched' ? meetsFall(this, n, att) :
+        dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);
+    if (!fits.length) { this.rest(); return; }
     if (dist > 1) this.facing = sgn(att.x - this.x);
     this.target = att; stats.counters++;
     // A surprise: the staggered attacker gets no warning to block it

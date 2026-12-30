@@ -1,13 +1,13 @@
 // Hit detection, and the reach of each move (#626) that the AI plans with (issue #620)
-import { clamp, approach, sgn, mid } from './util.js';
-import { L, P, clonePose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
+import { clamp, approach, sgn, mid, easeOut } from './util.js';
+import { L, P, clonePose, lerpPose, CHARGE, FIRE, DIVE, FLING, fk } from './skeleton.js';
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt, SOLID } from './world.js';
 import {
   FLOOR, isFloor, surfaceOf, surfaceUnder, ledgeOf, topY, span, fits, placeOn, firstHitDown, ledgeBetween, platformAlt
 } from './platforms.js';
 import { altSeen } from './ai.js';
-import { BOOMERANG, lob, fall } from './items.js';
+import { BOOMERANG, lob, fall, toolPoints } from './items.js';
 import { wallrunFits, wallrunReady, homeDepth } from './specials.js';
 import { reelSlide } from './fx.js';
 
@@ -229,8 +229,38 @@ function lungeReady(me, t, R, m) {
   if (!ledge) return true;
   const [x0, x1] = span(ledge), dir = sgn(t.x - me.x), room = dir > 0 ? x1 - me.x : me.x - x0;
   // As far as it goes by the middle of its active time, at the speed updAttack() gives it
-  const go = m.lunge * 1.4 * (m.wind + m.act / 2) / (m.wind + m.act);
-  return Math.abs(t.x - me.x) <= m.range[1] - Math.max(0, go - room);
+  return Math.abs(t.x - me.x) <= m.range[1] - Math.max(0, runIn(m, m.wind + m.act / 2) - room);
+}
+// How far strike m's lunge carries it in T seconds, as updAttack() has it go until it is through
+const runIn = (m, T) => m.lunge * 1.4 * T / (m.wind + m.act);
+// Whether strikes m and n, begun together d apart at each other, would carry the two past each other before both
+// are out (#1109), n answering m. Only where m leaves the floor (hop): two on their feet cannot pass, they push
+// each other apart, and what may answer a strike from the floor runs too short a way to pass it. Two that would
+// end their wind-ups closer than PASS_PAD are past each other before a leg is straight
+const PASS_PAD = 4;
+function passBy(d, m, n) {
+  return !!m.hop && d < runIn(m, m.wind) + runIn(n, n.wind) + PASS_PAD;
+}
+const GRAZE = 2;   // A strike must go this much deeper into a falling body than a hit asks, as its limbs move while it falls
+// Whether strike m, begun now, lands on t, which falls tipped over (stagger()) and cannot be hit once it lies
+// (#1110). Flown step by step, as updAttack() swings it and updLaunched() has t fall: a body on its way
+// down is at the height of each strike for a few steps only
+function meetsFall(me, m, t) {
+  const dir = sgn(t.x - me.x), side = m.spin ? -dir : dir;   // A spinning kick strikes with its back turned
+  const dt = 1 / 60, J = t.joints(), pose = clonePose(m.W);
+  let from = null;
+  for (let T = Math.ceil(m.wind / dt) * dt; T <= m.wind + m.act * 0.5; T += dt) {
+    if (liesBy(t, T)) return false;
+    lerpPose(m.W, m.A, easeOut((T - m.wind) / (m.act * 0.5)), pose);
+    const up = T - m.wind * 0.6, S = fk(pose);   // Since its jump, when it has one
+    const x = placeOn(surfaceOf(me), me.x + dir * runIn(m, T)), y = groundY(me.z) - me.alt - (m.hop ? m.hop * up - G * up * up / 2 : 0);
+    const to = (toolPoints(S, m) ?? [S[m.hit]]).map(p => ({ x: x + side * p.x, y: y + p.y }));
+    const body = {}, down = G * T * T / 2 - t.va * T;
+    for (const k in J) body[k] = { x: J[k].x + t.vx * T, y: J[k].y + down };
+    if (to.some((p, i) => pathHits((from ?? to)[i], p, body, -GRAZE))) return true;
+    from = to;
+  }
+  return false;
 }
 // The rising uppercut: from band below it up to its rise plus band above, not so high that its drift
 // carries it past the target before it rises there. Its rise stops at the jump ceiling.
@@ -438,5 +468,5 @@ function bombFits(me, t, R) {
 
 export {
   segDist, lineEnd, shotPath, hitTest, hitOnPath, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
-  reachable, inReach, afterDash, rushDepth, aheadX, blastOn
+  reachable, inReach, afterDash, rushDepth, aheadX, blastOn, passBy, meetsFall
 };

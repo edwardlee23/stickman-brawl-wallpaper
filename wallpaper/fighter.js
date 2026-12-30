@@ -24,7 +24,7 @@ import {
 } from './fx.js';
 import { sfx } from './sound.js';
 import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
-import { segDist, WARN_PAD, reachOf, inBand, reachable, inReach, afterDash, rushDepth } from './reach.js';
+import { segDist, WARN_PAD, reachOf, inBand, reachable, inReach, afterDash, rushDepth, passBy } from './reach.js';
 import { pickTarget, letAct, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
 import { roundOver } from './rounds.js';
@@ -661,11 +661,12 @@ class Fighter extends HittingBody {
         // Meets the strike with one of its own, thrown with the same kind of limb (fist, foot,
         // elbow or knee) so the two can clash: a strike of a style that is on, quick enough
         // to be out as soon as the other, reaching across the gap the two lunges close and not
-        // from too near. Each as it is thrown: with a staff held, a staff swing, with the
-        // swing's own limb, reach and wind-up (#689)
+        // from too near, nor carried past it before the two are out (#1109). Each as it is thrown:
+        // with a staff held, a staff swing, with the swing's own limb, reach and wind-up (#689)
         const d = Math.abs(e.x - this.x), kind = this.move.hit[0];
         const fits = MOVES.filter(n => martialOn(n.style) && !n.grab).flatMap(n => staffForms(e, n))
-          .filter(n => n.hit[0] === kind && n.wind <= this.move.wind + 0.02 && d >= n.range[0] && d <= n.range[1] + 20);
+          .filter(n => n.hit[0] === kind && n.wind <= this.move.wind + 0.02 && d >= n.range[0] && d <= n.range[1] + 20
+            && !passBy(d, this.move, n));
         if (fits.length) { e.facing = sgn(this.x - e.x); e.target = this; e.startMove(pick(favored(e, fits)), true); }
       }
     }

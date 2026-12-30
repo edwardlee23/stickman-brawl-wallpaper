@@ -354,6 +354,42 @@
     "reason": "Makes no difference: a bomb that has landed falls no farther, so the steps after it change nothing."
   },
   {
+    "file": "reach.js",
+    "line": "for (let T = Math.ceil(m.wind / dt) * dt; T <= m.wind + m.act * 0.5; T += dt) {",
+    "change": "0.5 -> 0.625",
+    "reason": "Looks at one step more at most, with the limb straight already: of the counters a falling body can take, only the odd one on the edge changes, and one in ten may miss."
+  },
+  {
+    "file": "reach.js",
+    "line": "const up = T - m.wind * 0.6, S = fk(pose);   // Since its jump, when it has one",
+    "change": "0.6 -> 0.75",
+    "reason": "A leaping counter is taken to be up to 10 lower than it is: that turns down or lets through only the odd one, and one in ten may miss."
+  },
+  {
+    "file": "reach.js",
+    "line": "const x = placeOn(surfaceOf(me), me.x + dir * runIn(m, T)), y = groundY(me.z) - me.alt - (m.hop ? m.hop * up - G * up * up / 2 : 0);",
+    "change": "2 -> 3",
+    "reason": "A leaping counter is taken to be at most a few pixels higher than it is: that turns down or lets through only the odd one, and one in ten may miss."
+  },
+  {
+    "file": "reach.js",
+    "line": "const x = placeOn(surfaceOf(me), me.x + dir * runIn(m, T)), y = groundY(me.z) - me.alt - (m.hop ? m.hop * up - G * up * up / 2 : 0);",
+    "change": "0 -> 1",
+    "reason": "One pixel of height is less than GRAZE, by which a counter must go into the body anyway."
+  },
+  {
+    "file": "hits.js",
+    "line": "dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);",
+    "change": "0.5 -> 0.625",
+    "reason": "The attacker slides at most 1.8 farther by then, out of the 10 kept clear of the far end."
+  },
+  {
+    "file": "hits.js",
+    "line": "dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);",
+    "change": "0 -> 1",
+    "reason": "One pixel of the 10 kept clear of the far end."
+  },
+  {
     "file": "render.js",
     "line": "const peak = f.va > 0 ? f.alt + f.va * f.va / (2 * G) : -Infinity;",
     "change": "0 -> 1",
