@@ -11,7 +11,7 @@ function load(count, mode, rules) {
     properties: { roundrules: { value: rules } } });
   return { game, inner: window.__in };
 }
-const GRABS = load(2, 'ffa', 'normal').game.MOVES.filter(m => m.grab).map(m => m.id);
+const GRABS = load(2, 'ffa', 'normal').game.MOVES.filter(m => m.grab && !m.holds).map(m => m.id);   // A clinch throws nobody (#1117)
 const inBout = game => game.fighters.filter(f => f.alive && f.state !== 'wait');
 const steps = (game, n) => { for (let i = 0; i < n; i++) game.update(1 / 60); };
 

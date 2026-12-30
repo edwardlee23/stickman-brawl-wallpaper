@@ -163,6 +163,11 @@ const NUMBERS = {
   narae: [5, _, 8, 0.13, 0.1, 0.26, _, 8],
   dolgae: [12, 0.3, 60, 0.36, 0.12, 0.34, _, 18],
   flyingside: [13, 0.35, 110, 0.34, 0.14, 0.4, _, 70],
+  bodyhook: [7, _, 40, 0.15, 0.1, 0.22, _, 10],
+  overhand: [11, 0.25, 30, 0.2, 0.12, 0.28, _, 20],
+  clinch: [5, _, 0, 0.14, 0.16, 0.25, 38, 14],
+  flyingknee: [12, 0.35, 60, 0.3, 0.14, 0.36, _, 56],
+  spinelbow: [12, 0.3, 45, 0.2, 0.12, 0.26, _, 16],
 };
 
 test('every martial-arts move keeps its damage, knockdown, push, timing and reach (' + FIELDS.join(', ') + ')', () => {

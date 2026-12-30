@@ -126,8 +126,8 @@ export function matrix() {
   };
   for (const count of [2, 8, 16]) for (const platforms of [true, false]) for (const items of [true, false]) add({ count, platforms, items });
   for (const s of STYLES) for (const platforms of [true, false]) add({ styles: [s], platforms });
-  // Taekwondo leaps (#1102), and Judo and Wrestling hold, lift and lie down by their own moves (#1092), at the figure sizes too
-  for (const s of ['taekwondo', 'judo', 'wrestling']) for (const scale of [50, 200]) add({ styles: [s], scale });
+  // Muay Thai holds its target on its feet (#1117), Taekwondo leaps (#1102), and Judo and Wrestling hold, lift and lie down by their own moves (#1092), at the figure sizes too
+  for (const s of ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling']) for (const scale of [50, 200]) add({ styles: [s], scale });
   for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
   for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
   add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });
@@ -220,6 +220,7 @@ export const FAST = {
     '5f ledges items all 100% landscape tournament ffa steady',
     '8f ledges items all 100% landscape normal ffa resize',
     '8f ledges items all 100% 5:4 normal ffa settings',
+    '8f ledges items muaythai 100% landscape normal ffa steady',
     '8f flat items judo 100% landscape normal ffa steady',
     '8f ledges items wrestling 100% landscape normal ffa steady',
     '8f flat items all 100% portrait normal ffa steady',
@@ -303,7 +304,7 @@ function stress(game, rnd) {
   if (k < 0.85) {
     const m = pick(game.MOVES.filter((m) => m.grab));
     // The grab's own check (checkHit): an enemy within reach, 14 in depth and 30 in height
-    const near = es.filter((e) => Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
+    const near = es.filter((e) => takes(a, m, e) && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
     if (!near.length || a.state !== 'idle' || a.aloft()) return null;
     const e = pick(near);
     a.facing = Math.sign(e.x - a.x) || a.facing;
@@ -316,6 +317,8 @@ function stress(game, rnd) {
   return 'launch #' + e.id;
 }
 
+// Whether a's grab m can take hold of e at all: a clinch holds only one that stands (#1117)
+const takes = (a, m, e) => !m.holds || a.mayClasp(e);
 // Fighter a, standing, takes hold of e in its grab m, and goes on with that move: a lift or a drop onto its own back
 // is the rest of it (#1092)
 function grab(a, m, e) {
@@ -414,7 +417,7 @@ export function hotspots(game, rnd) {
   for (const a of game.fighters) {
     if (a.state !== 'idle' || a.aloft() || rnd() > 0.3) continue;
     const m = grabs[Math.floor(rnd() * grabs.length)];
-    const e = enemies(a).find((e) => e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
+    const e = enemies(a).find((e) => takes(a, m, e) && e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
     if (!e) continue;
     a.facing = Math.sign(e.x - a.x) || a.facing;
     grab(a, m, e);

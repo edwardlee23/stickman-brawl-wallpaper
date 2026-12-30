@@ -59,7 +59,11 @@ Each of the ten styles can be turned off: boxing, Muay Thai, taekwondo,
 judo, wrestling, sumo, capoeira, specials, magic and ninjutsu. With every style
 turned off, fighters use all seven martial-arts styles, without the specials,
 magic or ninjutsu. They also do so with magic alone when the screen is too narrow
-for a spell, as a slim upright window can be at 200% figure size. Taekwondo kicks
+for a spell, as a slim upright window can be at 200% figure size. Boxing
+dips for a hook into the ribs that doubles a body over, its head down for the next punch,
+and loops an overhand over the guard. Muay Thai takes hold behind the neck, drives two knees
+into the body and shoves it away, leaps in knee first, and spins round behind an
+elbow. Taekwondo kicks
 from the air: twice in one jump, one leg after the other, at the head out of a full
 turn, or after a run, flying in behind one straight leg. Judo takes hold
 and throws: over the shoulder, over the hip with a leg swept up behind, or over a
@@ -69,9 +73,11 @@ back, and lifts a body overhead to slam it down. Sumo fights
 low and heavy: slap barrages, a charge, a stomp that shakes the floor, a belt throw, and shoves that drive a body out toward the
 wall or off its ledge. Capoeira turns the body over: a sweep of the legs from a
 crouch, a headbutt, spinning kicks, one with a hand on the floor, and kicks out
-of a cartwheel and a handstand. Below, taekwondo only, judo only, wrestling only, sumo only,
+of a cartwheel and a handstand. Below, boxing only, Muay Thai only, taekwondo only, judo only, wrestling only, sumo only,
 capoeira only, specials only, magic only and ninjutsu only.
 
+![Boxing only: hooks to the body and overhands](docs/images/styles-boxing.gif)
+![Muay Thai only: clinches with knees, flying knees and spinning elbows](docs/images/styles-muaythai.gif)
 ![Taekwondo only: double kicks, tornado kicks and flying side kicks](docs/images/styles-taekwondo.gif)
 ![Judo only: hip throws, throws from the back and foot sweeps](docs/images/styles-judo.gif)
 ![Wrestling only: running arms, dropkicks and body slams](docs/images/styles-wrestling.gif)
