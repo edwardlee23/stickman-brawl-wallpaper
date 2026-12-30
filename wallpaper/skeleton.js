@@ -18,6 +18,7 @@ function lerpPose(a, b, u, out) {
 }
 
 const FLINCH = P({ t: -0.35, aF: 1.3, eF: 1.9, aB: 0.9, eB: 2.3, lF: 0.5, kF: -0.2, lB: -0.2, kB: -0.3 });
+const DOUBLED = P({ t: 0.95, aF: 0.35, eF: 1.7, aB: 0.2, eB: 1.8, lF: 0.45, kF: -0.7, lB: -0.35, kB: -0.4 });   // Doubled over a blow to the body
 const BLOCK = P({ t: 0.05, aF: 1.5, eF: 2.3, aB: 1.2, eB: 2.5 });
 const DOWN = P({ t: 0, aF: 0.25, eF: 0.2, aB: -0.25, eB: 0.2, lF: 0.08, kF: -0.05, lB: -0.08, kB: -0.05 });
 const SWEPT = P({ t: -0.1, aF: 2.0, eF: 0.5, aB: -1.1, eB: 0.4, lF: 1.4, kF: -0.2, lB: 0.35, kB: -0.3 });   // Falling with a foot swept away
@@ -112,7 +113,7 @@ function walkPose(p, phase, sp) {
 }
 
 export {
-  L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, BLOCK, DOWN, SWEPT, CROUCH, VICTORY,
+  L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, DOUBLED, BLOCK, DOWN, SWEPT, CROUCH, VICTORY,
   VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, turnedPose, LAID, HANG, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
   RUN, CALL, FLING, SEAL, WARD, armTo, fk, WALK, walkPose
 };

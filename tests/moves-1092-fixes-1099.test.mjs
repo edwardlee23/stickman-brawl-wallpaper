@@ -73,7 +73,7 @@ for (const [how, stop] of Object.entries(STOPS)) {
       assert.ok(run(3, () => a.state === 'idle'), at + ': it never got up');
       (lands[id] ??= new Set()).add(lies);
     }
-    assert.deepEqual(Object.entries(lands).map(([id, s]) => id + ' ' + [...s].sort().join(' ')).sort(), ['dolgae false', 'dropkick true', 'flyingside false true', 'narae false']);
+    assert.deepEqual(Object.entries(lands).map(([id, s]) => id + ' ' + [...s].sort().join(' ')).sort(), ['dolgae false', 'dropkick true', 'flyingknee false', 'flyingside false true', 'narae false']);
   });
 
   test('a body stopped by a ' + how + ' in the air lands on its feet when it stood, and on its front when it leaned far forward', () => {

@@ -11,7 +11,7 @@ import { runGrid, runAirGrid, runTumbleGrid, misses, SLOW } from './reach-grid.m
 // must agree. The shares are a little over what the seeded grid shows today, so a model that
 // drifts fails, and the cells name where the hit depends on more than the model reads.
 const AIR = /at air/;
-// A strike swung at a body 12 deeper, drawn 12 lower, can pass over or under it (the hook's arc,
+// A strike swung at a body 12 deeper, drawn 12 lower, can pass over or under it (the arcs of the hook, the overhand and the spinning elbow,
 // the uppercut, the back kick), or one at a body held up in the air can pass under its feet
 const STRIKE = /depth 12|at air/;
 // A shot's random spread grazes a body its aim passes, or misses one it grazes
@@ -19,7 +19,7 @@ const SHOT = /./;
 export const TOLERANCE = {
   jab: [0.03, STRIKE], cross: [0.02, STRIKE], hook: [0.07, STRIKE], uppercut: [0.05, STRIKE], backkick: [0.04, STRIKE],
   cabecada: [0.02, STRIKE], armada: [0.05, STRIKE], meialua: [0.05, STRIKE], aubatido: [0.05, STRIKE], bananeira: [0.05, STRIKE],
-  axekick: [0.01, STRIKE], dolgae: [0.01, STRIKE], tsuppari: [0.02, STRIKE], oshidashi: [0.02, STRIKE],
+  axekick: [0.01, STRIKE], dolgae: [0.01, STRIKE], overhand: [0.07, STRIKE], spinelbow: [0.04, STRIKE], tsuppari: [0.02, STRIKE], oshidashi: [0.02, STRIKE],
   hammer: [0.02, STRIKE],          // Its arc passes over one both lower and deeper
   doubleleg: [0.07, STRIKE],       // Reaches for a body 12 deeper, drawn lower, or one held up in the air, past its legs
   fireball: [0.02, SHOT], ice: [0.02, SHOT], shuriken: [0.02, SHOT], blast: [0.02, SHOT], boomerang: [0.02, SHOT],

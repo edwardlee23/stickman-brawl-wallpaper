@@ -31,7 +31,7 @@ import { roundOver } from './rounds.js';
 import { shotLife } from './shots.js';
 import { toolOf, martialOn, withStaff, staffForms, seekItem } from './items.js';
 import { avoidProps } from './props.js';
-import { HittingBody } from './hits.js';
+import { FLINCH_HELD, HittingBody } from './hits.js';
 import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
 import { takeJoints, stepEase, snapJoints, keepTumble } from './ease.js';
 import { hang } from './drag.js';
@@ -85,7 +85,8 @@ const STATE_ENTER = {
   // afterimages (onLand)
   idle: { rot: 0, trailOn: false },
   air: { rot: 0 },
-  attack: DASH_ENDS, block: DASH_ENDS, hit: DASH_ENDS, frozen: DASH_ENDS, launched: DASH_ENDS,
+  hit: { ...DASH_ENDS, flinch: FLINCH },   // A blow to the body doubles it over instead (takeHit, #1117)
+  attack: DASH_ENDS, block: DASH_ENDS, frozen: DASH_ENDS, launched: DASH_ENDS,
   thrown: DASH_ENDS, grabbed: DASH_ENDS, fall: DASH_ENDS,
   splat: { trailOn: false },          // A wall stops the tumble's afterimages
   down: { trailOn: false },           // So does a landing that does not bounce
@@ -119,7 +120,7 @@ class Fighter extends HittingBody {
     this.flash = 0; this.hitDone = false; this.prevHP = null; this.juggle = 0; this.dashed = false; this.dj = false;
     this.struck = [];                     // What its special hit in this step, until it lands (strike)
     this.combo = 0; this.chain = null;    // Strikes landed in the running combo, and the target it runs on at
-    this.th = null; this.swept = false; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
+    this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.ease = null; this.drawn = null;  // The ease of its joints under way, and how the last step left it (ease.js)
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
@@ -225,8 +226,8 @@ class Fighter extends HittingBody {
       case 'air': this.updAir(dt); break;
       case 'attack': this.updAttack(dt); break;
       case 'hit': {
-        const u = clamp((this.st / this.dur - 0.3) / 0.7, 0, 1);
-        lerpPose(FLINCH, GUARD, ease(u), this.pose);
+        const u = clamp((this.st / this.dur - FLINCH_HELD) / (1 - FLINCH_HELD), 0, 1);
+        lerpPose(this.flinch, GUARD, ease(u), this.pose);
         if (this.st >= this.dur) this.setState(this.aloft() ? 'air' : 'idle');
         break;
       }
@@ -705,14 +706,16 @@ class Fighter extends HittingBody {
   // The wait before its next move, after one of its own has ended or clashed
   rest() { this.cool = rand(0.15, 0.7) * musicDelay(); }
 
-  // A double kick (#1102): the move goes on as m.again, its second strike, which hits and misses on its own
+  // A double kick (#1102): the move goes on as m.again, its second strike, which hits and misses on its own. So
+  // do a clinch's knees and shove, while it holds its target (#1117)
   strikeAgain() {
     this.st -= this.move.wind + this.move.act; this.move = this.move.again;
     this.from = clonePose(this.pose); this.hitDone = false;
   }
 
   updAttack(dt) {
-    if (this.move.again && this.st >= this.move.wind + this.move.act) this.strikeAgain();
+    if (this.md.clasp) this.checkClasp();
+    if (this.move.again && this.st >= this.move.wind + this.move.act && (!this.move.holds || this.md.clasp)) this.strikeAgain();
     const m = this.move;
     if (m.type) {
       // A special holds its depth as a strike does, instead of gliding on at the walking speed
@@ -748,6 +751,7 @@ class Fighter extends HittingBody {
     if (st < T2) this.vx = this.facing * m.lunge * 1.4 / T2;
     else this.vx = approach(this.vx, 0, 500 * dt);
     this.vz = approach(this.vz, 0, 300 * dt);
+    if (this.md.clasp) this.clasp(dt);
     // The lunge stops at its ledge's ends, as the casts' leftover speed does (#383, #505), or it
     // carries the fighter off the end in mid-strike (#629). Over it in a hop too, which comes down on it
     this.keepOnLedge(m.hop ? surfaceUnder(this.x, this.z, groundY(this.z) - this.alt) : this.standingLedge(), dt);

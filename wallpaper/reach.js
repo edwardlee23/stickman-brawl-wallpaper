@@ -100,6 +100,8 @@ const REACH = {
   // checkHit's grab: within 14 in depth and 30 in height. A warning of a throw reaches as far
   // (#626), where it took the strikes' 16 and 35 before
   grab: { depth: 14, alt: 30 },
+  // A clinch takes only a body it can hold on to where it stands (#1117)
+  clinch: { depth: 14, alt: 30, ready: (me, t) => me.mayClasp(t) },
   // The hammer's head and handle hit with pad round their middle line (#1014); as high as a strike,
   // since one more than 40 lower is passed over
   hammer: { depth: 16, alt: 35, pad: 5 },
@@ -168,7 +170,7 @@ function poseJoint(f, pose, k, dir = f.facing) {
 }
 // The reach of move m
 function reachOf(m) {
-  return m.type ? REACH[m.type] || {} : m.grab ? REACH.grab : m.hammer ? REACH.hammer : REACH.strike;
+  return m.type ? REACH[m.type] || {} : m.holds && m.grab ? REACH.clinch : m.grab ? REACH.grab : m.hammer ? REACH.hammer : REACH.strike;
 }
 // Whether a height difference d is inside reach R's band, when it has one
 const inBand = (R, d) => R.alt === undefined || Math.abs(d) < R.alt;

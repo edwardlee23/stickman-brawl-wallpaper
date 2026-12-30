@@ -5,34 +5,64 @@ import { P, fk } from './skeleton.js';
 // Real martial arts (the strike point sweeps from W to A; F carries the impact on in the
 // first FOLLOW of the recovery, before the return to guard)
 const MOVES = [
-  { id: 'jab', style: 'boxing', hit: 'hF', wind: 0.08, act: 0.1, rec: 0.14, dmg: 4, push: 20, lunge: 8, w: 4,
+  { id: 'jab', style: 'boxing', hit: 'hF', wind: 0.08, act: 0.1, rec: 0.14, dmg: 4, push: 20, lunge: 8, w: 3,
     W: { aF: 1.15, eF: 1.3, t: 0.15 }, A: { t: 0.25, aF: 1.55, eF: 0.02, aB: 0.5, eB: 2.3, lF: 0.45, kF: -0.25 },
     F: { t: 0.34, aF: 1.76, eF: 0, aB: 0.42, eB: 2.35, lF: 0.5, kF: -0.3 } },
-  { id: 'cross', style: 'boxing', hit: 'hB', wind: 0.1, act: 0.1, rec: 0.18, dmg: 7, push: 35, lunge: 10, kd: 0.05, w: 3,
+  { id: 'cross', style: 'boxing', hit: 'hB', wind: 0.1, act: 0.1, rec: 0.18, dmg: 7, push: 35, lunge: 10, kd: 0.05, w: 2.5,
     W: { t: 0.05, aB: 0.55, eB: 2.1 }, A: { t: 0.45, aB: 1.58, eB: 0.02, aF: 0.7, eF: 2.0, lB: -0.55, kB: -0.05 },
     F: { t: 0.62, aB: 1.78, eB: 0, aF: 0.55, eF: 2.1, lB: -0.65, kB: -0.05, lF: 0.5 } },
-  { id: 'hook', style: 'boxing', hit: 'hF', wind: 0.12, act: 0.1, rec: 0.2, dmg: 8, push: 30, lunge: 8, kd: 0.12, w: 3,
+  { id: 'hook', style: 'boxing', hit: 'hF', wind: 0.12, act: 0.1, rec: 0.2, dmg: 8, push: 30, lunge: 8, kd: 0.12, w: 2,
     W: { t: -0.05, aF: 1.1, eF: 1.9 }, A: { t: 0.4, aF: 1.85, eF: 1.0 },
     F: { t: 0.55, aF: 2.05, eF: 1.35, aB: 0.6, eB: 2.3 } },
-  { id: 'uppercut', style: 'boxing', hit: 'hB', wind: 0.14, act: 0.1, rec: 0.22, dmg: 9, push: 25, lunge: 8, kd: 0.2, up: 1, w: 2,
+  { id: 'uppercut', style: 'boxing', hit: 'hB', wind: 0.14, act: 0.1, rec: 0.22, dmg: 9, push: 25, lunge: 8, kd: 0.2, up: 1, w: 1.5,
     W: { t: 0.4, aB: 0.3, eB: 1.3, lF: 0.7, kF: -1.0, lB: -0.25, kB: -0.9 }, A: { t: -0.05, aB: 1.25, eB: 1.75, lF: 0.25, kF: 0, lB: -0.3, kB: 0 },
     F: { t: -0.2, aB: 1.7, eB: 1.4, aF: 0.7, eF: 2.0, lF: 0.2, kF: 0, lB: -0.25, kB: 0 } },
+  // Two more (#1117). The hook to the body dips under the guard and comes up into the ribs: a blow that has whoever
+  // it hits in the body double over (folds), its head within reach of the next punch. The overhand loops
+  // over the guard and comes down on the head
+  { id: 'bodyhook', style: 'boxing', hit: 'hF', folds: true, wind: 0.15, act: 0.1, rec: 0.22, dmg: 7, push: 40, lunge: 10, w: 1.8,
+    W: { t: 0.4, aF: 0.05, eF: 1.8, aB: 0.9, eB: 2.0, lF: 1.15, kF: -2.0, lB: -0.3, kB: -1.4 }, A: { t: 0.25, aF: 0.8, eF: 0.95, aB: 0.9, eB: 2.1, lF: 0.8, kF: -1.1, lB: -0.5, kB: -0.6 },
+    F: { t: 0.15, aF: 1.1, eF: 1.2, aB: 0.8, eB: 2.2, lF: 0.6, kF: -0.7, lB: -0.5, kB: -0.3 } },
+  { id: 'overhand', style: 'boxing', hit: 'hB', near: 50, wind: 0.2, act: 0.12, rec: 0.28, dmg: 11, push: 30, lunge: 20, kd: 0.25, down: 1, w: 1.2,
+    W: { t: -0.15, aB: 2.7, eB: 1.0, aF: 1.2, eF: 1.5, lF: 0.45, kF: -0.4, lB: -0.4, kB: -0.4 }, A: { t: 0.6, aB: 2.15, eB: -0.75, aF: 0.5, eF: 2.2, lF: 0.75, kF: -0.8, lB: -0.75, kB: -0.1 },
+    F: { t: 0.85, aB: 1.5, eB: -0.6, aF: 0.2, eF: 2.2, lF: 0.85, kF: -0.95, lB: -0.9, kB: -0.1 } },
 
-  { id: 'teep', style: 'muaythai', hit: 'fF', wind: 0.14, act: 0.12, rec: 0.2, dmg: 6, push: 70, lunge: 6, kd: 0.12, w: 3,
+  { id: 'teep', style: 'muaythai', hit: 'fF', folds: true, wind: 0.14, act: 0.12, rec: 0.2, dmg: 6, push: 70, lunge: 6, kd: 0.12, w: 2.2,
     W: { t: -0.05, lF: 1.8, kF: -2.0 }, A: { t: -0.35, lF: 1.45, kF: 0.05, aF: 1.0, eF: 1.8, aB: 0.3, eB: 2.0 },
     F: { t: -0.5, lF: 1.65, kF: 0, aF: 0.9, eF: 1.9, aB: 0.15, eB: 2.1 } },
-  { id: 'roundhouse', style: 'muaythai', hit: 'fB', wind: 0.16, act: 0.12, rec: 0.26, dmg: 11, push: 45, lunge: 10, kd: 0.18, w: 3,
+  { id: 'roundhouse', style: 'muaythai', hit: 'fB', wind: 0.16, act: 0.12, rec: 0.26, dmg: 11, push: 45, lunge: 10, kd: 0.18, w: 2.2,
     W: { t: -0.1, lB: -0.7, kB: -0.9 }, A: { t: -0.6, lB: 1.9, kB: 0.15, aB: -0.5, eB: 0.4, aF: 1.1, eF: 1.9 },
     F: { t: -0.7, lB: 2.15, kB: -0.3, aB: -0.7, eB: 0.5, aF: 1.2, eF: 2.0 } },
-  { id: 'elbow', style: 'muaythai', hit: 'eF', wind: 0.1, act: 0.1, rec: 0.18, dmg: 10, push: 30, lunge: 10, kd: 0.2, w: 2,
+  { id: 'elbow', style: 'muaythai', hit: 'eF', wind: 0.1, act: 0.1, rec: 0.18, dmg: 10, push: 30, lunge: 10, kd: 0.2, w: 1.5,
     W: { aF: 0.9, eF: 2.1, t: 0.1 }, A: { t: 0.4, aF: 2.0, eF: 2.7, aB: 0.6, eB: 2.2 },
     F: { t: 0.55, aF: 2.25, eF: 2.8, aB: 0.45, eB: 2.3 } },
-  { id: 'knee', style: 'muaythai', hit: 'kF', wind: 0.12, act: 0.12, rec: 0.2, dmg: 9, push: 35, lunge: 12, up: 1, w: 2,
+  { id: 'knee', style: 'muaythai', hit: 'kF', folds: true, wind: 0.12, act: 0.12, rec: 0.2, dmg: 9, push: 35, lunge: 12, up: 1, w: 1.5,
     W: { aF: 1.35, eF: 0.9, aB: 1.35, eB: 0.8, t: 0.15 }, A: { t: -0.15, lF: 1.75, kF: -2.2, lB: -0.1, kB: 0, aF: 1.1, eF: 1.2, aB: 1.1, eB: 1.2 },
     F: { t: -0.25, lF: 1.95, kF: -2.3, lB: -0.05, kB: 0, aF: 0.85, eF: 1.4, aB: 0.85, eB: 1.4 } },
-  { id: 'lowkick', style: 'muaythai', hit: 'fB', wind: 0.13, act: 0.1, rec: 0.2, dmg: 6, push: 20, lunge: 6, kd: 0.1, w: 2,
+  { id: 'lowkick', style: 'muaythai', hit: 'fB', wind: 0.13, act: 0.1, rec: 0.2, dmg: 6, push: 20, lunge: 6, kd: 0.1, w: 1.6,
     W: { t: -0.05, lB: -0.5, kB: -0.6 }, A: { t: -0.35, lB: 1.25, kB: 0.2, aB: -0.3, eB: 0.5 },
     F: { t: -0.45, lB: 1.5, kB: -0.15, aB: -0.5, eB: 0.6 } },
+  // Three more (#1117). The clinch takes hold of its target, which stays on its feet (holds): the parts that take over,
+  // two knees and a shove, follow only while it does (clasp() in hits.js). The flying knee strides (U) into a leap and
+  // lands in the crouch V. The spinning elbow turns its back, and the elbow of the far arm comes round
+  { id: 'clinch', style: 'muaythai', grab: 'clinch', holds: true, reach: 38, wind: 0.14, act: 0.16, rec: 0.25, dmg: 5, push: 0, lunge: 14, w: 1,
+    W: { t: 0.2, aF: 1.3, eF: 0.6, aB: 1.2, eB: 0.7, lF: 0.5, kF: -0.5 }, A: { t: 0.25, aF: 1.8, eF: 0.2, aB: 1.7, eB: 0.3, lF: 0.5, kF: -0.5, lB: -0.5, kB: -0.2 },
+    F: { t: 0.3, aF: 1.6, eF: 0.7, aB: 1.5, eB: 0.8, lF: 0.5, kF: -0.5, lB: -0.5, kB: -0.2 },
+    again: { grab: null, hit: 'kB', folds: true, wind: 0.2, act: 0.12, lunge: 0,
+      W: { t: 0.2, aF: 1.5, eF: 0.6, aB: 1.4, eB: 0.7, lF: 0.35, kF: -0.35, lB: -0.75, kB: -0.9 }, A: { t: -0.2, aF: 1.6, eF: 0.8, aB: 1.5, eB: 0.9, lF: -0.05, kF: -0.05, lB: 2.0, kB: -2.4 },
+      F: { t: -0.1, aF: 1.5, eF: 0.8, aB: 1.4, eB: 0.9, lF: 0, kF: -0.1, lB: 1.3, kB: -1.9 },
+      again: { wind: 0.26,
+        again: { hit: 'hF', limb: ['hF', 'hB'], folds: false, wind: 0.16, act: 0.1, rec: 0.3, push: 100, kd: 0.2,
+          W: { t: 0.1, aF: -0.2, eF: 1.8, aB: -0.4, eB: 2.0, lF: 0.4, kF: -0.6, lB: -0.4, kB: -0.6 }, A: { t: 0.45, aF: 1.2, eF: 0.05, aB: 1.1, eB: 0.1, lF: 0.75, kF: -0.7, lB: -0.7, kB: -0.1 },
+          F: { t: 0.55, aF: 1.4, eF: 0, aB: 1.3, eB: 0.05, lF: 0.8, kF: -0.75, lB: -0.8, kB: -0.05 } } } } },
+  { id: 'flyingknee', style: 'muaythai', hit: 'kF', hop: 340, near: 68, far: 92, wind: 0.3, act: 0.14, rec: 0.36, dmg: 12, push: 60, lunge: 56, kd: 0.35, up: 1, w: 1,
+    U: { t: 0.35, lF: -0.5, kF: -0.4, lB: 0.8, kB: -0.6, aF: 0.9, eF: 1.4, aB: -0.4, eB: 1.2 },
+    V: { t: 0.35, lF: 0.8, kF: -1.3, lB: -0.2, kB: -1.1, aF: 1.1, eF: 1.2, aB: -0.3, eB: 1.0 },
+    W: { t: 0.1, lF: 1.6, kF: -2.3, lB: -0.4, kB: -0.5, aF: 1.6, eF: 0.8, aB: 1.5, eB: 0.8 }, A: { t: -0.25, lF: 1.95, kF: -2.4, lB: -0.35, kB: -0.5, aF: 0.6, eF: 1.5, aB: -0.6, eB: 0.8 },
+    F: { t: -0.35, lF: 2.05, kF: -2.4, lB: -0.3, kB: -0.8, aF: 0.4, eF: 1.5, aB: -0.8, eB: 0.7 } },
+  { id: 'spinelbow', style: 'muaythai', hit: 'eB', spin: true, wind: 0.2, act: 0.12, rec: 0.26, dmg: 12, push: 45, lunge: 16, kd: 0.3, w: 1,
+    W: { t: 0, aB: -2.0, eB: 2.5, aF: 0.8, eF: 1.9, lF: 0.4, kF: -0.5, lB: -0.3, kB: -0.4 }, A: { t: -0.35, aB: -2.35, eB: 2.6, aF: 0.6, eF: 2.1, lF: 0.45, kF: -0.4, lB: -0.35, kB: -0.3 },
+    F: { t: -0.4, aB: -2.6, eB: 2.6, aF: 0.4, eF: 2.1, lF: 0.45, kF: -0.4, lB: -0.4, kB: -0.3 } },
 
   { id: 'sidekick', style: 'taekwondo', hit: 'fF', wind: 0.16, act: 0.12, rec: 0.26, dmg: 10, push: 80, lunge: 14, kd: 0.25, w: 1.2,
     W: { t: -0.4, lF: 1.95, kF: -2.3, aF: 1.0, eF: 2.0 }, A: { t: -1.0, lF: 1.65, kF: 0.05, aF: 0.6, eF: 1.0, aB: -0.4, eB: 0.5 },
@@ -190,11 +220,15 @@ const BLAST_SHOTS = 6, BLAST_GAP = 0.13;   // Shots of an energy blast, and seco
 const CLONES_RUSH = 0.35;    // Seconds the shadow clones rush in, from their warning to their strike
 const FOLLOW = 1 / 3;   // Share of a move's recovery spent carrying the impact on to its pose F
 const MOVE_BY = {};
+// Completes the poses of move m and of its parts. The part that takes over from it (lift, again) is the move itself but
+// for what it changes, and has none after it but its own
+function readyMove(m) {
+  for (const k of ['U', 'V', 'W', 'A', 'F', 'miss']) if (Object.hasOwn(m, k)) m[k] = P(m[k]);
+  for (const k of ['lift', 'again']) if (m[k]) readyMove(m[k] = Object.assign(Object.create(m), { [k]: null }, m[k]));
+}
 for (const m of MOVES) {
   MOVE_BY[m.id] = m;
-  // The part of a move that takes over from it (lift, again) is the move itself but for what it changes, and has none after it
-  for (const k of ['lift', 'again']) if (m[k]) m[k] = Object.assign(Object.create(m), { [k]: null }, m[k]);
-  for (const o of [m, m.lift, m.again]) for (const k of ['U', 'V', 'W', 'A', 'F', 'miss']) if (o && Object.hasOwn(o, k)) o[k] = P(o[k]);
+  readyMove(m);
   if (m.grab) {
     m.range = [2, m.reach + m.lunge * 0.6];
   } else {

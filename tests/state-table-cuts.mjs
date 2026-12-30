@@ -18,7 +18,10 @@ export function clears() {
   for (const k of Object.keys(DASH_ENDS)) out.push('delete DASH_ENDS.' + k + ';');
   for (const [s, o] of Object.entries(STATE_ENTER)) {
     if (o === DASH_ENDS) { out.push('STATE_ENTER.' + s + ' = {};'); continue; }
-    for (const [k, v] of Object.entries(o)) if (v === 0 || v === false || v === null || (k === 'alpha' && v === 1)) out.push('delete STATE_ENTER.' + s + '.' + k + ';');
+    // One that ends a dash and sets more of its own (#1117) loses the dash's fields together too, as the others do
+    const ends = Object.keys(DASH_ENDS).every(k => o[k] === DASH_ENDS[k]);
+    if (ends) out.push('for (const k in DASH_ENDS) delete STATE_ENTER.' + s + '[k];');
+    for (const [k, v] of Object.entries(o)) if (!(ends && k in DASH_ENDS) && (v === 0 || v === false || v === null || (k === 'alpha' && v === 1))) out.push('delete STATE_ENTER.' + s + '.' + k + ';');
   }
   return out;
 }

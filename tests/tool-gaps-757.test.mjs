@@ -41,7 +41,7 @@ test('the finite rule reads the height, depth, speeds and joints too, a ragdoll\
 
 test('the stressor tries every grab there is on an enemy in the air (#757)', () => {
   const c = matrix().find(d => d.count === 2 && !d.platforms);
-  const ids = load(c, 1).game.MOVES.filter(m => m.grab).map(m => m.id);
+  const ids = load(c, 1).game.MOVES.filter(m => m.grab && !m.holds).map(m => m.id);   // A clinch takes only one that stands (#1117)
   assert.ok(ids.includes('uwatenage'));
   const tried = new Set();
   // Its random numbers: one that has the grabber act, then one that picks the grab, over its range

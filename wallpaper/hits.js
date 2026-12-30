@@ -6,12 +6,12 @@
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
 import { clamp, ease, sgn, wrap, rand, pick } from './util.js';
-import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOWN, fk } from './skeleton.js';
+import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOUBLED, DOWN, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
 } from './world.js';
-import { isFloor, surfaceUnder, topY, span, fits, placeOn, ceilingOver, inLedge } from './platforms.js';
+import { isFloor, surfaceOf, surfaceUnder, topY, span, fits, placeOn, ceilingOver, inLedge } from './platforms.js';
 import {
   spawnSparks, shatterIce, addFx, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER, RING_VA,
   BELT_THROW, reelSlide, dust
@@ -19,7 +19,7 @@ import {
 import { sfx } from './sound.js';
 import { segDist, hitOnPath, REACH, reachOf, inBand, meetsFall } from './reach.js';
 import { favored } from './ai.js';
-import { setRoundTime } from './rounds.js';
+import { roundOver, setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
 import { colorOf } from './render.js';
 import { turnOver } from './ease.js';
@@ -27,14 +27,15 @@ import { WalledBody } from './walls.js';
 
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
 // strike of a chain, cancelling the rest of its recovery. Each strike lists what it can lead on
-// to; the uppercut, back kick, axe kick, tornado kick and flying side kick end a chain, as they launch or
-// knock down.
+// to; the uppercut, overhand, spinning elbow, flying knee, back kick, axe kick, tornado kick and flying side
+// kick end a chain, as they launch or knock down.
 const COMBO_NEXT = {
-  jab: ['jab', 'cross', 'hook', 'lowkick'],
-  cross: ['hook', 'uppercut', 'lowkick', 'roundhouse'],
-  hook: ['uppercut', 'cross', 'elbow', 'roundhouse'],
-  elbow: ['knee', 'uppercut', 'hook'],
-  knee: ['elbow', 'uppercut'],
+  jab: ['jab', 'cross', 'hook', 'bodyhook', 'lowkick'],
+  cross: ['hook', 'bodyhook', 'overhand', 'uppercut', 'lowkick', 'roundhouse'],
+  hook: ['uppercut', 'cross', 'bodyhook', 'elbow', 'roundhouse'],
+  bodyhook: ['hook', 'uppercut'],   // At the head it has brought down (#1117)
+  elbow: ['knee', 'spinelbow', 'uppercut', 'hook'],
+  knee: ['elbow', 'clinch', 'uppercut'],
   lowkick: ['roundhouse', 'cross', 'sidekick'],
   teep: ['roundhouse', 'sidekick', 'backkick'],
   roundhouse: ['backkick', 'axekick', 'cross'],
@@ -64,8 +65,14 @@ const THROWS = {
 const LIFT_UP = 0.45;       // The share of a lift's wind-up in which the body goes up; the rest it is held there
 const LIFT_REACH = 0.12;    // Seconds a lift's hands take to the body and, once it lies, back: put on it at once, they jumped an arm's length (#1101)
 const LIFT_HALF = 52;       // Half as long as a body held up level: it is kept this far from the walls
+const FLINCH_HELD = 0.3;    // The share of a flinch in which its pose is held; the rest it straightens up
+const CLASP_GAP = 42;       // How far apart two stand in a clinch, the one bent toward the other (#1117)
+const CLASP_LOST = 60;      // Farther apart than this, a push or a resize has torn them out of it
+const CLASP_SPEED = 180;    // The most either is moved at to get there
+const CLASP_SECS = 0.35;    // The flinch of one just taken hold of: the held share of it lasts until it is let go
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
+const STANDING = new Set(['idle', 'attack', 'block', 'hit']);   // The states a clinch takes hold of a body in
 const BUMP = 16;   // How near two who leap at each other come before they clash: as near as two on their feet stand
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
 const BOSS_POISE = 0.8;
@@ -117,6 +124,7 @@ class HittingBody extends WalledBody {
       let best = null, bd = Infinity;
       for (const e of fighters) {
         if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > REACH.grab.depth || !inBand(REACH.grab, e.alt - this.alt)) continue;
+        if (m.holds && !this.mayClasp(e)) continue;
         const dx = e.x - this.x, d = Math.abs(dx);
         if (d < m.reach && (sgn(dx) === this.facing || d < 8) && d < bd) { bd = d; best = e; }
       }
@@ -149,7 +157,10 @@ class HittingBody extends WalledBody {
       return;
     }
     this.hitDone = true;
-    if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;
+    const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;
+    const got = e.takeHit(this, m, zone, H);
+    if (own && e.state === 'hit') clasp.starts = e.starts;   // Its own knee does not break its hold, unless it is met by a substitution
+    if (got === 'sub' || !LANDED.has(e.state)) return;
     this.combo++;
     // Only a target still reeling on its feet can be caught by the next strike
     if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && (m.hop || !this.aloft()) && rand(0, 1) < COMBO_CHANCE) this.chain = e;
@@ -276,6 +287,7 @@ class HittingBody extends WalledBody {
 
   applyGrab(e) {
     const m = this.move, loose = e.aloft() || e.rot;
+    if (m.holds) { this.takeClasp(e); return; }
     e.rot = e.turn;
     // Its back turned in, the thrower now faces the way the body goes, and goes on facing it
     if (m.turns) { this.facing = -this.facing; this.spin = false; this.md.turned = true; }
@@ -408,6 +420,38 @@ class HittingBody extends WalledBody {
     lerpPose(own, pose, ease(clamp(Math.min(this.st, ends - this.st) / LIFT_REACH, 0, 1)), pose);
   }
 
+  // Whether this fighter's clinch can take hold of e: one that stands on the same surface
+  mayClasp(e) {
+    return (STANDING.has(e.state) || (e.state === 'frozen' && !e.iceHip)) && !e.aloft() && !this.aloft() && surfaceOf(e) === surfaceOf(this);
+  }
+  // A clinch takes hold of e (#1117), which stands bent in a flinch until it is let go. The hold is in the holder's md
+  // alone, and is over as soon as either one is in another state than it left them in, whatever put it there: a hit, the ice,
+  // the pointer, a knockout, a ledge gone from under them. All e keeps is a flinch that then runs out by itself
+  takeClasp(e) {
+    if (e.state === 'frozen') shatterIce(e.bodyPoint());
+    e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;
+    e.facing = -this.facing;
+    this.md.clasp = { e, starts: e.starts, secs: 0 };
+  }
+  // Ends the hold of a clinch that something has broken
+  checkClasp() {
+    const { e, starts } = this.md.clasp;
+    if (e.starts !== starts || roundOver || Math.abs(e.x - this.x) > CLASP_LOST || !this.mayClasp(e)) this.md.clasp = null;
+  }
+  // Keeps the one held bent in front of the holder, whose hands are behind its neck until the shove. Both move, as at a
+  // ledge's end or a wall there may be no room for one of them
+  clasp(dt) {
+    const c = this.md.clasp, { e } = c, s = surfaceOf(this), f = this.facing;
+    const to = placeOn(s, this.x + f * CLASP_GAP), pull = d => clamp(d / dt, -CLASP_SPEED, CLASP_SPEED);
+    e.vx = pull(to - e.x); this.vx = pull(placeOn(s, to - f * CLASP_GAP) - this.x); e.vz = pull(this.z - e.z);
+    e.st = Math.min(e.st, e.dur * FLINCH_HELD);
+    c.secs += dt;
+    if (!this.move.again) return;
+    const { sh } = this.joints(), { pose } = this, own = clonePose(pose), neck = e.W.sh;
+    for (const k of ['F', 'B']) armTo(pose, k, (neck.x - sh.x) * f + 4, neck.y - 3 - sh.y);
+    lerpPose(own, pose, ease(Math.min(1, c.secs / LIFT_REACH)), pose);
+  }
+
   // The turn a hit or a throw takes its body on with: that of a tumble, kept in the ice too (#347, #389), and of a
   // wall runner's climb, which stood upright in one frame (#631). Any other special's own rotation is dropped
   get turn() { return this.move && this.md.ph !== 'climb' ? 0 : this.rot; }
@@ -518,6 +562,7 @@ class HittingBody extends WalledBody {
       return;
     }
     this.setState('hit');
+    if (m.folds && zone === 'body') this.flinch = DOUBLED;
     this.dur = 0.16 + dmg * 0.025;
     this.vx = dir * ((m.push || 30) + dmg * 2) * 2.2;
     // A hard push slides the feet back over the floor, kicking up dust
@@ -525,4 +570,4 @@ class HittingBody extends WalledBody {
   }
 }
 
-export { COMBO_NEXT, COMBO_MAX, HittingBody };
+export { COMBO_NEXT, COMBO_MAX, FLINCH_HELD, HittingBody };
