@@ -14,6 +14,9 @@ import { alignRan } from '../scripts/mutate-hooks.mjs';
 import { modules, stripModule } from './load-main.mjs';
 
 const changes = text => mutants('a.js', text).map(change);
+// The text with each mutant of these operators made, compared without its spaces
+const bare = s => s.replace(/\s+/g, '');
+const made = (text, ...ops) => mutants('a.js', text).filter(m => ops.includes(m.op)).map(m => bare(text.slice(0, m.at) + m.new + text.slice(m.at + m.old.length)));
 
 test('numbers move by a quarter, whole ones by 1 or more', () => {
   assert.deepEqual([0, 1, 4, 30, 0.4, 1.45].map(moved), [1, 2, 5, 38, 0.5, 1.8125]);
@@ -36,9 +39,6 @@ test('&& and || swap, and a condition is negated unless turning its one comparis
 });
 
 test('each operand of an && or || is dropped once, and no more than the operand (#1048)', () => {
-  // The text with each drop made, compared without its spaces
-  const bare = s => s.replace(/\s+/g, '');
-  const drops = text => mutants('a.js', text).filter(m => m.op.startsWith('drop')).map(m => bare(text.slice(0, m.at) + m.new + text.slice(m.at + m.old.length)));
   for (const [text, ...want] of [
     ['x = a && b && c;', 'x = b && c;', 'x = a && c;', 'x = a && b;'],
     // && binds tighter: an operand of || holds the whole of its &&s
@@ -56,9 +56,72 @@ test('each operand of an && or || is dropped once, and no more than the operand 
     ['const v = { k: 1 }[k] || 2;', 'const v = 2;', 'const v = { k: 1 }[k];'],
     ['x = a &&\n  b', 'x = b', 'x = a'],
     ['const f = o => o && { x: 1 };', 'const f = o => o;'],
-  ]) assert.deepEqual(drops(text), want.map(bare), text);
+  ]) assert.deepEqual(made(text, 'dropand', 'dropor'), want.map(bare), text);
   const ids = mutants('a.js', 'x = a && b || c;').map(m => m.id);
   assert.equal(new Set(ids).size, ids.length, ids.join(' '));
+});
+
+test('each argument of Math.min and Math.max, and each bound of clamp, is dropped (#1124)', () => {
+  for (const [text, ...want] of [
+    ['x = Math.max(a, f(b, c) + 1, 40);', 'x = Math.max(-Infinity, f(b, c) + 1, 40);', 'x = Math.max(a, -Infinity, 40);', 'x = Math.max(a, f(b, c) + 1, -Infinity);'],
+    ['x = Math.min(a, ...b);', 'x = Math.min(Infinity, ...b);', 'x = Math.min(a, Infinity);'],
+    ['x = clamp(v, a, b);', 'x = clamp(v, -Infinity, b);', 'x = clamp(v, a, Infinity);'],
+    ['x = Math.max(clamp(v, a, b), c);', 'x = Math.max(-Infinity, c);', 'x = Math.max(clamp(v, a, b), -Infinity);', 'x = Math.max(clamp(v, -Infinity, b), c);', 'x = Math.max(clamp(v, a, Infinity), c);'],
+    // One argument is no choice between two; other calls, and the definition of clamp, have no bound to drop
+    ['x = Math.max(...a); x = Math.hypot(a, b); x = o.max(a, b); x = o.clamp(v, a, b); const clamp = (v, a, b) => v;'],
+  ]) assert.deepEqual(made(text, 'dropbound'), want.map(bare), text);
+  assert.deepEqual(changes('x = Math.max(a, b);').slice(1), ['drop a', 'drop b']);
+});
+
+test('each term of a sum of numbers is turned and dropped, and a sign of its own turned (#1124)', () => {
+  for (const [text, ...want] of [
+    // The first term has no operator to turn: 0 takes its place
+    ['x = a + b * c - d;', 'x = 0 + b * c - d;', 'x = a - b * c - d;', 'x = a - d;', 'x = a + b * c + d;', 'x = a + b * c;'],
+    ['x = -Math.PI / 2;', 'x = +Math.PI / 2;'],
+    ['f(-1, a);', 'f(+1, a);'],
+    ['x = -a + b;', 'x = +a + b;', 'x = 0 + b;', 'x = -a - b;', 'x = -a;'],
+    ['x = a * -b;', 'x = a * +b;'],
+    // Turning the operator before a sign, or the sign, is the same change
+    ['x = a - -b;', 'x = 0 - -b;', 'x = a + -b;', 'x = a;'],
+    ['x = a - b ** 2;', 'x = 0 - b ** 2;', 'x = a + b ** 2;', 'x = a;'],
+    ['x = 0 - a;', 'x = 0 + a;', 'x = 0;'],
+    // What binds looser than + ends a term
+    ['x = a < b + c && d;', 'x = a < 0 + c && d;', 'x = a < b - c && d;', 'x = a < b && d;'],
+    ['x = a + b << c | d;', 'x = 0 + b << c | d;', 'x = a - b << c | d;', 'x = a << c | d;'],
+    ['x = k in a + b;', 'x = k in 0 + b;', 'x = k in a - b;', 'x = k in a;'],
+    ['x = a ? b : c[0] + d;', 'x = a ? b : 0 + d;', 'x = a ? b : c[0] - d;', 'x = a ? b : c[0];'],
+    ['const f = n => n + 1;', 'const f = n => 0 + 1;', 'const f = n => n - 1;', 'const f = n => n;'],
+    ['return a++ + b;', 'return 0 + b;', 'return a++ - b;', 'return a++;'],
+    ['if (a) x = 1; else x += a + b;', 'if (a) x = 1; else x += 0 + b;', 'if (a) x = 1; else x += a - b;', 'if (a) x = 1; else x += a;'],
+    ['x = a + // why\n  b; // c', 'x = 0 + // why\n  b; // c', 'x = a - // why\n  b; // c', 'x = a; // c'],
+  ]) assert.deepEqual(made(text, 'sign', 'dropterm').sort(), want.map(bare).sort(), text);
+  assert.deepEqual(changes('x = a + b;'), ['remove x = a + b', 'drop a', 'drop + b', 'turn + b']);
+  assert.deepEqual(changes('return -a / 2;'), ['turn -a / 2', '2 -> 3']);
+  const ids = mutants('a.js', 'x = -a + Math.max(b - c, clamp(d, -e, f + 1));').map(m => m.id);
+  assert.equal(new Set(ids).size, ids.length, ids.join(' '));
+});
+
+test('the breaks of #1123 are among the mutants of their lines (#1124)', () => {
+  for (const [text, ...want] of [
+    ['this.x = th.hx1 + this.facing * th.lie;', 'drop + this.facing * th.lie'],
+    ['this.rot = -Math.PI / 2; this.fallSign = -1;', 'turn -Math.PI / 2', 'turn -1'],
+    ['if (lies) { this.lie(-1, lies); return; }', 'turn -1'],
+    ['const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));',
+      'drop ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10', 'drop 40'],
+  ]) for (const c of want) assert.ok(changes(text).includes(c), c + ' of ' + text);
+});
+
+test('strings joined with + are left alone, and a sum of numbers beside a string is not (#1124)', () => {
+  for (const text of ["x = '#' + id;", "x = a + b + 'px';", "x = a + (b ? 'c' : 'd') + e;", 'x = a + \x60b\x24{ c }\x60;', "x = a.map(b => b + b).join('');"]) {
+    assert.deepEqual(made(text, 'sign', 'dropterm'), [], text);
+  }
+  for (const [text, ...want] of [
+    ["x = '#' + (a + b);", "x = '#' + (0 + b);", "x = '#' + (a - b);", "x = '#' + (a);"],
+    ["x = a.map(b => f(b + c)).join('');", "x = a.map(b => f(0 + c)).join('');", "x = a.map(b => f(b - c)).join('');", "x = a.map(b => f(b)).join('');"],
+    // A string that is compared, a key or an argument is no term
+    ["x = (a === 'b' ? 1 : 2) + S['c'] + f('d');", "x = 0 + S['c'] + f('d');", "x = (a === 'b' ? 1 : 2) - S['c'] + f('d');", "x = (a === 'b' ? 1 : 2) + f('d');",
+      "x = (a === 'b' ? 1 : 2) + S['c'] - f('d');", "x = (a === 'b' ? 1 : 2) + S['c'];"],
+  ]) assert.deepEqual(made(text, 'sign', 'dropterm').sort(), want.map(bare).sort(), text);
 });
 
 test('a statement that is only a call or an assignment is removed, and nothing else is', () => {

@@ -562,5 +562,23 @@
     "line": "if (got === 'sub' || !LANDED.has(e.state)) return;",
     "change": "drop got === 'sub' ||",
     "reason": "Makes no difference: one that slips away by a substitution is in a move of its own, which is no landed state."
+  },
+  {
+    "file": "rounds.js",
+    "line": "const key = cfg.mode + n;",
+    "change": "drop cfg.mode",
+    "reason": "No sum of numbers: cfg.mode is a string (ffa, teams, ...), which nothing on the line shows. The key only has to tell the modes and counts apart."
+  },
+  {
+    "file": "rounds.js",
+    "line": "const key = cfg.mode + n;",
+    "change": "drop + n",
+    "reason": "No sum of numbers: cfg.mode is a string (ffa, teams, ...), which nothing on the line shows. The key only has to tell the modes and counts apart."
+  },
+  {
+    "file": "rounds.js",
+    "line": "const key = cfg.mode + n;",
+    "change": "turn + n",
+    "reason": "No sum of numbers: cfg.mode is a string (ffa, teams, ...), which nothing on the line shows. The key only has to tell the modes and counts apart."
   }
 ]
