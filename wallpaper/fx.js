@@ -57,8 +57,7 @@ function impact(x, y, big) {
 function clash(a, b, Ha, Hb) {
   const M = mid(Ha, Hb);
   for (const f of [a, b]) {
-    f.hitDone = true; f.chain = null; f.combo = 0; f.clearMove();
-    f.setState('hit'); f.dur = CLASH_STAGGER; f.vx = -f.facing * 220;
+    f.hitDone = true; f.stagger(CLASH_STAGGER, 220);
     f.rest();   // Each its own wait, or they would walk back in alike and clash again (#1067)
     if (!f.aloft()) dust(f.x, groundY(f.z) - f.alt, 3, -f.facing, 0.8);
   }
