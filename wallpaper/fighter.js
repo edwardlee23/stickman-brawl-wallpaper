@@ -101,6 +101,8 @@ const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
 const LAID_SH = 25;
 // A body whose back is farther than this from upright (radians) is nearer to lying than to standing
 const TIPPED = Math.PI / 4;
+// No target: none, knocked out, or held by the pointer, however it became the target (#1063, #1114)
+const outOfReach = t => !t?.alive || t.state === 'grabbed';
 class Fighter extends HittingBody {
   constructor(id, x, z, team, hue) {
     super();
@@ -373,7 +375,7 @@ class Fighter extends HittingBody {
     this.juggle = 0; this.dashed = false; this.dj = false;
     this.retarget -= dt; this.cool -= dt * musicTempo() * (this.boss ? BOSS_PACE : 1);
     let t = this.target;
-    if (!t || !t.alive || this.retarget <= 0) { t = this.target = pickTarget(this); this.retarget = rand(1.2, 3); }
+    if (outOfReach(t) || this.retarget <= 0) { t = this.target = pickTarget(this); this.retarget = rand(1.2, 3); }
     // A sidestep in depth (#416) slows to a stop in about a third of a second
     if (this.evade > 0) { this.evade -= dt; this.vx = approach(this.vx, 0, 500 * dt); this.vz = approach(this.vz, 0, 700 * dt); }
     if (this.dash > 0) {
@@ -513,7 +515,7 @@ class Fighter extends HittingBody {
     lerpPose(this.pose, AIR, Math.min(1, dt * 10), this.pose);
     this.cool -= dt * musicTempo();   // Music speeds the wait up as on the ground (#264)
     let t = this.target;
-    if (!t || !t.alive) t = this.target = pickTarget(this);
+    if (outOfReach(t)) t = this.target = pickTarget(this);
     if (this.dash > 0) {
       if ((this.dash -= dt) <= 0) { this.trailOn = false; this.vx = afterDash(this.vx, this.rushing); }
       return;
