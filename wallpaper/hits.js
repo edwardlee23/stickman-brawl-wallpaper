@@ -408,11 +408,9 @@ class HittingBody extends WalledBody {
     lerpPose(own, pose, ease(clamp(Math.min(this.st, ends - this.st) / LIFT_REACH, 0, 1)), pose);
   }
 
-  // A wall runner turned sideways, its feet on the wall
-  get climbing() { return this.state === 'attack' && this.move?.type === 'wallrun' && this.md.ph === 'climb'; }
   // The turn a hit or a throw takes its body on with: that of a tumble, kept in the ice too (#347, #389), and of a
-  // climb, which stood upright in one frame (#631). Any other special's own rotation is dropped
-  get turn() { return this.move && !this.climbing ? 0 : this.rot; }
+  // wall runner's climb, which stood upright in one frame (#631). Any other special's own rotation is dropped
+  get turn() { return this.move && this.md.ph !== 'climb' ? 0 : this.rot; }
 
   // Every loss of health goes through here: it restarts the round's time-out, which ends only a
   // round in which nobody is hurt (issue #744)
@@ -462,16 +460,16 @@ class HittingBody extends WalledBody {
       return;
     }
     this.rot = this.turn;
-    const climb = this.climbing, tumbling = this.state === 'launched';
-    // A body frozen in the air in a move (a dive, a leap) is held by its hip in the ice as well,
+    const tumbling = this.state === 'launched';
+    // A body frozen in the air in a move (a dive, a leap, a wall run's climb) is held by its hip in the ice as well,
     // from where it was: its feet, in no stance, stood the move's pose on them as it came down,
     // and the next hit moved its hip up to 20 in one frame (#626)
-    const held = climb || ((this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft()) ? this.joints().hip : null;
+    const held = (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints().hip : null;
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
     let Lv = o.launch;
     // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
     // flinch would stand it on its feet in one frame (#629)
-    const footing = this.state !== 'splat' && !wasFrozen && !climb && !tumbling && !this.aloft();
+    const footing = this.state !== 'splat' && !wasFrozen && !tumbling && !this.aloft();
     if (!Lv && !o.hold && (this.aloft() || tumbling || rand(0, 1) < (m.kd || 0) * 2 + (dmg >= 8 ? 0.3 : 0))) {
       Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : m.up ? 620 : m.ring ? RING_VA : 200 + rand(0, 240) };
     }
@@ -507,9 +505,9 @@ class HittingBody extends WalledBody {
     // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
     // that ice the same way (#629), and leaves a splatted body pinned as a hold hit does: stood
     // by its feet, a body that hit the wall tumbling in the same step jumped (#622). A hold hit sets one tipped
-    // over in the air tumbling from there too (#1107)
+    // over in the air tumbling from there too (#1107), a wall runner sideways in its climb among them (#631)
     if (this.state === 'splat') return;
-    if ((wasFrozen && this.iceHip) || climb || this.tipped) {
+    if ((wasFrozen && this.iceHip) || this.tipped) {
       this.tumbleOn(dir * 20, Math.max(this.va, 90), true);
       return;
     }
