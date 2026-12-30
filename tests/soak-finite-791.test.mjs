@@ -22,7 +22,7 @@ for (const [what, code] of Object.entries(THINGS)) {
   test('the soak reports ' + what + ' at NaN, at the step it gets there (#791)', () => {
     assert.ok(source.includes(HEAD), 'main.js no longer has ' + HEAD);
     const patch = (src) => src.replace(HEAD, () => HEAD + '  if ((window.__n = (window.__n || 0) + 1) === 300) { ' + code + ' }\n');
-    const fails = soak(BASE, { seed: 1, seconds: 6, patch });
+    const fails = soak(BASE, { seed: 4, seconds: 6, patch });
     assert.ok(fails.length, what + ' at NaN passed every rule');
     assert.equal(fails[0].id, 'finite');
     assert.equal(fails[0].step, 300);

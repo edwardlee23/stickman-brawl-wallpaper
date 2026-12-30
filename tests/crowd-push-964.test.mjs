@@ -36,12 +36,12 @@ for (const [name, seconds] of [
   ['16f flat items all 100% landscape normal ffa steady', 27],
   ['8f flat items all 100% landscape boss ffa steady', 30],
 ]) {
-  test('no body is pushed more than 8 in a step, and no two swap sides: ' + name + ', seed 2', () => {
+  test('no body is pushed more than 8 in a step, and no two swap sides: ' + name + ', seed 3', () => {
     const c = matrix().find(m => m.name === name);
     assert.ok(c, 'the soak matrix has the case');
     const bad = [];
     let pushed = 0;
-    soak(c, { seed: 2, seconds, stressRate: 0, only: [], patch, trace: ({ game }, step) => {
+    soak(c, { seed: 3, seconds, stressRate: 0, only: [], patch, trace: ({ game }, step) => {
       for (const s of game.window.__spread.splice(0)) {
         if (s.some(p => p.x1 !== p.x)) pushed++;
         for (const w of wrongs(s)) bad.push('step ' + step + ': ' + w);

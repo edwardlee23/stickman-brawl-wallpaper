@@ -53,8 +53,8 @@ const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clone
 // STATE_ENTER says, and every end of a move goes through Fighter.clearMove, which resets what
 // MOVE_FIELDS lists. Each field set for one state or move is reset in one place here, so it does
 // not carry into the next: an afterimage trail, a dash or its speed (#30, #169, #246, #342, #502,
-// #586), a special's look cut short (#3, #120, #170, #353). Not
-// the turn of its body, which a tumble or a throw takes on (tumbleOn); standing up sets that back.
+// #586), a special's look cut short (#3, #120, #170, #353). The turn
+// of its body is not one: a tumble or a throw takes it on (tumbleOn, #1107), and standing up ends it.
 // tests/soak.mjs (state-fields) checks after every step of its fights that none is left over,
 // and tests/state-table.test.mjs that it notices each entry here taken away.
 //

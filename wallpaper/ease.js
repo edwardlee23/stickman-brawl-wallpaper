@@ -166,11 +166,13 @@ function turnOver(f) {
   if (e) f.ease = { ...e, a: -e.a, fac: -e.fac, ahead: -e.ahead, pose: over(e.pose) };
   if (d) f.drawn = { ...d, a: -d.a, fac: -d.fac, facing: -d.facing, pose: over(d.pose) };
 }
-// For a launch (Fighter.tumbleOn), which stands a body upright: called before it, returns what to call after it. A
-// turned body keeps its turn, and tumbles about where its hip was (#819), as one in the air does (#850). One tipped over by its pose has that lean made its turn, or it would stand up into the tumble's own pose,
-// and it spins on the way it is tipped, not back up past its feet (#1107). One upright on its feet is left alone
+// For a launch (Fighter.tumbleOn), which holds a body by its hip: called before it, returns what to call after it. A
+// turned body keeps its turn, and tumbles about where its hip was (#819), as one in the air does (#850). One tipped
+// over by its pose has that lean made its turn, or it would stand up into the tumble's own pose, and it spins on
+// the way it is tipped, not back up past its feet (#1107). One upright on its feet is left alone
 function keepTumble(f) {
-  const { rot, tilt, tipped, borne } = f, hip = f.W && (rot || borne) ? f.joints().hip : null, base = Math.max(f.surfaceAlt(), 2);
+  const { rot, tilt, tipped, borne } = f, base = Math.max(f.surfaceAlt(), 2);
+  const hip = f.W && (rot || borne) ? f.joints().hip : null;
   return () => {
     if (!hip) { f.rot = 0; return; }   // One not drawn yet
     const lean = tipped && !rot ? f.pose.t - TUMBLE.t : 0;
