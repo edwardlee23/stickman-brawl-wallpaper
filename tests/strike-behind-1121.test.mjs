@@ -1,6 +1,6 @@
 // Whom a strike and a clinch may take: a strike with the rear leg hit an enemy behind the kicker, whose foot its
 // first sweep started at, and sent it through the kicker (#1121); a clinch stood a body up in the air that
-// another's blow had launched in the same step (#1122).
+// another's blow had launched in the same step (#1122), and left one it held the glow of its last special (#1127).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -72,4 +72,12 @@ test('a clinch takes no hold of one that another blow launches in the same step,
     assert.equal(e.state, 'down');
     assert.equal(game.stats.hits.clinch || 0, 0);
   }
+});
+
+test('a clinch leaves no glow on the one it takes hold of (#1127)', () => {
+  const { game, a, e, run } = three({ dist: 36, back: 200 });
+  a.startMove(game.MOVE_BY.clinch, true);
+  assert.ok(run(0.5, () => { if (!a.md.clasp) e.aura = 0.8; return a.md.clasp; }), 'it took no hold');
+  assert.equal(e.state, 'hit');
+  assert.equal(e.aura, 0);
 });

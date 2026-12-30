@@ -438,7 +438,7 @@ class HittingBody extends WalledBody {
   // the pointer, a knockout, a ledge gone from under them. All e keeps is a flinch that then runs out by itself
   takeClasp(e) {
     if (e.state === 'frozen') shatterIce(e.bodyPoint());
-    e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;
+    e.clearMove(); e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;   // The glow of its last special goes too (#1127)
     e.facing = -this.facing;
     this.md.clasp = { e, starts: e.starts, secs: 0 };
   }
