@@ -127,12 +127,6 @@
   },
   {
     "file": "hits.js",
-    "line": "const footing = this.state !== 'splat' && !wasFrozen && !climb && !tumbling && !this.aloft();",
-    "change": "drop && !climb",
-    "reason": "A body that has begun to climb is off the ground a step later."
-  },
-  {
-    "file": "hits.js",
     "line": "return d >= n.range[0] + (n.grab ? 0 : span * 0.5) && d <= n.range[1] - span * 0.1;",
     "change": "0 -> 1",
     "reason": "A hold follows on from 1 farther in."
@@ -472,5 +466,17 @@
     "line": "const held = (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints().hip : null;",
     "change": "drop (this.state === 'attack' || this.state === 'air' || this.state === 'hit') &&",
     "reason": "Makes no difference: a body in the air in any other state is held by its hip already, so holding it there again moves it nowhere."
+  },
+  {
+    "file": "hits.js",
+    "line": "const m = this.move, loose = e.aloft() || e.rot;",
+    "change": "|| -> &&",
+    "reason": "air-turn-1107.test.mjs notices it, but is not run for it: the change is counted to the second operand, which a body in the air never gets to."
+  },
+  {
+    "file": "hits.js",
+    "line": "e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12;",
+    "change": "1.1 -> 1.375",
+    "reason": "A tenth or so more damage by a throw on average, out of a spread that chance makes as wide."
   }
 ]

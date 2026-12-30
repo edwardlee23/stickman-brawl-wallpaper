@@ -82,6 +82,16 @@ test('a knockdown drops one in a tumble or its ice from there, and fells any oth
   }
 });
 
+test('a body lifted from behind turns to face the one that lifts it', () => {
+  const { game, f } = body({}, at('idle')), e = game.fighters[1];
+  Object.assign(e, { x: f.x - 22, z: f.z, alt: 0, facing: 1 });
+  game.update(1 / 60);
+  f.facing = e.facing = 1;
+  e.startMove(game.MOVE_BY.bodyslam, true);
+  e.applyGrab(f);
+  assert.deepEqual([f.state, f.facing], ['thrown', -1]);
+});
+
 test('a knockout ends the glow of a move', () => {
   const { f, game } = body({}, at('idle'));
   game.update(1 / 60);
