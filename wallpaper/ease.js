@@ -6,8 +6,8 @@
 // turned; one that is meant to be seen at once (a teleport, a resize) calls snapJoints().
 // Only the joints the step keeps, and draws, are eased (f.W, f.V): strikes and hits read those, while the
 // walls, the ledges, a getup and a wall run's leap work from the body's own (joints())
-import { clamp } from './util.js';
-import { L, KEYS, clonePose, lerpPose, fk } from './skeleton.js';
+import { clamp, sgn, wrap } from './util.js';
+import { L, KEYS, TUMBLE, clonePose, lerpPose, turnedPose, fk } from './skeleton.js';
 import { worldW, groundY, LYING } from './world.js';
 import { isFloor, ledges, ledgeOf, surfaceUnder, span } from './platforms.js';
 
@@ -28,8 +28,6 @@ const FAR = 99;
 // A body turned farther than this from upright (radians) that faces the other way is seen as the same
 // body turned the other way, as is any that comes to lie; one nearer upright turns round through edge on
 const TILT = 0.5;
-
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));   // The short way round (#848)
 
 // What a jump is looked for at a change of: the state's start, the move (a staff strike turned into
 // the bare one as Items goes off, #925), a special's phase, the way the body
@@ -159,19 +157,29 @@ function stepEase(f, dt) {
 function snapJoints(f) {
   f.ease = f.drawn = null;
 }
-// For a throw or a blast (blow), which ends a turned body's move and stands it upright: called before it,
-// returns what to call after it. A launched body keeps its turn, and tumbles about where its hip was
-// (#819); an upright one is left alone
+// Has f face the other way, seen as the same body as before: every key of a pose is an angle, so each one and the turn
+// are the other way too (#803). So is what is kept of how it was drawn, or it would be seen to turn round
+function turnOver(f) {
+  const over = p => Object.fromEntries(KEYS.map(k => [k, -p[k]])), e = f.ease, d = f.drawn;
+  f.facing = -f.facing; f.rot = -f.rot; f.pose = over(f.pose);
+  if (f.face) f.face = -f.face;
+  if (e) f.ease = { ...e, a: -e.a, fac: -e.fac, ahead: -e.ahead, pose: over(e.pose) };
+  if (d) f.drawn = { ...d, a: -d.a, fac: -d.fac, facing: -d.facing, pose: over(d.pose) };
+}
+// For a launch (Fighter.tumbleOn), which stands a body upright: called before it, returns what to call after it. A
+// turned body keeps its turn, and tumbles about where its hip was (#819), as one in the air does (#850). One tipped over by its pose has that lean made its turn, or it would stand up into the tumble's own pose,
+// and it spins on the way it is tipped, not back up past its feet (#1107). One upright on its feet is left alone
 function keepTumble(f) {
-  const { W, rot } = f;
+  const { rot, tilt, tipped, borne } = f, hip = f.W && (rot || borne) ? f.joints().hip : null, base = Math.max(f.surfaceAlt(), 2);
   return () => {
-    if (!rot || !W) return;
-    if (f.state === 'launched') {
-      f.rot = rot; f.x = W.hip.x;
-      f.alt = Math.max(f.alt, groundY(f.z) - 14 - W.hip.y);   // Never lower: a body lying on a ledge stays over it
-    }
+    if (!hip) { f.rot = 0; return; }   // One not drawn yet
+    const lean = tipped && !rot ? f.pose.t - TUMBLE.t : 0;
+    f.rot = rot + lean; f.pose = turnedPose(f.pose, lean);
+    if (tipped) f.rotV = sgn(tilt) * Math.abs(f.rotV);
+    f.x = hip.x;
+    f.alt = Math.max(base, groundY(f.z) - 14 - hip.y);   // A body lying on a ledge stays over it
     f.retake();
   };
 }
 
-export { EASE_ELSE, eased, takeJoints, stepEase, snapJoints, keepTumble };
+export { EASE_ELSE, eased, takeJoints, stepEase, snapJoints, turnOver, keepTumble };

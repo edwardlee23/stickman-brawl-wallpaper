@@ -7,6 +7,7 @@ const approach = (v, t, d) => (v < t ? Math.min(v + d, t) : Math.max(v - d, t));
 const ease = u => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u));
 const easeOut = u => 1 - (1 - u) * (1 - u);
 const sgn = v => (v >= 0 ? 1 : -1);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));   // The angle a, the short way round (#848)
 // Cosmetic randomness (dust, debris, sparks, smoke puffs, crack lines) comes from a generator
 // of its own, a mulberry32, so an effect added or changed never shifts the fight's random
 // sequence, and with it the fight a seed gives (issue #587)
@@ -32,6 +33,6 @@ const pick = a => a[Math.floor(rand(0, a.length))];
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 export {
-  clamp, approach, ease, easeOut, sgn, mulberry, fxRand, shakeRand, sndRand, setFightRand, rand,
+  clamp, approach, ease, easeOut, sgn, wrap, mulberry, fxRand, shakeRand, sndRand, setFightRand, rand,
   pick, mid
 };

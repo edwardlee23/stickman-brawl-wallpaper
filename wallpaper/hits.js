@@ -5,8 +5,8 @@
 // specials are (specials.js): the methods call the fighter's own by name (launch, setState, startMove),
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
-import { clamp, ease, sgn, rand, pick } from './util.js';
-import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOWN, TUMBLE, fk } from './skeleton.js';
+import { clamp, ease, sgn, wrap, rand, pick } from './util.js';
+import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOWN, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
@@ -22,7 +22,7 @@ import { favored } from './ai.js';
 import { setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
 import { colorOf } from './render.js';
-import { keepTumble } from './ease.js';
+import { turnOver } from './ease.js';
 import { WalledBody } from './walls.js';
 
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
@@ -66,8 +66,6 @@ const LIFT_REACH = 0.12;    // Seconds a lift's hands take to the body and, once
 const LIFT_HALF = 52;       // Half as long as a body held up level: it is kept this far from the walls
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
-// A body leaning more than this (radians) as its strike is stopped in the air is nearer to lying than to standing
-const TIPPED = Math.PI / 4;
 const BUMP = 16;   // How near two who leap at each other come before they clash: as near as two on their feet stand
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
 const BOSS_POISE = 0.8;
@@ -197,24 +195,23 @@ class HittingBody extends WalledBody {
   }
 
   // This fighter's strike is stopped, by one that meets it or by a parry: it reels for secs seconds, driven
-  // back at speed. One in the air drops from where its hip is, or it would stand up to its full height there (#1099):
-  // to its feet, or, where it is tipped over as in a dropkick, turned as it is, to land lying
+  // back at speed. One in the air drops from there: to its feet, or, where it is tipped over as in a dropkick,
+  // turned as it is, to land lying (#1099)
   stagger(secs, speed) {
-    const vx = -this.facing * speed, lean = this.pose.t, aloft = this.aloft();
+    const vx = -this.facing * speed;
     this.chain = null; this.combo = 0;
-    if (!aloft || Math.abs(lean) <= TIPPED) {
-      const { hip } = this.joints(), base = this.surfaceAlt();
-      this.setState('hit'); this.dur = secs; this.vx = vx;
-      if (!aloft) return;
-      this.pose = clonePose(FLINCH); this.va = Math.min(this.va, 0);
-      this.alt = Math.max(base, groundY(this.z) - hip.y + fk(FLINCH).hip.y);
-      return;
-    }
-    // Its lean becomes the turn a tumble has, less what the tumble's own pose leans, so the back stays as it is
-    this.rot = lean - TUMBLE.t; this.pose = turnedPose(this.pose, this.rot);
-    const keep = keepTumble(this);
-    this.launch(vx, Math.min(this.va, 0), true); this.rotV = 0;
-    keep();
+    if (this.tipped) { this.drop(vx); return; }
+    this.reel(secs, vx);
+    if (this.aloft()) this.va = Math.min(this.va, 0);
+  }
+  // A flinch of secs seconds, driven at vx. In the air its hip stays where it is, or the body would stand up to its
+  // full height there (#1099)
+  reel(secs, vx) {
+    const { hip } = this.joints(), base = this.surfaceAlt(), aloft = this.aloft();
+    this.setState('hit'); this.dur = secs; this.vx = vx;
+    if (!aloft) return;
+    this.pose = clonePose(FLINCH);
+    this.alt = Math.max(base, groundY(this.z) - hip.y + fk(FLINCH).hip.y);
   }
 
   // A block made in time turns att's strike aside at H: no damage, the attacker thrown off
@@ -278,12 +275,13 @@ class HittingBody extends WalledBody {
   }
 
   applyGrab(e) {
-    const m = this.move, keep = keepTumble(e);
+    const m = this.move, loose = e.aloft() || e.rot;
+    e.rot = e.turn;
     // Its back turned in, the thrower now faces the way the body goes, and goes on facing it
     if (m.turns) { this.facing = -this.facing; this.spin = false; this.md.turned = true; }
     const af = this.facing;
     if (e.state === 'frozen') shatterIce(e.bodyPoint());   // A throw shatters the ice as a hit does (#389)
-    e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12; e.clearMove();
+    e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12;
     e.va = 0; e.vx = 0;   // A victim grabbed while rising must not keep floating up once down
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1; stats.throws++;
     spawnSparks(e.W.sh.x, e.W.sh.y, '#ffe28a', 6);
@@ -292,11 +290,25 @@ class HittingBody extends WalledBody {
     else if (m.grab === 'belt') {
       // Lifted by the belt and swung on out in front, low: out toward the wall or off its ledge,
       // as a shove's ring-out (#622)
-      e.launch(af * BELT_THROW.vx, BELT_THROW.va);
+      e.tumbleOn(af * BELT_THROW.vx, BELT_THROW.va);
     } else {
       e.knockDown(af, m.grab === 'takedown' ? 0.25 : 0.3);
     }
-    keep();   // From how a tumbling body was drawn, not upright in one step (#819)
+    if (loose) e.retake();   // From how a tumbling body was drawn, not upright in one step (#819)
+  }
+
+  // Takes hold of e to throw it: it faces face from now on, and its turn goes to turn. One tipped over in the air is
+  // taken on from the way it is (#1107): its lean becomes a part of its turn, it is seen as before though it
+  // faces the other way, and it turns on the way it is tipped, not back up past its feet
+  grip(e, face, turn) {
+    const { tipped, tilt } = e;
+    e.clearMove(); e.setState('thrown'); e.rot = wrap(e.rot);
+    if (tipped) {
+      e.pose = turnedPose(e.pose, e.pose.t); e.rot = tilt;
+      if (face !== e.facing) turnOver(e);
+      if (e.rot * turn < 0) e.rot += sgn(turn) * 2 * Math.PI;
+    }
+    e.facing = face; e.from = clonePose(e.pose);
   }
 
   // Sends e, held by this fighter, along the arc of a kind of throw (THROWS) from where its hip is
@@ -358,7 +370,7 @@ class HittingBody extends WalledBody {
       if (!hits || nx === hx1 || n === 79 || !isFloor(q) && !fits(q, nx + face * lie, 0.5)) break;
       hx1 = nx;
     }
-    e.facing = face; e.setState('thrown'); e.from = clonePose(e.pose); e.alt = land;
+    this.grip(e, face, turn); e.alt = land;
     // on: the ledge it lands on, which carries the landing with it as it drifts (#625)
     e.th = { hx0, hy0, hx1, hy1, hx: hx0, hy: hy0, dur: secs, arc, lie, rot0: e.rot, turn, slam, on: isFloor(to) ? null : to };
   }
@@ -368,8 +380,8 @@ class HittingBody extends WalledBody {
   // (by), so whatever ends either one's part, a hit, a hold of the pointer, a new round, ends the other's
   hoist(e) {
     const { x, y } = e.W.hip;
-    e.facing = -this.facing; e.setState('thrown'); e.from = clonePose(e.pose);
-    e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, lie: 0, on: null };
+    this.grip(e, -this.facing, THROWS.slam.turn);
+    e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, rot0: e.rot, lie: 0, on: null };
     this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose); this.md.held = e;
   }
   // Holds e up level over the head, then slams it down, the hands on it all the way. Under a ledge, or near the top
@@ -386,7 +398,7 @@ class HittingBody extends WalledBody {
       const x = clamp(this.x, LIFT_HALF, worldW - LIFT_HALF);
       const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));
       th.hx = th.hx0 + (x - th.hx0) * u; th.hy = th.hy0 + (y - th.hy0) * u;
-      e.alt = Math.max(0, groundY(e.z) - feet); e.rot = -Math.PI / 2 * u;   // One farther off stands on a floor drawn higher
+      e.alt = Math.max(0, groundY(e.z) - feet); e.rot = th.rot0 + (THROWS.slam.turn - th.rot0) * u;   // One farther off stands on a floor drawn higher
       lerpPose(e.from, DOWN, u, e.pose);
     }
     // A hand either side of its hip. The arms leave the move's pose for it as the lift begins, and go back to that
@@ -395,6 +407,12 @@ class HittingBody extends WalledBody {
     for (const [k, off] of [['F', 9], ['B', -9]]) armTo(pose, k, (hip.x - sh.x) * fac + off, hip.y + 2 - sh.y);
     lerpPose(own, pose, ease(clamp(Math.min(this.st, ends - this.st) / LIFT_REACH, 0, 1)), pose);
   }
+
+  // A wall runner turned sideways, its feet on the wall
+  get climbing() { return this.state === 'attack' && this.move?.type === 'wallrun' && this.md.ph === 'climb'; }
+  // The turn a hit or a throw takes its body on with: that of a tumble, kept in the ice too (#347, #389), and of a
+  // climb, which stood upright in one frame (#631). Any other special's own rotation is dropped
+  get turn() { return this.move && !this.climbing ? 0 : this.rot; }
 
   // Every loss of health goes through here: it restarts the round's time-out, which ends only a
   // round in which nobody is hurt (issue #744)
@@ -443,19 +461,12 @@ class HittingBody extends WalledBody {
       impact(H.x, H.y, false);
       return;
     }
-    // A hit that launches or freezes a tumbling fighter keeps its spin; only a special's own
-    // rotation is dropped (#347, #389). A wall runner turned sideways in its climb keeps its turn
-    // too, and is held by its hip from where it was, so it does not stand upright in one frame (#631)
-    const climb = this.state === 'attack' && this.move && this.move.type === 'wallrun' && this.md.ph === 'climb';
-    const spin = this.move && !climb ? 0 : this.rot, tumbling = this.state === 'launched', trail = this.trailOn;
-    const J0 = climb ? this.joints() : null;
-    const keep = () => { if (J0) this.holdAt(J0.hip); };
+    this.rot = this.turn;
+    const climb = this.climbing, tumbling = this.state === 'launched';
     // A body frozen in the air in a move (a dive, a leap) is held by its hip in the ice as well,
     // from where it was: its feet, in no stance, stood the move's pose on them as it came down,
-    // and the next hit moved its hip up to 20 in one frame (#626). So is one launched from the air,
-    // whose hip dropped by 23 in the step it was hit (#850)
-    const Jair = !climb && (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints() : null;
-    this.clearMove();
+    // and the next hit moved its hip up to 20 in one frame (#626)
+    const held = climb || ((this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft()) ? this.joints().hip : null;
     stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
     let Lv = o.launch;
     // A tumbling body is launched again even at the floor, where a hard landing bounces it: the
@@ -475,38 +486,40 @@ class HittingBody extends WalledBody {
     }
     if (o.freeze && !wasFrozen) {
       // A body tumbling or splatted, held by its hip, is held by it in the ice too, so it does not jump (#534)
-      this.iceHip = this.state === 'launched' || this.state === 'splat' || climb || !!Jair;
-      this.setState('frozen'); this.dur = o.freeze;
-      this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0); this.rot = spin; keep();
-      if (Jair) this.holdAt(Jair.hip);
+      this.iceHip = this.state === 'launched' || this.state === 'splat' || !!held;
+      this.clearMove(); this.setState('frozen'); this.dur = o.freeze;
+      this.vx = 0; this.vz = 0; this.va = Math.min(this.va, 0);
+      if (held) this.holdAt(held);
       return;
     }
     // A sweep takes the feet from under one that stands on them: it falls on the spot (#1092)
     if (Lv && m.trip && footing) { this.knockDown(dir, 0.32, true); this.vx = dir * 60; return; }
-    if (Lv) { this.launch(Lv.vx, Lv.va); if (m.flip) this.rotV = -this.rotV; this.rot = spin; keep(); if (Jair) this.holdAt(Jair.hip); return; }
+    if (Lv) { this.tumbleOn(Lv.vx, Lv.va, false, m.flip); return; }
     // A hold hit (the barrage's punches, a shadow clone's strike) on a tumbling fighter holds it
     // up in the air as it does a standing one, but keeps it tumbling with its spin, so the body
     // does not snap upright in one frame (#535)
     if (o.hold && tumbling) {
-      this.rot = spin; this.trailOn = trail; this.vx = dir * 20; this.va = Math.max(this.va, 90);
+      this.vx = dir * 20; this.va = Math.max(this.va, 90);
       return;
     }
     // One on a fighter splatted against a wall leaves it pinned there, and one that shatters the
     // ice round a body held in it by its hip sets it tumbling from there, so neither body is
     // stood by its feet and jumps in one frame (#584). A plain hit that does not launch shatters
     // that ice the same way (#629), and leaves a splatted body pinned as a hold hit does: stood
-    // by its feet, a body that hit the wall tumbling in the same step jumped (#622)
-    if (this.state === 'splat') { this.rot = spin; return; }
-    if ((wasFrozen && this.iceHip) || climb) {
-      this.launch(dir * 20, Math.max(this.va, 90), true); this.rot = spin; keep();
+    // by its feet, a body that hit the wall tumbling in the same step jumped (#622). A hold hit sets one tipped
+    // over in the air tumbling from there too (#1107)
+    if (this.state === 'splat') return;
+    if ((wasFrozen && this.iceHip) || climb || this.tipped) {
+      this.tumbleOn(dir * 20, Math.max(this.va, 90), true);
       return;
     }
-    this.setState('hit');
+    this.clearMove();
     if (o.hold) {
-      this.dur = 0.22; this.vx = dir * 20;
+      this.reel(0.22, dir * 20);
       if (this.aloft()) this.va = Math.max(this.va, 90);
       return;
     }
+    this.setState('hit');
     this.dur = 0.16 + dmg * 0.025;
     this.vx = dir * ((m.push || 30) + dmg * 2) * 2.2;
     // A hard push slides the feet back over the floor, kicking up dust
