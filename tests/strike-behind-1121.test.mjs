@@ -81,3 +81,21 @@ test('a clinch leaves no glow on the one it takes hold of (#1127)', () => {
   assert.equal(e.state, 'hit');
   assert.equal(e.aura, 0);
 });
+
+test('a throw takes the nearer of two in front, whichever is first in the list', () => {
+  for (const [dist, near] of [[20, 10], [10, 20]]) {
+    const { game, a, e, b } = three({ dist, back: -near });
+    a.startMove(game.MOVE_BY.seoinage, true);
+    a.st = a.move.wind + a.move.act * 0.5;
+    assert.equal(a.checkHit().e, near < dist ? b : e);
+  }
+});
+
+test('a strike passes one whose joints no step has taken yet', () => {
+  const { game, a, e } = three();
+  a.startMove(game.MOVE_BY.cross, true);
+  a.st = a.move.wind; a.prevHP = null; a.W.hB = { ...e.W.sh };
+  assert.equal(a.checkHit()?.e, e);
+  a.prevHP = null; e.W = null;
+  assert.equal(a.checkHit(), null);
+});
