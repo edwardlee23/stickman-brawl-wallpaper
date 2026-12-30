@@ -45,8 +45,11 @@ for (const [how, stop] of Object.entries(STOPS)) {
       a.startMove(m, true);
       assert.ok(run(1, () => a.st >= m.wind + m.act * part));
       assert.ok(a.aloft(), at + ': not in the air');
-      const was = { head: over(game, a, 'head'), hip: over(game, a, 'hip') }, x = a.V.hip.x;
+      const was = { head: over(game, a, 'head'), hip: over(game, a, 'hip') }, x = a.V.hip.x, J = a.joints();
       stop(w);
+      // Held as it was, before any ease: no joint is elsewhere about the hip
+      const K = a.joints();
+      for (const k in J) assert.ok(Math.hypot(K[k].x - K.hip.x - J[k].x + J.hip.x, K[k].y - K.hip.y - J[k].y + J.hip.y) < 1e-6, at + ': its ' + k + ' jumped');
       assert.ok(a.va <= 0 && a.rotV === 0, at + ': it still rises or turns');
       let last = was.hip;
       assert.ok(run(1, () => {
