@@ -46,12 +46,9 @@ class WalledBody extends DrawnBody {
     };
     let d = shift();
     const ledge = d ? ledgeOf(this) : null;
-    const off = d => !fits(ledge, this.x + d);
-    if (ledge && off(d)) {
-      this.facing = -this.facing;
-      const d2 = shift();
-      if (off(d2)) this.facing = -this.facing; else d = d2;
-    }
+    // Turned, it always fits: a ledge that alongLedge() leaves a body on is at least as long as the lying hip
+    // is from the feet, 44, so the world is at least 200 wide, with room toward the middle for a lying body
+    if (ledge && !fits(ledge, this.x + d)) { this.facing = -this.facing; d = shift(); }
     this.x += d;
     if (again && d && !ledge && ledgeOf(this)) this.inWalls(false);
   }
@@ -212,10 +209,11 @@ class WalledBody extends DrawnBody {
       if (clear && past(this.x + d) && P.every(J => past(J.hip.x + d)) && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, s };
     }
     // No room past either end inside the walls: x only leaves the ledge, past the nearer end that
-    // is not at a side wall, which would hold x on the ledge (#952)
+    // is not at a side wall, which would hold x on the ledge (#952). One of the two never is: a world narrow
+    // enough for both to be at a wall has no ledges (layoutPlatforms)
     if (!best) {
       const out = ends.map(side => (side > 0 ? x1 + 1 : x0 - 1));
-      best = { d: (out.find(x => fits(FLOOR, x)) ?? out[0]) - this.x, s: fs };
+      best = { d: out.find(x => fits(FLOOR, x)) - this.x, s: fs };
       // One already lying is as wide as the world, and the walls push it back over the ledge: just under
       // the top, it falls on past it, and is not held there step after step (#952)
       this.alt -= 1;
