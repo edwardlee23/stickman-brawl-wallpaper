@@ -332,6 +332,7 @@ function carryHealth(prev) {
 function applyRoundRules(prev, decided, fresh) {
   ladderQueue = [];
   if (rule !== 'tournament' || teamCount()) tourney = null;
+  if (rule !== 'boss' || teamCount()) bossWins = 0;   // A round of any other kind ends its wins in a row (#1118)
   if (rule === 'survival' && decided && !fresh && prev.length === fighters.length) carryHealth(prev);
   if (teamCount()) return;
   if (rule === 'king') {
