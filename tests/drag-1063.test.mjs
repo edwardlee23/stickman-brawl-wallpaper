@@ -573,10 +573,24 @@ test('one taken from the ice breaks it, and those after it look for another at o
   const n = w.in.sparks.length;
   w.press(a);
   assert.equal(w.in.sparks.length, n + 12);
-  assert.deepEqual([b.retarget, c.retarget], [0, 99]);
+  w.step();
+  assert.equal(b.target, c, 'the one after it looks for another');
+  assert.equal(c.target, b, 'the other one keeps its target');
   const q = load();
   q.press(q.a);
   assert.equal(q.in.sparks.length, 0, 'no ice, no splinters');
+});
+
+// A shot of the held one that lands after the press makes a substitution go for it, for up to 3 s
+test('one that gets the held fighter as its target after the press chooses again at once (#1114)', () => {
+  for (const alt of [0, 120]) {
+    const w = load({ count: 3 }), [a, b, c] = w.game.fighters;
+    w.press(a);
+    b.setState(alt ? 'air' : 'idle'); b.alt = alt; b.target = a; b.retarget = 2;
+    w.step();
+    assert.equal(b.state, alt ? 'air' : 'idle');
+    assert.equal(b.target, c, 'at altitude ' + alt);
+  }
 });
 
 test('in a Tournament too nobody goes for the one held (#1063)', () => {

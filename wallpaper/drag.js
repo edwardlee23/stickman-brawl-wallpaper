@@ -47,8 +47,8 @@ function takeHold(e) {
   pickUp(best);
   return true;
 }
-// f leaves whatever it was doing and hangs by its hip from where that was, turned as it was, and whoever was
-// after it looks for someone else
+// f leaves whatever it was doing and hangs by its hip from where that was, turned as it was. Whoever is
+// after it looks for someone else (outOfReach in fighter.js)
 function pickUp(f) {
   if (f.state === 'frozen') shatterIce(f.bodyPoint());   // As a hit does (issue #354)
   const { hip } = f.W, rot = Math.atan2(Math.sin(f.rot), Math.cos(f.rot));   // The short way back upright
@@ -57,7 +57,6 @@ function pickUp(f) {
   f.th = null; f.juggle = 0; f.rot = rot;
   f.vx = f.va = f.vz = 0;
   holdHip(f, hip);
-  for (const e of fighters) if (e.target === f) e.retarget = 0;
 }
 // Puts f with its hip at hip, inside the walls and never down through its ledge
 function holdHip(f, hip) {
