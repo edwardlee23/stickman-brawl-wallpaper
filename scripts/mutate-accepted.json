@@ -30,6 +30,12 @@
     "reason": "Makes no difference: a joint between 0 and 1 is inside the wall, and moving the body by less than nothing changes no maximum."
   },
   {
+    "file": "ease.js",
+    "line": "const { rot, tilt, tipped, borne } = f, base = Math.max(f.surfaceAlt(), 2);",
+    "change": "2 -> 3",
+    "reason": "A unit of height, in a body launched off the floor, which nobody sees."
+  },
+  {
     "file": "fighter.js",
     "line": "this.th = null; this.swept = false; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
     "change": "remove this.swept = false",
@@ -49,7 +55,7 @@
   },
   {
     "file": "fighter.js",
-    "line": "this.launch(0, 0, true);",
+    "line": "this.tumbleOn(0, 0, true);",
     "change": "0 -> 1",
     "reason": "A speed of 1 a second, which nobody sees, in a body let go of."
   },
@@ -79,7 +85,7 @@
   },
   {
     "file": "hits.js",
-    "line": "e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, lie: 0, on: null };",
+    "line": "e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, rot0: e.rot, lie: 0, on: null };",
     "change": "0 -> 1",
     "reason": "Makes no difference: throwAlong() gives the body a landing of its own before one is read."
   },
@@ -109,7 +115,7 @@
   },
   {
     "file": "hits.js",
-    "line": "e.alt = Math.max(0, groundY(e.z) - feet); e.rot = -Math.PI / 2 * u;   // One farther off stands on a floor drawn higher",
+    "line": "e.alt = Math.max(0, groundY(e.z) - feet); e.rot = th.rot0 + (THROWS.slam.turn - th.rot0) * u;   // One farther off stands on a floor drawn higher",
     "change": "0 -> 1",
     "reason": "A body lifted hangs from its hip; its altitude is set again as it is thrown down."
   },
@@ -118,12 +124,6 @@
     "line": "for (const [k, off] of [['F', 9], ['B', -9]]) armTo(pose, k, (hip.x - sh.x) * fac + off, hip.y + 2 - sh.y);",
     "change": "2 -> 3",
     "reason": "A tuned grip: the hands one lower on the body."
-  },
-  {
-    "file": "hits.js",
-    "line": "const footing = this.state !== 'splat' && !wasFrozen && !climb && !tumbling && !this.aloft();",
-    "change": "drop && !climb",
-    "reason": "A body that has begun to climb is off the ground a step later."
   },
   {
     "file": "hits.js",
@@ -318,6 +318,12 @@
     "reason": "Reached only by a body still flying fast 5 s after its knockout, whose afterimages may as well end a second later."
   },
   {
+    "file": "fighter.js",
+    "line": "if (this.tipped) this.drop(0); else this.setState(this.aloft() ? 'air' : 'idle');",
+    "change": "0 -> 1",
+    "reason": "A speed of 1 a second, which nobody sees, in a body that falls out of its ice."
+  },
+  {
     "file": "fx.js",
     "line": "bits.push({ vx, vy, tl: chipLand(x, y, vx, vy, fy), s: fxRand(1.5, 3.5), spin: fxRand(-12, 12) });",
     "change": "1.5 -> 1.875",
@@ -430,5 +436,47 @@
     "line": "if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && (m.hop || !this.aloft()) && rand(0, 1) < COMBO_CHANCE) this.chain = e;",
     "change": "drop this.move &&",
     "reason": "Makes no difference: without a move nothing reads the chain, and the start of the next move clears it."
+  },
+  {
+    "file": "hits.js",
+    "line": "if (e.rot * turn < 0) e.rot += sgn(turn) * 2 * Math.PI;",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: one tipped over is turned by 0.79 at least and a throw turns by 1.57 at least, so their product is never between 0 and 1."
+  },
+  {
+    "file": "hits.js",
+    "line": "e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12;",
+    "change": "0.12 -> 0.15",
+    "reason": "Two frames more of a flash; that a grabbed body flashes is tested."
+  },
+  {
+    "file": "hits.js",
+    "line": "e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12;",
+    "change": "0.9 -> 1.125",
+    "reason": "Within a tenth of the damage of a throw, less than what chance varies it by."
+  },
+  {
+    "file": "hits.js",
+    "line": "const m = this.move, loose = e.aloft() || e.rot;",
+    "change": "drop || e.rot",
+    "reason": "Differs only for a turned body that is grabbed in the step it bounces off a surface; its joints would then be taken again a step later."
+  },
+  {
+    "file": "hits.js",
+    "line": "const held = (this.state === 'attack' || this.state === 'air' || this.state === 'hit') && this.aloft() ? this.joints().hip : null;",
+    "change": "drop (this.state === 'attack' || this.state === 'air' || this.state === 'hit') &&",
+    "reason": "Makes no difference: a body in the air in any other state is held by its hip already, so holding it there again moves it nowhere."
+  },
+  {
+    "file": "hits.js",
+    "line": "const m = this.move, loose = e.aloft() || e.rot;",
+    "change": "|| -> &&",
+    "reason": "air-turn-1107.test.mjs notices it, but is not run for it: the change is counted to the second operand, which a body in the air never gets to."
+  },
+  {
+    "file": "hits.js",
+    "line": "e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12;",
+    "change": "1.1 -> 1.375",
+    "reason": "A tenth or so more damage by a throw on average, out of a spread that chance makes as wide."
   }
 ]

@@ -2,7 +2,7 @@
 // are in specials.js (issue #743), its strikes and the hits it takes in hits.js, and what keeps it
 // inside the walls and on its ledge in walls.js (issue #1084)
 import { cfg } from './config.js';
-import { clamp, approach, ease, easeOut, sgn, rand, pick, mid } from './util.js';
+import { clamp, approach, ease, easeOut, sgn, wrap, rand, pick, mid } from './util.js';
 import {
   L, GUARD, clonePose, lerpPose, FLINCH, BLOCK, DOWN, LAID, SWEPT, CROUCH, VICTORIES, AIR, TUMBLE, SPLAT, fk, walkPose
 } from './skeleton.js';
@@ -53,7 +53,8 @@ const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clone
 // STATE_ENTER says, and every end of a move goes through Fighter.clearMove, which resets what
 // MOVE_FIELDS lists. Each field set for one state or move is reset in one place here, so it does
 // not carry into the next: an afterimage trail, a dash or its speed (#30, #169, #246, #342, #502,
-// #586), a special's look cut short (#3, #120, #170, #353), a turn of the body (#347, #389).
+// #586), a special's look cut short (#3, #120, #170, #353). The turn
+// of its body is not one: a tumble or a throw takes it on (tumbleOn, #1107), and standing up ends it.
 // tests/soak.mjs (state-fields) checks after every step of its fights that none is left over,
 // and tests/state-table.test.mjs that it notices each entry here taken away.
 //
@@ -61,7 +62,7 @@ const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clone
 // ends it: its own end (endMove), a hit, a knockdown, a throw, a clash or a parry cutting it
 // short, the next strike of a combo or a follow-up starting, or any other change of state. A hit
 // that sets a tumbling body tumbling on keeps its spin (takeHit, #347, #389)
-const MOVE_FIELDS = { move: null, md: null, spin: false, hover: false, ghost: false, invis: false, alpha: 1, rot: 0, aura: 0, trailOn: false };
+const MOVE_FIELDS = { move: null, md: null, spin: false, hover: false, ghost: false, invis: false, alpha: 1, aura: 0, trailOn: false };
 // Kept when a move runs to its end: its glow fades out over half a second (update()) instead of
 // going out at once; a move cut short drops it at once
 const MOVE_END_KEEPS = new Set(['aura']);
@@ -98,6 +99,8 @@ const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
 // A body is on its back once its shoulders are within this of the surface under it: a thrower that kicks its
 // legs up has them 22 over it (#1100), and no move that keeps its feet brings them below 31
 const LAID_SH = 25;
+// A body whose back is farther than this from upright (radians) is nearer to lying than to standing
+const TIPPED = Math.PI / 4;
 class Fighter extends HittingBody {
   constructor(id, x, z, team, hue) {
     super();
@@ -148,6 +151,12 @@ class Fighter extends HittingBody {
     if (this.state === 'launched' || this.state === 'splat') return this.juggle < 4;
     return HIT_STATES.has(this.state);
   }
+  // How far its back is from upright, by its turn and its lean together
+  get tilt() { return wrap(this.rot + this.pose.t); }
+  // Off its feet: in the air, or in a throw, whose altitude is that of its landing
+  get borne() { return this.state === 'thrown' || this.aloft(); }
+  // Off them and tipped over, as in a dropkick or a tumble: stood up there, its head would jump (#1099, #1107)
+  get tipped() { return this.borne && Math.abs(this.tilt) > TIPPED; }
   drawFacing() { return this.spin ? -this.facing : this.facing; }
 
   // Standing still: true while its target lies on the floor or gets up, and it waits
@@ -243,8 +252,10 @@ class Fighter extends HittingBody {
         // Held in its pose inside the ice; it still falls if frozen in the air
         if (this.st >= this.dur) {
           // It breaks out upright: a spin kept through the ice (#389) ends with it. Thawed in the
-          // air it goes straight to 'air': 'idle' would spend a step only switching to it (#691)
-          this.setState(this.aloft() ? 'air' : 'idle'); this.cool = rand(0.1, 0.3);
+          // air it goes straight to 'air': 'idle' would spend a step only switching to it (#691).
+          // One tipped over there drops as it is (#1107)
+          if (this.tipped) this.drop(0); else this.setState(this.aloft() ? 'air' : 'idle');
+          this.cool = rand(0.1, 0.3);
           spawnSparks(this.x, groundY(this.z) - this.alt - 40, ELEMENT.ice, 10);
           sfx('freeze', this.x, 0.5);
         }
@@ -811,7 +822,7 @@ class Fighter extends HittingBody {
   }
 
   // Drops the current move and every visual state a special leaves behind (afterimage fists,
-  // fade, invisibility, aura, trail, body rotation), as MOVE_FIELDS lists them. ran: the move ran
+  // fade, invisibility, aura, trail), as MOVE_FIELDS lists them. ran: the move ran
   // to its end (endMove), which keeps what MOVE_END_KEEPS lists
   clearMove(ran) {
     this.poofClones();
@@ -848,15 +859,23 @@ class Fighter extends HittingBody {
     this.rotV = sgn(vx) * this.facing * -rand(7, 13);
     this.trailOn = !quiet;
   }
+  // Launches the body from how it is: whatever hits, throws, drops or blasts one that may be in the air or turned
+  // (#819, #1107). flip: it turns over the other way than a launch has it (a lariat)
+  tumbleOn(vx, va, quiet, flip) {
+    const keep = keepTumble(this);
+    this.clearMove();
+    this.launch(vx, va, quiet);
+    if (flip) this.rotV = -this.rotV;
+    keep();
+  }
+  // Lets the body fall from the air as it is, with no spin
+  drop(vx) { this.tumbleOn(vx, Math.min(this.va, 0), true); this.rotV = 0; }
 
   // Thrown by a blast that takes no health (a click, a bomb of its own side in a Boss round): it ends
   // whatever the body was doing, as a hit does (#1032)
   blow(vx, va) {
     if (this.state === 'frozen') shatterIce(this.bodyPoint());   // As a hit does (issue #354)
-    const keep = keepTumble(this);
-    this.clearMove();
-    this.launch(vx, va);
-    keep();   // From how a tumbling, lying or climbing body was drawn (#819)
+    this.tumbleOn(vx, va);
   }
 
   updLaunched(dt) {
@@ -923,20 +942,22 @@ class Fighter extends HittingBody {
 
   // A body held up falls out of its thrower's hands, from where it hangs and turned as it is
   slip() {
-    const { hip } = this.joints();
+    this.tumbleOn(0, 0, true);
     this.th = null;
-    this.launch(0, 0, true);
-    this.holdAt(hip);
   }
 
   // swept: a foot is taken from under it, and flies up as it falls
   knockDown(dir, dur, swept = false) {
-    this.clearMove(); this.setState('fall'); this.dur = dur; this.swept = swept; this.from = clonePose(this.pose);
+    // One in the air falls from how it is (#1107): tipped over, as it lies there, and held by its hip in a tumble
+    // or in the ice, tumbling on, as this fall would stand it on its feet first
+    if (this.tipped) { this.drop(dir * 60); return; }
+    if (this.aloft() && (this.state === 'launched' || this.state === 'frozen')) { this.tumbleOn(dir * 60, 0, true); return; }
+    this.clearMove(); this.setState('fall'); this.rot = 0; this.dur = dur; this.swept = swept; this.from = clonePose(this.pose);
     this.fallSign = this.facing === -dir ? -1 : 1;     // Facing the attacker means falling backward
   }
 
   ko(vx, vy) {
-    this.clearMove(); this.setState('ko');
+    this.clearMove(); this.setState('ko'); this.rot = 0;   // From here the ragdoll's points hold its turn
     this.rag = makeRag(this.W, vx, vy); ragOnLedge(this.rag, this);
     if (this.V) drawFrom(this.rag, this.V);
     stats.ko++; sfx('ko', this.x);
