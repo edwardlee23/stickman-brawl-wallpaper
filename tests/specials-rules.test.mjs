@@ -76,7 +76,7 @@ test('the SPECIALS table: ranges, air and anti-air flags, damage and shot speed'
 const MIN_REACH = { jab: 33, cross: 21.6, hook: 17.5, uppercut: 18.4, teep: 17.3, roundhouse: 4, elbow: 19.7, knee: 11.9,
   lowkick: 4, sidekick: 18.7, backkick: 34.4, axekick: 19.4, tsuppari: 31.4, harite: 31.4, oshidashi: 28.7, tachiai: 53.2, shiko: 26.3,
   cabecada: 27.5, rasteira: 4, armada: 35.5, meialua: 33.8, aubatido: 34, bananeira: 38,
-  deashibarai: 4, lariat: 76, dropkick: 66 };
+  deashibarai: 4, lariat: 76, dropkick: 66, narae: 40, dolgae: 48, flyingside: 110 };
 
 test('a strike reaches in to 4 px inside the nearest point it sweeps with 0.7 of its lunge, and at least 4, or from where a kick out of a handstand comes down or a run or a jump ends', () => {
   const { game } = load();

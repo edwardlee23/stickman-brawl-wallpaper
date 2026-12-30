@@ -27,7 +27,8 @@ import { WalledBody } from './walls.js';
 
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
 // strike of a chain, cancelling the rest of its recovery. Each strike lists what it can lead on
-// to; the uppercut, back kick and axe kick end a chain, as they launch or knock down.
+// to; the uppercut, back kick, axe kick, tornado kick and flying side kick end a chain, as they launch or
+// knock down.
 const COMBO_NEXT = {
   jab: ['jab', 'cross', 'hook', 'lowkick'],
   cross: ['hook', 'uppercut', 'lowkick', 'roundhouse'],
@@ -37,7 +38,8 @@ const COMBO_NEXT = {
   lowkick: ['roundhouse', 'cross', 'sidekick'],
   teep: ['roundhouse', 'sidekick', 'backkick'],
   roundhouse: ['backkick', 'axekick', 'cross'],
-  sidekick: ['backkick', 'axekick'],
+  sidekick: ['narae', 'dolgae', 'backkick', 'axekick'],
+  narae: ['sidekick', 'dolgae', 'backkick', 'axekick'],   // The double kick runs on once it has landed (#1102)
   tsuppari: ['harite', 'tsuppari', 'oshidashi'],
   harite: ['tsuppari', 'oshidashi'],
   tachiai: ['tsuppari', 'harite', 'oshidashi'],
@@ -144,7 +146,7 @@ class HittingBody extends WalledBody {
     if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;
     this.combo++;
     // Only a target still reeling on its feet can be caught by the next strike
-    if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && !this.aloft() && rand(0, 1) < COMBO_CHANCE) this.chain = e;
+    if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && (m.hop || !this.aloft()) && rand(0, 1) < COMBO_CHANCE) this.chain = e;
   }
 
   // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole

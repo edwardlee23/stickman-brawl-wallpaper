@@ -126,8 +126,8 @@ export function matrix() {
   };
   for (const count of [2, 8, 16]) for (const platforms of [true, false]) for (const items of [true, false]) add({ count, platforms, items });
   for (const s of STYLES) for (const platforms of [true, false]) add({ styles: [s], platforms });
-  // Judo and Wrestling hold, lift and lie down by their own moves (#1092), at the figure sizes too
-  for (const s of ['judo', 'wrestling']) for (const scale of [50, 200]) add({ styles: [s], scale });
+  // Taekwondo leaps (#1102), and Judo and Wrestling hold, lift and lie down by their own moves (#1092), at the figure sizes too
+  for (const s of ['taekwondo', 'judo', 'wrestling']) for (const scale of [50, 200]) add({ styles: [s], scale });
   for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
   for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
   add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });

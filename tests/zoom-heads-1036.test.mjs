@@ -46,8 +46,8 @@ function finish(width, height, scale, seed, rule = 'normal') {
 
 // Finishes that cut a head before, in slow motion, in the replay or in both; the last two a crown and
 // a pair of horns, in the replay (#1068)
-for (const [w, h, scale, seed, rule = 'normal'] of [[1080, 2160, 200, 3], [1440, 3440, 200, 1], [1440, 3440, 200, 2], [1080, 2160, 200, 5],
-  [1280, 720, 200, 4, 'king'], [1280, 720, 200, 6, 'boss']]) {
+for (const [w, h, scale, seed, rule = 'normal'] of [[1080, 2160, 200, 3], [1440, 3440, 200, 1], [1440, 3440, 200, 2], [1080, 2160, 200, 11],
+  [1280, 720, 200, 13, 'king'], [1280, 720, 200, 6, 'boss']]) {
   test('no head leaves the top of the screen in a finish: ' + w + 'x' + h + ' at ' + scale + '%, seed ' + seed + ', ' + rule + ' (#1036)', () => {
     const frames = finish(w, h, scale, seed, rule);
     let held = 0;

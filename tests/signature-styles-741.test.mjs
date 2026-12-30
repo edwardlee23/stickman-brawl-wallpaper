@@ -178,7 +178,7 @@ function pair(main, random, staff) {
   for (const f of [a, b]) f.W = f.joints();
   return { game, a, b, followUp: window.__in.followUp };
 }
-const ROLLS = Array.from({ length: 20 }, (_, i) => i / 20);
+const ROLLS = Array.from({ length: 40 }, (_, i) => i / 40);
 // The styles act() has fighter 0 start a move of, over every roll
 const started = (main, act, staff) => new Set(ROLLS.map(r => { const p = pair(main, r, staff); act(p); return p.a.move && p.a.move.style; }));
 
