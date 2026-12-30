@@ -19,6 +19,7 @@ test('the stressor makes no challenger of a boss hurt another (#950)', () => {
       };
     }
   };
-  assert.deepEqual(soak(c, { seed: 7, seconds: 40, trace: watch }), []);
-  assert.ok(hits > 60, 'only ' + hits + ' hits');
+  // On from fight to fight until enough hits are seen, eight at most
+  for (let seed = 7; seed < 15 && hits <= 60; seed++) assert.deepEqual(soak(c, { seed, seconds: 40, trace: watch }), [], 'seed ' + seed);
+  assert.ok(hits > 60, 'only ' + hits + ' hits in eight fights');
 });

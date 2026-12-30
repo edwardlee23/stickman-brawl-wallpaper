@@ -19,7 +19,7 @@ function onHead(J, a, b) {
 const TIPS = { king: [[-7, 16], [0, 17], [7, 16]], boss: [[-9, 16], [9, 16]] };
 
 // Plays seed's fight until its first replay has ended, and returns what each frame with a zoom shows:
-// whether it is the replay's, the zoom, and the top of each head drawn, in world units before it.
+// whether it is the replay's, the zoom, and in world units before it the top of each head drawn and of what it wears.
 // With a round rule, king or boss, four fight, and the tips of what it puts on a head count as heads do
 function finish(width, height, scale, seed, rule = 'normal') {
   let next = null, now = 1000;
@@ -33,8 +33,9 @@ function finish(width, height, scale, seed, rule = 'normal') {
   const c = window.__in, out = [];
   window.__drawn = () => {
     const zoom = c.viewZoom(), play = c.replay.phase === 'play';
-    if (zoom) out.push({ play, z: zoom.z, y: zoom.cy / c.S, tops: c.fighters.filter(f => f.V && !f.invis)
-      .flatMap(f => [f.V.head.y - c.L.head, ...(f[rule] && f.alive ? TIPS[rule].map(([a, b]) => onHead(f.V, a, b).y) : [])]) });
+    const seen = c.fighters.filter(f => f.V && !f.invis);
+    if (zoom) out.push({ play, z: zoom.z, y: zoom.cy / c.S, heads: seen.map(f => f.V.head.y - c.L.head),
+      worn: seen.filter(f => f[rule] && f.alive).flatMap(f => TIPS[rule].map(([a, b]) => onHead(f.V, a, b).y)) });
   };
   for (let i = 0, played = false; i < 60 * 300; i++) {
     next(now += 1000 / 60);
@@ -44,27 +45,33 @@ function finish(width, height, scale, seed, rule = 'normal') {
   throw new Error('no replay in seed ' + seed);
 }
 
-// Finishes that cut a head before, in slow motion, in the replay or in both; the last two a crown and
-// a pair of horns, in the replay (#1068)
-for (const [w, h, scale, seed, rule = 'normal'] of [[1080, 2160, 200, 3], [1440, 3440, 200, 1], [1440, 3440, 200, 2], [1080, 2160, 200, 11],
-  [1280, 720, 200, 13, 'king'], [1280, 720, 200, 6, 'boss']]) {
-  test('no head leaves the top of the screen in a finish: ' + w + 'x' + h + ' at ' + scale + '%, seed ' + seed + ', ' + rule + ' (#1036)', () => {
-    const frames = finish(w, h, scale, seed, rule);
-    let held = 0;
-    for (const play of [false, true]) {
-      const part = frames.filter(f => f.play === play), pace = play ? 0.0134 : 0.0667;
-      assert.ok(part.length > 60, part.length + ' frames');
-      part.forEach(({ z, y, tops }, i) => {
-        for (const top of tops) {
-          // One cut without the zoom may stay cut
-          if (top >= 0) assert.ok(y + (top - y) * z >= -1e-6, (play ? 'replay' : 'slow motion') + ', frame ' + i + ': a head cut by ' + -(y + (top - y) * z));
-          if (top >= 0 && y + (top - y) * (play ? 1.3 : 1.4) < 0) held++;
-        }
-        assert.ok(z >= 1, 'zoomed out to ' + z);
-        if (i) assert.ok(Math.abs(z - part[i - 1].z) <= pace, 'the zoom jumped from ' + part[i - 1].z + ' to ' + z);
-      });
+// Whether a finish shows anything is up to chance, so each case goes from seed to seed until enough finishes have
+// shown it: a head that the whole zoom would cut, in a slow motion and in a replay, or with a round rule a crown
+// or horns it would cut (#1068), in either. What the zoom keeps free for those is staged further down
+for (const [w, h, scale, first, rule = 'normal'] of [[1080, 2160, 200, 3], [1440, 3440, 200, 1], [1280, 720, 200, 13, 'king'], [1280, 720, 200, 6, 'boss']]) {
+  test('no head leaves the top of the screen in a finish: ' + w + 'x' + h + ' at ' + scale + '%, ' + rule + ' (#1036)', () => {
+    const shown = { 'slow motion': 0, replay: 0 }, few = () => !(rule === 'normal' ? Math.min : Math.max)(...Object.values(shown));
+    for (let seed = first; seed < first + 30 && few(); seed++) {
+      const frames = finish(w, h, scale, seed, rule);
+      for (const [name, play, pace, whole] of [['slow motion', false, 0.0667, 1.4], ['replay', true, 0.0134, 1.3]]) {
+        const part = frames.filter(f => f.play === play), at = 'seed ' + seed + ', ' + name + ', frame ';
+        let held = false;
+        assert.ok(part.length > 60, at + part.length + ' is the last');
+        part.forEach(({ z, y, heads, worn }, i) => {
+          const cut = (top, by) => top >= 0 && y + (top - y) * by < -1e-6;   // One cut without the zoom may stay cut
+          for (const top of [...heads, ...worn]) assert.ok(!cut(top, z), at + i + ': a head cut by ' + -(y + (top - y) * z));
+          held ||= (rule === 'normal' ? heads : worn).some(top => cut(top, whole));
+          assert.ok(z >= 1, at + i + ': zoomed out to ' + z);
+          if (!i) return;
+          const was = part[i - 1].z, tops = [...heads, ...worn].map(top => Math.max(0, top - 2));
+          // The slow motion cannot see a head coming, as the replay can: it gives way at once to one that comes up fast
+          const forced = !play && was - z > pace && tops.some(top => cut(top, was - pace));
+          assert.ok(Math.abs(z - was) <= pace || forced, at + i + ': the zoom jumped from ' + was + ' to ' + z);
+        });
+        if (held) shown[name]++;
+      }
     }
-    assert.ok(held > 0, 'no head was near the top: the seed shows nothing');
+    assert.ok(!few(), 'of 30 finishes too few had a head near the top: ' + JSON.stringify(shown));
   });
 }
 

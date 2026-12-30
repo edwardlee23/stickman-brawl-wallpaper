@@ -44,12 +44,13 @@ test('#815: in a fight no drawn hand, foot or head jumps to the other side as it
       const p = prev.get(f), fac = f.drawFacing();
       if (p && !f.rag && p.fac !== fac) {
         turns++;
-        // Not in a strike before it is over, which it hurries for, nor out of sight or in a turn of its own
-        const m = f.state === 'attack' ? f.move : null, free = !f.invis && !p.invis && !f.ease?.over && f.alpha === 1 && !(m && !m.type && f.st < m.wind + m.act);
+        // Not in a strike before it is over, which it hurries for, nor in one begun and cut short by a hit in this
+        // same step (two states on), nor out of sight or in a turn of its own
+        const m = f.state === 'attack' ? f.move : null, free = f.starts - p.starts < 2 && !f.invis && !p.invis && !f.ease?.over && f.alpha === 1 && !(m && !m.type && f.st < m.wind + m.act);
         if (free) eased++;
         if (free) assert.ok(Math.abs(f.viewFacing() - p.view) <= 0.34, 'fighter ' + f.id + ' in ' + f.state + ' turned by ' + Math.abs(f.viewFacing() - p.view).toFixed(2) + ' of 2 in step ' + i);
       }
-      if (f.V) prev.set(f, { fac, view: f.viewFacing(), invis: f.invis });
+      if (f.V) prev.set(f, { fac, view: f.viewFacing(), invis: f.invis, starts: f.starts });
     }
   }
   assert.ok(eased > 20, 'only ' + eased + ' of ' + turns + ' turns were eased');
@@ -91,8 +92,8 @@ test('#897: a spinning move is drawn turning into its strike, not mirrored', () 
 
 test('#898: head gear turns round over 0.1 s where an ease mirrors the way a body is held', () => {
   let flips = 0;
-  // A minute has 3 flips or so, and some have none: four of them
-  for (const seed of [7, 8, 9, 10]) for (let i = 0, prev = new Map(), game = load({ random: lcg(seed), search: '?count=4&mode=ffa' }); i < 60 * 60; i++) {
+  // A minute has 3 flips or so, and some have none: on until enough are seen, 20 minutes at most
+  for (let seed = 7; seed < 27 && flips <= 3; seed++) for (let i = 0, prev = new Map(), game = load({ random: lcg(seed), search: '?count=4&mode=ffa' }); i < 60 * 60; i++) {
     game.update(DT);
     for (const f of game.fighters) {
       if (!f.W) continue;   // New in a round begun this step, not yet placed
@@ -104,7 +105,7 @@ test('#898: head gear turns round over 0.1 s where an ease mirrors the way a bod
       assert.ok(Math.abs(now.gear - p.gear) < 0.34, 'fighter ' + f.id + ' in ' + f.state + ' turned its gear by ' + (now.gear - p.gear).toFixed(2) + ' in step ' + i);
     }
   }
-  assert.ok(flips > 3, 'only ' + flips + ' flips');
+  assert.ok(flips > 3, 'only ' + flips + ' flips in 20 minutes');
 });
 
 test('#815: the end of a spinning strike is drawn turning back, not mirrored', () => {

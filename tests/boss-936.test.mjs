@@ -41,8 +41,10 @@ test('a boss has 70 health against one other, and each one more adds up to 150 h
 
 test('nothing one of the others does takes health from another of them', () => {
   const hits = { boss: 0, rest: 0 };
-  for (const [seed, props] of [[1, {}], [5, { platforms: v(true), items: v(true) }], [3, { props: v(true), figurescale: v(200) }], [4, { styleboxing: v(false) }]]) {
-    const game = boss(8, { seed, props });
+  const fights = [{}, { platforms: v(true), items: v(true) }, { props: v(true), figurescale: v(200) }, { styleboxing: v(false) }];
+  // A minute of each, and on in turn until enough hits are seen, 16 minutes at most
+  for (let seed = 1; seed <= 4 || (seed <= 16 && !(hits.boss > 100 && hits.rest > 50)); seed++) {
+    const props = fights[(seed - 1) % 4], game = boss(8, { seed, props });
     let watched = null;
     for (let i = 0; i < 60 * 60; i++) {
       if (watched !== game.fighters) {
@@ -213,11 +215,13 @@ test('the boss takes most hits on its feet without a flinch, and the others go i
 });
 
 test('the boss wins a fair share of its rounds, against one and against many', () => {
-  // A boss's first round is its strongest: it wins about four of five with 8 (97 of 120), so 12 rounds are all
-  // its own once in fifteen shifts of the random sequence, and 24 once in two hundred
-  for (const [count, rounds] of [[2, 12], [4, 8], [8, 24]]) {
-    let wins = 0;
-    for (let seed = 1; seed <= rounds; seed++) {
+  // A boss's first round is its strongest: it wins about four of five with 8 (97 of 120). So on until it has won
+  // one and lost one: 36 rounds are all its own once in two thousand
+  const most = 36;
+  for (const count of [2, 4, 8]) {
+    let wins = 0, rounds = 0;
+    while (rounds < most && (!wins || wins === rounds)) {
+      const seed = ++rounds;
       const game = boss(count, { seed: seed * 104 }), b = bossOf(game);
       for (let i = 0; i < 60 * 300 && !game.roundOver; i++) game.update(1 / 60);
       assert.ok(game.roundOver, count + ' fighters, seed ' + seed + ': no end in five minutes');

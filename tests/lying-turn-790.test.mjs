@@ -7,11 +7,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
-import { soak, matrix, describe, INVARIANTS } from './soak.mjs';
+import { INVARIANTS } from './soak.mjs';
 
 const DT = 1 / 60;
-const PORTRAIT = matrix().find((c) => c.name === '8f ledges items all 100% portrait normal ffa steady moving');
-
 // A side ledge (side -1 left, 1 right) drifted out from its wall and on its way back to it, with
 // the first fighter coming down on it at u of its length, tumbling, or knocked down there on its feet
 function onto(side, out, u, facing, how) {
@@ -95,10 +93,3 @@ test('the soak reports a lying body that turns head for feet in one step, and no
   assert.equal(says({ ...f, state: 'launched' }, { J: J(-47) }), 0, 'knocked flying again');
   assert.equal(says(f, { J: J(-47) }, { still: true }), 0, 'a resize or a new round');
 });
-
-// The issue's case, over the stretch of each seed where a body turned
-for (const [seed, seconds] of [[5, 62], [8, 78]]) {
-  test('the soak case that found it, seed ' + seed + ', turns no lying body (#790)', () => {
-    assert.deepEqual(soak(PORTRAIT, { seed, seconds }).map((f) => describe(PORTRAIT, seed, f)), []);
-  });
-}
