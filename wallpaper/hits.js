@@ -73,6 +73,7 @@ const CLASP_SECS = 0.35;    // The flinch of one just taken hold of: the held sh
 const COMBO_MAX = 4;        // Strikes at most in one combo
 const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the next
 const STANDING = new Set(['idle', 'attack', 'block', 'hit']);   // The states a clinch takes hold of a body in
+const ASTRIDE = 8;          // One less than this behind counts as in front: it all but stands in the one that takes or strikes it
 const BUMP = 16;   // How near two who leap at each other come before they clash: as near as two on their feet stand
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
 const BOSS_POISE = 0.8;
@@ -80,13 +81,16 @@ const BOSS_POISE = 0.8;
 class HittingBody extends WalledBody {
   // Of the enemies within R's depth and height band, the one touched first by the points sweeping
   // from those in from to those in to, the nearer along x when two are touched at once: the first in
-  // the list took the hit before, through a nearer body (#966). As [enemy, zone, the point that hit it]
+  // the list took the hit before, through a nearer body (#966). As [enemy, zone, the point that hit it].
+  // A strike hits only those in front, unless its body turns round: a kick with the rear leg starts at the foot behind
+  // the kicker, where it hit another than the one it is aimed at and drove it through the kicker (#1121)
   sweepHit(from, to, pad = 0, R = REACH.strike) {
     let best = null, first = Infinity, near = Infinity;
+    const m = this.move, ahead = m && !m.type && !m.spin && !m.whirl;
     // A strike with a jump in it (hop) reaches from the height it jumped off, as inReach() reads it (#1092)
     const base = this.md?.hopAlt ?? this.alt;
     for (const e of fighters) {
-      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - base) || !e.W) continue;
+      if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > R.depth || !inBand(R, e.alt - base) || !e.W || (ahead && !this.faces(e))) continue;
       const d = Math.abs(e.x - this.x);
       to.forEach((P, i) => {
         const h = hitOnPath(from[i], P, e.W, pad);
@@ -95,6 +99,9 @@ class HittingBody extends WalledBody {
     }
     return best;
   }
+
+  // Whether e is in front of this fighter
+  faces(e) { return (e.x - this.x) * this.facing > -ASTRIDE; }
 
   // The special under way hits e at H, from the side dir faces: kept for landHit(), which lands it once
   // every fighter has taken the step. Landed at once, of two who hit each other in one step the first
@@ -125,8 +132,8 @@ class HittingBody extends WalledBody {
       for (const e of fighters) {
         if (!isEnemy(this, e) || !e.hittable || Math.abs(e.z - this.z) > REACH.grab.depth || !inBand(REACH.grab, e.alt - this.alt)) continue;
         if (m.holds && !this.mayClasp(e)) continue;
-        const dx = e.x - this.x, d = Math.abs(dx);
-        if (d < m.reach && (sgn(dx) === this.facing || d < 8) && d < bd) { bd = d; best = e; }
+        const d = Math.abs(e.x - this.x);
+        if (d < m.reach && this.faces(e) && d < bd) { bd = d; best = e; }
       }
       return best && { m, e: best, order: 3 };
     }
@@ -153,6 +160,8 @@ class HittingBody extends WalledBody {
       if (!this.move) return;
       // Each has hold of the other: neither throws, and they break apart as strikes that meet do
       if (e.move?.grab && e.checkHit()?.e === this) { clash(this, e, this.W.hF, e.W.hF); return; }
+      // A strike that landed just before, in this step, may have launched the one a clinch was to hold (#1122)
+      if (m.holds && !this.mayClasp(e)) return;
       this.hitDone = true; this.applyGrab(e);
       return;
     }
@@ -429,7 +438,7 @@ class HittingBody extends WalledBody {
   // the pointer, a knockout, a ledge gone from under them. All e keeps is a flinch that then runs out by itself
   takeClasp(e) {
     if (e.state === 'frozen') shatterIce(e.bodyPoint());
-    e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;
+    e.clearMove(); e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;   // The glow of its last special goes too (#1127)
     e.facing = -this.facing;
     this.md.clasp = { e, starts: e.starts, secs: 0 };
   }
