@@ -163,6 +163,16 @@ test('those who go for a thrower on its back read it as lying, and give it the t
   assert.ok(e.cool >= 0.45, 'its wait is ' + e.cool.toFixed(2));
 });
 
+test('no move but one that lies takes its fighter out of reach as one on its back', () => {
+  const { game } = pair(), lie = [];
+  for (const m of game.MOVES) {
+    const { a, run } = pair({ dist: 500 });
+    a.startMove(m, true);
+    run(2, () => { if (a.laid && lie.at(-1) !== m.id) lie.push(m.id); return a.state !== 'attack'; });
+  }
+  assert.deepEqual(lie.sort(), ['dropkick', 'tomoenage']);
+});
+
 test('a dropkick can be struck in the air and as it lands, until its back is down', () => {
   const { game, a, run } = pair({ dist: 300 });
   a.startMove(game.MOVE_BY.dropkick, true);

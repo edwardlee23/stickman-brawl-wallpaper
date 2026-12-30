@@ -190,7 +190,6 @@ class HittingBody extends WalledBody {
       if (!aloft) return;
       this.pose = clonePose(FLINCH); this.va = Math.min(this.va, 0);
       this.alt = Math.max(base, groundY(this.z) - hip.y + fk(FLINCH).hip.y);
-      this.retake();
       return;
     }
     // Its lean becomes the turn a tumble has, less what the tumble's own pose leans, so the back stays as it is
