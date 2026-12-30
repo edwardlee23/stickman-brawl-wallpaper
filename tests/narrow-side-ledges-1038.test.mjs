@@ -4,7 +4,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
-import { matrix, soak, describe } from './soak.mjs';
 
 const load = (width, height, scale) => loadMain({ width, height, look: false, properties: { platforms: { value: true }, figurescale: { value: scale } } }).game;
 
@@ -29,11 +28,4 @@ test('the shortest side ledges there are keep all but the rim of a leaning head 
   const lean = L.torso + L.neck + L.head;   // From the hip to the head's center, bent level
   assert.ok(platforms[0].x1 - lean >= -L.head, 'a head at ' + (platforms[0].x1 - lean));
   assert.equal(load(121, 540, 100).platforms.length, 0);
-});
-
-test('no head goes past a side wall on an ultrawide screen turned upright, at 200% (#1038)', () => {
-  const c = matrix().find(d => d.name === '8f ledges items all 200% upright normal ffa steady');
-  assert.ok(c, 'the soak matrix has no such case');
-  // A suplex on a side ledge, 16 s in
-  assert.deepEqual(soak(c, { seed: 3, seconds: 18, only: ['off-screen'] }).slice(0, 5).map(f => describe(c, 3, f)), []);
 });

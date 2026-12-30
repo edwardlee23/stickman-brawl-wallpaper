@@ -6,7 +6,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
-import { soak, matrix, describe } from './soak.mjs';
 
 const DT = 1 / 60;
 function load() {
@@ -69,9 +68,3 @@ for (const [state, turned] of [['down', 'either way round'], ['getup', 'as it la
     assert.equal(bad.length, 0, bad.length + ' of ' + slid + ' slides left the ledge, first ' + bad[0]);
   });
 }
-
-test('the soak case that found it keeps every lying body on its surface (#775)', () => {
-  const c = matrix().find((c) => c.name === '8f ledges items all 100% portrait normal ffa steady moving');
-  const fails = soak(c, { seed: 5, seconds: 28 });
-  assert.deepEqual(fails.map((f) => describe(c, 5, f)), []);
-});

@@ -1,7 +1,7 @@
 // A body at a side wall, in any state, keeps its head and shoulders inside the walls (#632).
 // Only the hip anchor was held inside them, so a lean, a kick, a throw or a tumble put the whole
-// head past the wall. Each case here is one the soak test (#629) found it in, replayed with the
-// off-screen rule checking the head and shoulders of every body.
+// head past the wall. Each replay here is one the soak test (#629) found it in, with the off-screen rule
+// checking the head and shoulders of every body; the states they no longer show are staged below them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matrix, soak, describe, INVARIANTS } from './soak.mjs';
@@ -13,8 +13,6 @@ const FOUND = [
   ['8f ledges noitems all 100% landscape normal ffa steady', 1, 1697],   // attack osotogari
   ['8f ledges items all 200% portrait normal ffa steady', 1, 425],       // attack backkick
   ['8f flat items all 100% portrait normal ffa steady', 1, 649],         // frozen
-  ['8f ledges items all 100% landscape king ffa steady', 1, 132],        // launched
-  ['8f ledges items all 200% landscape normal ffa steady', 3, 53],       // air, attack wallrun
   ['16f ledges noitems all 100% landscape normal ffa steady', 1, 1026],  // attack slam
   ['8f ledges items all 100% landscape survival ffa steady', 1, 174],    // idle
   ['8f flat items all 100% landscape normal teams steady', 1, 121],      // attack sidekick
@@ -56,6 +54,26 @@ for (const [name, seed, step] of FOUND) {
     assert.ok(c, 'no case ' + name + ' in the matrix');
     const fails = soak(c, { seed, seconds: Math.max(step / 60 + 1, 10), only: ['off-screen'] });
     assert.deepEqual(fails.slice(0, 10).map((f) => describe(c, seed, f)), []);
+  });
+}
+
+// A body tumbling, in the ice or in the air is held in as well, whichever way it is turned
+for (const scale of [100, 200]) for (const [side, name] of [[-1, 'left'], [1, 'right']]) {
+  test('no head or shoulders past the ' + name + ' wall at ' + scale + '% tumbling, frozen or in the air (#632)', () => {
+    const { game } = loadMain({ random: 0.5, look: false, properties: { figurescale: { value: scale } } }), W = game.worldW, [f, e] = game.fighters;
+    for (const what of ['launched', 'frozen', 'air']) for (const facing of [-1, 1]) for (let rot = 0; rot < (what === 'air' ? 0.1 : 6.3); rot += 0.45) {
+      Object.assign(e, { x: W / 2, z: 0, cool: 99, retarget: 99, target: f });
+      Object.assign(f, { x: side < 0 ? 14 : W - 14, z: 60, alt: 100, facing, hp: 100, cool: 99, retarget: 99, target: e, vz: 0, juggle: 0 });
+      f.clearMove(); f.setState('idle');
+      if (what === 'air') { f.setState('air'); f.vx = 0; f.va = 100; f.pose = { ...game.MOVE_BY.sidekick.A }; }
+      else { f.launch(0, 200); f.rot = rot; }
+      if (what === 'frozen') { f.W = f.joints(); f.takeHit({ facing: side, owner: e }, game.MOVE_BY.jab, 'body', { x: f.x, y: 200 }, { freeze: 0.5 }); }
+      assert.equal(f.state, what);
+      for (let i = 0; i < 12; i++) {
+        game.update(1 / 60);
+        for (const k of ['head', 'sh']) assert.ok(f.W[k].x >= -1e-6 && f.W[k].x <= W + 1e-6, [what, f.state, 'facing', facing, 'turned', rot.toFixed(2), k, 'at x', f.W[k].x.toFixed(1), 'of', W.toFixed(0)].join(' '));
+      }
+    }
   });
 }
 

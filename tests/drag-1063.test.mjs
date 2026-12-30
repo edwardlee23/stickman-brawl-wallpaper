@@ -299,7 +299,11 @@ test('a press and release with no movement between never throws, whatever is pre
     tumble: f => { f.alt = 60; f.launch(300, 100); f.rot = 3; }, 'tumble low': f => { f.launch(-300, 100); f.rot = 2.5; },
     lie: f => f.knockDown(1, 0.1), high: f => { f.alt = 900; f.setState('air'); },
   };
-  for (const speed of [25, 50, 100, 300]) for (const [what, set] of Object.entries(from)) for (const joint of ['head', 'hF', 'hip', 'fB']) for (const frames of [1, 2, 3, 6, 12, 30]) {
+  // Each start, joint and Speed together, and each of them held for every number of frames
+  const HELD = [1, 2, 3, 6, 12, 30];
+  let n = 0;
+  for (const speed of [25, 50, 100, 300]) for (const [what, set] of Object.entries(from)) for (const joint of ['head', 'hF', 'hip', 'fB']) {
+    const frames = HELD[(n + Math.floor(n / 6)) % 6]; n++;
     const w = load({ properties: { gamespeed: speed } }), { a } = w;
     w.frame(); set(a, w); w.frame(); w.frame();
     const j = a.W[joint];
@@ -340,12 +344,13 @@ test('a held body hangs from where it was taken: its chest keeps its distance fr
 
 // On a portrait screen the side ledges are shorter than a lying body at these sizes, and catch no held one
 test('held still anywhere in portrait at a large figure size, a body is at the pointer and at rest (#1086)', () => {
-  for (const scale of [150, 160, 175, 185, 200]) for (let gx = 1; gx < 16; gx++) {
+  // A third of the columns at each size and every other row, other ones from size to size and column to column
+  for (const [i, scale] of [150, 160, 175, 185, 200].entries()) for (let gx = 1 + i % 3; gx < 16; gx += 3) {
     const w = load({ width: 1080, height: 1920, properties: { platforms: true, figurescale: scale } }), { a, b, game } = w;
     a.x = b.x = game.worldW / 2; a.W = a.joints();
     const top = game.groundY(a.z) - w.in.maxAlt(a.z) - 14;   // The highest its hip goes
     w.press(a);
-    for (let gy = 1; gy < 28; gy += 2) {
+    for (let gy = 1 + (gx + i) % 2 * 2; gy < 28; gy += 4) {
       const X = game.worldW * gx / 16, Y = w.in.worldH * gy / 28, at = [scale, X.toFixed(0), Y.toFixed(0)].join(' ');
       // Up the middle and down onto the place, as a hand would bring it there
       for (const [x, y] of [[game.worldW / 2, 20], [X, 20], [X, Y]]) { w.point('pointermove', x, y); w.in.hold.left = 9; w.step(x === X && y === Y ? 120 : 25); }

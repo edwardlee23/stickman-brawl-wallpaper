@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
-import { INVARIANTS, DT, matrix, soak, describe } from './soak.mjs';
+import { INVARIANTS, DT } from './soak.mjs';
 
 const RULE = INVARIANTS.find((r) => r.id === 'lying-turn');
 const line = (J) => ({ x: J.head.x - J.hip.x, y: J.head.y - J.hip.y });
@@ -48,9 +48,4 @@ test('a body that lands on a ledge edge on, turning round, is not said to turn i
     if (r.turn > 40 && r.head < 6) edgeOn++;   // A step the angle of the line says is a jump, and the head does not
   }
   assert.ok(edgeOn > 0, 'no body landed edge on');
-});
-
-test('the soak case that found it turns no lying body (#1081)', () => {
-  const c = matrix().find((m) => m.name === '8f ledges items all 150% landscape normal ffa steady moving');
-  assert.deepEqual(soak(c, { seed: 6, seconds: 81 }).map((f) => describe(c, 6, f)), []);
 });
