@@ -413,11 +413,11 @@ export function hotspots(game, rnd) {
     e.takeHit({ facing: Math.sign(e.x - by.x) || 1, owner: by }, game.MAGIC.find((m) => m.type === 'ice') || game.MOVES[0], 'body', e.bodyPoint(), { freeze: 0.5 });
     return 'freeze #' + e.id + ' tumbling high';
   }
-  const grabs = game.MOVES.filter((m) => m.grab);
+  const grabs = game.MOVES.filter((m) => m.grab && !m.holds);   // A clinch takes nobody in the air (#1117)
   for (const a of game.fighters) {
     if (a.state !== 'idle' || a.aloft() || rnd() > 0.3) continue;
     const m = grabs[Math.floor(rnd() * grabs.length)];
-    const e = enemies(a).find((e) => takes(a, m, e) && e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
+    const e = enemies(a).find((e) => e.aloft() && Math.abs(e.z - a.z) <= 14 && Math.abs(e.alt - a.alt) <= 30 && Math.abs(e.x - a.x) < m.reach);
     if (!e) continue;
     a.facing = Math.sign(e.x - a.x) || a.facing;
     grab(a, m, e);

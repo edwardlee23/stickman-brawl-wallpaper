@@ -11,7 +11,7 @@ const v = value => ({ value });
 function pair({ dir = 1, dist = 30, x, scale = 100, ledges = false } = {}) {
   const roll = { is: 0.9 };
   const { game, window } = loadMain({ search: '?count=3&mode=ffa', random: () => roll.is, look: true,
-    expose: 'window.__in = { inReach, DOUBLED, FLINCH, COMBO_NEXT, CLASP_GAP, takeHold, dragTo, set round(is) { roundOver = is; } };', properties: { figurescale: v(scale), platforms: v(ledges), dragthrow: v(true) } });
+    expose: 'window.__in = { inReach, COMBO_NEXT, REACH, reachOf, takeHold, set shatter(f) { shatterIce = f; }, set round(is) { roundOver = is; } };', properties: { figurescale: v(scale), platforms: v(ledges), dragthrow: v(true) } });
   const [a, e, far] = game.fighters;
   x ??= game.worldW / 2 - dir * dist / 2;
   Object.assign(a, { x, z: 60, facing: dir, target: e });
@@ -103,6 +103,49 @@ test('clinch takes hold only of one standing on its own surface, and shatters th
   assert.equal(caught(step, { ledges: true }), false);
 });
 
+test('clinch turns its target to face it, draws it to its own depth, and brings its hands up without a jump', () => {
+  for (const o of SIDES) {
+    const w = pair({ dist: 36, ...o }), { a, e, far, run, start, inn } = w;
+    let ice = 0, was = null, most = 0;
+    inn.shatter = () => ice++;
+    e.facing = o.dir; e.target = far; e.z = 68;   // Its back turned, to go for another
+    // How far a hand goes in a step, as the shoulder it hangs from sees it
+    const reached = () => {
+      const at = ['hF', 'hB'].map(k => [a.W[k].x - a.W.sh.x, a.W[k].y - a.W.sh.y]);
+      if (was && a.md?.clasp) at.forEach((p, i) => { most = Math.max(most, Math.hypot(p[0] - was[i][0], p[1] - was[i][1])); });
+      was = at;
+    };
+    start('clinch');
+    assert.ok(run(0.5, () => a.md?.clasp, reached));
+    run(0.15, () => false, reached);
+    assert.equal(e.facing, -o.dir); assert.ok(Math.abs(e.z - a.z) < 1, (e.z - a.z).toFixed(1) + ' deeper');
+    assert.ok(most < 12, 'a hand jumped ' + most.toFixed(1));
+    assert.equal(ice, 0, 'ice broke round one not frozen');
+  }
+  const w = pair({ dist: 36 });
+  let ice = 0;
+  w.inn.shatter = () => ice++;
+  w.e.setState('frozen'); w.e.dur = 9;
+  w.start('clinch');
+  assert.ok(w.run(0.5, () => w.a.md?.clasp));
+  assert.equal(ice, 1);
+});
+
+test('no clinch is had by one in the air, nor of one that reels there', () => {
+  const { a, e } = pair({ dist: 36 });
+  e.setState('hit');
+  assert.equal(a.mayClasp(e), true);
+  e.alt = 10; assert.equal(a.mayClasp(e), false);
+  e.alt = 0; a.alt = 10; assert.equal(a.mayClasp(e), false);
+});
+
+test('the parts of a clinch have the times and the force they were given', () => {
+  const { again: one } = pair().game.MOVE_BY.clinch, two = one.again, shove = two.again;
+  assert.deepEqual([one, two, shove].map(m => [m.wind, m.act, m.rec, m.dmg, m.push, m.lunge, m.kd ?? 0].join(' ')),
+    ['0.2 0.12 0.25 5 0 0 0', '0.26 0.12 0.25 5 0 0 0', '0.16 0.1 0.3 5 100 0 0.2']);
+  assert.equal(shove.again, null);
+});
+
 // Whatever breaks a hold: [what, does it to the holder or the held, what the other one is in then]
 const BREAKS = {
   'the holder is hit': ({ game, a, far }) => a.takeHit(far, game.MOVE_BY.jab, 'body', a.bodyPoint()),
@@ -139,6 +182,16 @@ for (const [what, act] of Object.entries(BREAKS)) {
     }
   });
 }
+
+test('a clinch ends when the held one slips out of a knee by a substitution', () => {
+  const { a, e, run, struck } = clinched();
+  e.subFrom = a; e.subT = 9;
+  assert.ok(run(1, () => struck.length > 0));
+  assert.equal(e.move?.type, 'substitute');
+  run(2 * DT);
+  assert.ok(!a.md?.clasp, 'it holds one that is gone');
+  assert.equal(struck.length, 1);
+});
 
 test('a clinch ends as the round does, and as the ledge under it goes', () => {
   let { a, e, run, inn } = clinched();
@@ -279,6 +332,14 @@ test('no foot on the floor slides more in a new move than in the strikes there w
   const strikes = game.MOVES.filter(m => m.hit && !m.type && !NEW.includes(m.id) && m.id !== 'rasteira');   // Its sweep is a slide
   const most = Math.max(...strikes.map(slid));
   for (const id of NEW) assert.ok(slid(game.MOVE_BY[id]) <= most, id + ': ' + slid(game.MOVE_BY[id]).toFixed(1) + ' in a step, the others ' + most.toFixed(1));
+});
+
+test('a clinch reaches as its hold does, its knees as strikes, and a special with no reach of its own has none', () => {
+  const { game, inn } = pair(), { clinch, seoinage, knee, shield } = game.MOVE_BY;
+  assert.equal(inn.reachOf(clinch), inn.REACH.clinch); assert.equal(inn.reachOf(seoinage), inn.REACH.grab);
+  assert.equal(inn.reachOf(clinch.again), inn.reachOf(knee));
+  assert.deepEqual([inn.REACH.clinch.depth, inn.REACH.clinch.alt], [inn.REACH.grab.depth, inn.REACH.grab.alt]);
+  assert.equal(Object.keys(inn.reachOf(shield)).length, 0);
 });
 
 // The acceptance of #1117

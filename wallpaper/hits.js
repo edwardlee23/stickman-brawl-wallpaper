@@ -159,7 +159,7 @@ class HittingBody extends WalledBody {
     this.hitDone = true;
     const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;
     const got = e.takeHit(this, m, zone, H);
-    if (own) clasp.starts = e.starts;   // Its own knee does not break its hold
+    if (own && e.state === 'hit') clasp.starts = e.starts;   // Its own knee does not break its hold, unless it is met by a substitution
     if (got === 'sub' || !LANDED.has(e.state)) return;
     this.combo++;
     // Only a target still reeling on its feet can be caught by the next strike
@@ -422,21 +422,21 @@ class HittingBody extends WalledBody {
 
   // Whether this fighter's clinch can take hold of e: one that stands on the same surface
   mayClasp(e) {
-    return (STANDING.has(e.state) || (e.state === 'frozen' && !e.iceHip)) && !e.aloft() && !e.tipped && !this.aloft() && surfaceOf(e) === surfaceOf(this);
+    return (STANDING.has(e.state) || (e.state === 'frozen' && !e.iceHip)) && !e.aloft() && !this.aloft() && surfaceOf(e) === surfaceOf(this);
   }
   // A clinch takes hold of e (#1117), which stands bent in a flinch until it is let go. The hold is in the holder's md
   // alone, and is over as soon as either one is in another state than it left them in, whatever put it there: a hit, the ice,
   // the pointer, a knockout, a ledge gone from under them. All e keeps is a flinch that then runs out by itself
   takeClasp(e) {
     if (e.state === 'frozen') shatterIce(e.bodyPoint());
-    e.clearMove(); e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;
+    e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;
     e.facing = -this.facing;
     this.md.clasp = { e, starts: e.starts, secs: 0 };
   }
   // Ends the hold of a clinch that something has broken
   checkClasp() {
     const { e, starts } = this.md.clasp;
-    if (e.starts !== starts || e.state !== 'hit' || roundOver || Math.abs(e.x - this.x) > CLASP_LOST || !this.mayClasp(e)) this.md.clasp = null;
+    if (e.starts !== starts || roundOver || Math.abs(e.x - this.x) > CLASP_LOST || !this.mayClasp(e)) this.md.clasp = null;
   }
   // Keeps the one held bent in front of the holder, whose hands are behind its neck until the shove. Both move, as at a
   // ledge's end or a wall there may be no room for one of them

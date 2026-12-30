@@ -37,7 +37,7 @@
   },
   {
     "file": "fighter.js",
-    "line": "this.th = null; this.swept = false; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
+    "line": "this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
     "change": "remove this.swept = false",
     "reason": "Makes no difference: knockDown() sets it before the only state that reads it."
   },
@@ -169,7 +169,7 @@
   },
   {
     "file": "hits.js",
-    "line": "if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;",
+    "line": "if (got === 'sub' || !LANDED.has(e.state)) return;",
     "change": "|| -> &&",
     "reason": "Makes no difference: it counts a strike that did not land into the combo, which runs on only at a target the strike left flinching, and the next strike begun afresh counts from 0."
   },
@@ -421,7 +421,7 @@
   },
   {
     "file": "hits.js",
-    "line": "if (e.takeHit(this, m, zone, H) === 'sub' || !LANDED.has(e.state)) return;",
+    "line": "if (got === 'sub' || !LANDED.has(e.state)) return;",
     "change": "drop || !LANDED.has(e.state)",
     "reason": "Makes no difference, as for its || -> && above: a strike that did not land leaves no target flinching to run on at."
   },
@@ -478,5 +478,89 @@
     "line": "e.loseHp(m.dmg * rand(0.9, 1.1), this); e.flash = 0.12;",
     "change": "1.1 -> 1.375",
     "reason": "A tenth or so more damage by a throw on average, out of a spread that chance makes as wide."
+  },
+  {
+    "file": "moves.js",
+    "line": "{ id: 'uppercut', style: 'boxing', hit: 'hB', wind: 0.14, act: 0.1, rec: 0.22, dmg: 9, push: 25, lunge: 8, kd: 0.2, up: 1, w: 1.5,",
+    "change": "1 -> 2",
+    "reason": "A flag: takeHit() asks only whether it is there."
+  },
+  {
+    "file": "moves.js",
+    "line": "{ id: 'overhand', style: 'boxing', hit: 'hB', near: 50, wind: 0.2, act: 0.12, rec: 0.28, dmg: 11, push: 30, lunge: 20, kd: 0.25, down: 1, w: 1.2,",
+    "change": "1 -> 2",
+    "reason": "A flag: takeHit() asks only whether it is there."
+  },
+  {
+    "file": "moves.js",
+    "line": "{ id: 'knee', style: 'muaythai', hit: 'kF', folds: true, wind: 0.12, act: 0.12, rec: 0.2, dmg: 9, push: 35, lunge: 12, up: 1, w: 1.5,",
+    "change": "1 -> 2",
+    "reason": "A flag: takeHit() asks only whether it is there."
+  },
+  {
+    "file": "moves.js",
+    "line": "{ id: 'flyingknee', style: 'muaythai', hit: 'kF', hop: 340, near: 68, far: 92, wind: 0.3, act: 0.14, rec: 0.36, dmg: 12, push: 60, lunge: 56, kd: 0.35, up: 1, w: 1,",
+    "change": "1 -> 2",
+    "reason": "A flag: takeHit() asks only whether it is there. The other 1 of the line, its weight, is in the sum that boxing-muaythai-1117.test.mjs checks."
+  },
+  {
+    "file": "hits.js",
+    "line": "const FLINCH_HELD = 0.3;    // The share of a flinch in which its pose is held; the rest it straightens up",
+    "change": "0.3 -> 0.375",
+    "reason": "A tuned share: a flinch is held a little longer before it straightens up."
+  },
+  {
+    "file": "hits.js",
+    "line": "const CLASP_SPEED = 180;    // The most either is moved at to get there",
+    "change": "180 -> 225",
+    "reason": "A tuned speed: the two in a clinch are drawn together a little sooner."
+  },
+  {
+    "file": "hits.js",
+    "line": "const CLASP_SECS = 0.35;    // The flinch of one just taken hold of: the held share of it lasts until it is let go",
+    "change": "0.35 -> 0.4375",
+    "reason": "A tuned time: one let go of straightens up a little later."
+  },
+  {
+    "file": "hits.js",
+    "line": "const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;",
+    "change": "drop && clasp.e === e",
+    "reason": "Matters only when a knee meets another fighter that has begun exactly as many states as the held one."
+  },
+  {
+    "file": "hits.js",
+    "line": "const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;",
+    "change": "drop && clasp.starts === e.starts",
+    "reason": "Matters only when another's blow lands on the held one in the very step of the knee."
+  },
+  {
+    "file": "hits.js",
+    "line": "for (const k of ['F', 'B']) armTo(pose, k, (neck.x - sh.x) * f + 4, neck.y - 3 - sh.y);",
+    "change": "4 -> 5",
+    "reason": "A tuned grip: the hands one farther behind the neck."
+  },
+  {
+    "file": "hits.js",
+    "line": "for (const k of ['F', 'B']) armTo(pose, k, (neck.x - sh.x) * f + 4, neck.y - 3 - sh.y);",
+    "change": "3 -> 4",
+    "reason": "A tuned grip: the hands one higher on the neck."
+  },
+  {
+    "file": "fighter.js",
+    "line": "const u = clamp((this.st / this.dur - FLINCH_HELD) / (1 - FLINCH_HELD), 0, 1);",
+    "change": "1 -> 2",
+    "reason": "Makes no difference: the flinch ends in the step its share reaches 1."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
+    "change": "remove this.flinch = FLINCH",
+    "reason": "Makes no difference: STATE_ENTER sets it before the only state that reads it."
+  },
+  {
+    "file": "hits.js",
+    "line": "if (got === 'sub' || !LANDED.has(e.state)) return;",
+    "change": "drop got === 'sub' ||",
+    "reason": "Makes no difference: one that slips away by a substitution is in a move of its own, which is no landed state."
   }
 ]
