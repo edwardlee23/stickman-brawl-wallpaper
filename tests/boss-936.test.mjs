@@ -126,6 +126,22 @@ test('each round the boss wins in a row leaves it weaker, and the next boss star
   assert.equal(bossOf(more).hp, bossOf(full).hp);
 });
 
+test('rounds under another rule or in teams end the wins in a row, a round cut short does not (#1118)', () => {
+  for (const [away, back] of [[{ roundrules: v('normal') }, { roundrules: v('boss') }], [{ gamemode: v('teams') }, { gamemode: v('ffa') }]]) {
+    const game = boss(6), { hp, might } = bossOf(game);
+    for (const f of game.fighters) if (!f.boss) knockOut(f);
+    next(game);
+    const worn = bossOf(game).hp;
+    assert.ok(worn < hp);
+    game.set({ figurescale: v(150) });
+    assert.equal(bossOf(game).hp, worn, 'cut short');
+    game.set(away);
+    assert.equal(bossOf(game), undefined);
+    game.set(back);
+    assert.deepEqual([bossOf(game).hp, bossOf(game).might], [hp, might], Object.keys(away)[0]);
+  }
+});
+
 test('with only martial arts on, no boss reigns for long (#949)', () => {
   for (const count of [3, 6]) {
     const game = boss(count, { seed: 3, props: { stylesuper: v(false), stylemagic: v(false), styleninjutsu: v(false) } });
