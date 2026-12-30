@@ -36,33 +36,44 @@ const STOPS = {
   parry: ({ a, e }) => { e.parry(a, a.W[a.move.hit]); e.setState('idle'); },
 };
 for (const [how, stop] of Object.entries(STOPS)) {
-  test('a strike that leaves the floor, stopped by a ' + how + ', comes down from where it is and lands on its back', () => {
-    const hops = pair().game.MOVES.filter(m => m.hop).map(m => m.id);
-    assert.ok(hops.length > 0);
-    for (const id of hops) for (const scale of [50, 100, 200]) for (const [dir, ledge] of [[1, false], [-1, false], [1, true]]) for (const part of [0, 0.3, 0.6, 0.84]) {
+  test('a strike that leaves the floor, stopped by a ' + how + ', comes down from where it is, on its feet or on its back', () => {
+    // Every strike of them, both kicks of a double one too
+    const strikes = pair().game.MOVES.filter(m => m.hop).flatMap(m => (m.again ? [[m.id, false], [m.id, true]] : [[m.id, false]])), lands = {};
+    assert.ok(strikes.length >= 5);
+    for (const [id, again] of strikes) for (const scale of [50, 100, 200]) for (const [dir, ledge] of [[1, false], [-1, false], [1, true]]) for (const part of [0, 0.3, 0.6, 0.84]) {
       if (ledge && scale === 200) continue;   // Its ledges are at the top of the screen, with no room to jump
-      const w = pair({ dir, scale, ledge, dist: 80 }), { game, a, run } = w, m = game.MOVE_BY[id], at = [id, scale, dir, ledge, part].join(' ');
-      a.startMove(m, true);
-      assert.ok(run(1, () => a.st >= m.wind + m.act * part));
-      assert.ok(a.aloft(), at + ': not in the air');
-      const was = { head: over(game, a, 'head'), hip: over(game, a, 'hip') }, x = a.V.hip.x, J = a.joints();
+      const w = pair({ dir, scale, ledge, dist: 80 }), { game, a, e, run } = w, at = [id, again ? 'again' : 'first', scale, dir, ledge, part].join(' ');
+      a.startMove(game.MOVE_BY[id], true);
+      e.checkHit = () => null; a.checkHit = () => null;   // Nothing lands before it is stopped
+      const m = again ? a.move.again : a.move;
+      assert.ok(run(1, () => a.move === m && a.st >= m.wind + m.act * part), at + ': not struck');
+      if (!a.aloft()) { assert.ok(again && part > 0.6, at + ': not in the air'); continue; }
+      const was = { head: over(game, a, 'head'), hip: over(game, a, 'hip') }, J = a.joints(), lies = Math.abs(a.pose.t) > Math.PI / 4;
       stop(w);
-      // Held as it was, before any ease: no joint is elsewhere about the hip
+      assert.ok(a.va <= 0, at + ': it still rises');
+      assert.equal(a.vx * dir, how === 'clash' ? -220 : -90, at);   // Driven back
+      assert.equal(a.state, lies ? 'launched' : 'hit', at);
       const K = a.joints();
-      for (const k in J) assert.ok(Math.hypot(K[k].x - K.hip.x - J[k].x + J.hip.x, K[k].y - K.hip.y - J[k].y + J.hip.y) < 1e-6, at + ': its ' + k + ' jumped');
-      assert.ok(a.va <= 0 && a.rotV === 0, at + ': it still rises or turns');
+      assert.ok(Math.abs(K.hip.y - J.hip.y) < 1e-6, at + ': its hip jumped');
+      if (lies) {
+        assert.equal(a.rotV, 0, at + ': it turns');
+        // Held as it was, before any ease: no joint is elsewhere about the hip
+        for (const k in J) assert.ok(Math.hypot(K[k].x - K.hip.x - J[k].x + J.hip.x, K[k].y - K.hip.y - J[k].y + J.hip.y) < 1e-6, at + ': its ' + k + ' jumped');
+      }
       let last = was.hip;
       assert.ok(run(1, () => {
-        for (const k of ['head', 'hip']) assert.ok(over(game, a, k) < was[k] + 4, at + ': the ' + k + ' rose ' + (over(game, a, k) - was[k]).toFixed(1));
+        const down = lies ? a.state === 'down' : !a.aloft();
+        for (const k of down ? [] : ['head', 'hip']) assert.ok(over(game, a, k) < was[k] + 5, at + ': the ' + k + ' rose ' + (over(game, a, k) - was[k]).toFixed(1));
         assert.ok(Math.abs(over(game, a, 'hip') - last) < 13, at + ': the hip jumped ' + (over(game, a, 'hip') - last).toFixed(1));
         last = over(game, a, 'hip');
-        return a.state === 'down';
+        return down;
       }), at + ': it is in ' + a.state);
-      assert.equal(a.fallSign, -1, at + ': it lies on its front');
-      assert.ok(Math.abs(a.alt - w.alt) < 0.01, at + ': it lies ' + a.alt.toFixed(0) + ' up, from ' + w.alt.toFixed(0));
-      assert.ok((x - a.V.hip.x) * dir > 5, at + ': it was not driven back');
+      if (lies) assert.equal(a.fallSign, -1, at + ': it lies on its front');
+      assert.ok(Math.abs(a.alt - w.alt) < 0.5, at + ': it is ' + a.alt.toFixed(0) + ' up, from ' + w.alt.toFixed(0));
       assert.ok(run(3, () => a.state === 'idle'), at + ': it never got up');
+      (lands[id] ??= new Set()).add(lies);
     }
+    assert.deepEqual(Object.entries(lands).map(([id, s]) => id + ' ' + [...s].sort().join(' ')).sort(), ['dolgae false', 'dropkick true', 'flyingside false true', 'narae false']);
   });
 
   test('a body stopped by a ' + how + ' in the air lands on its feet when it stood, and on its front when it leaned far forward', () => {

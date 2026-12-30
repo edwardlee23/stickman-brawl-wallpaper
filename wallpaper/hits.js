@@ -6,7 +6,7 @@
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
 import { clamp, ease, sgn, rand, pick } from './util.js';
-import { clonePose, lerpPose, armTo, turnedPose, DOWN, TUMBLE, fk } from './skeleton.js';
+import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOWN, TUMBLE, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
@@ -179,12 +179,20 @@ class HittingBody extends WalledBody {
   }
 
   // This fighter's strike is stopped, by one that meets it or by a parry: it reels for secs seconds, driven
-  // back at speed. A body tipped over in the air, as in a dropkick, has no feet under it to reel on: stood on
-  // them it rose to its full height up there. It drops from where it is, turned as it is, and lands lying (#1099)
+  // back at speed. One in the air drops from where its hip is, or it would stand up to its full height there (#1099):
+  // to its feet, or, where it is tipped over as in a dropkick, turned as it is, to land lying
   stagger(secs, speed) {
-    const vx = -this.facing * speed, lean = this.pose.t, falls = this.aloft() && Math.abs(lean) > TIPPED;
+    const vx = -this.facing * speed, lean = this.pose.t, aloft = this.aloft();
     this.chain = null; this.combo = 0;
-    if (!falls) { this.setState('hit'); this.dur = secs; this.vx = vx; return; }
+    if (!aloft || Math.abs(lean) <= TIPPED) {
+      const { hip } = this.joints(), base = this.surfaceAlt();
+      this.setState('hit'); this.dur = secs; this.vx = vx;
+      if (!aloft) return;
+      this.pose = clonePose(FLINCH); this.va = Math.min(this.va, 0);
+      this.alt = Math.max(base, groundY(this.z) - hip.y + fk(FLINCH).hip.y);
+      this.retake();
+      return;
+    }
     // Its lean becomes the turn a tumble has, less what the tumble's own pose leans, so the back stays as it is
     this.rot = lean - TUMBLE.t; this.pose = turnedPose(this.pose, this.rot);
     const keep = keepTumble(this);
