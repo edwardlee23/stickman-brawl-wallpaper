@@ -102,6 +102,9 @@ class HittingBody extends WalledBody {
 
   // Whether e is in front of this fighter
   faces(e) { return (e.x - this.x) * this.facing > -ASTRIDE; }
+  // The side of this fighter e is on, the way its strike drives e: one that turns round may hit behind it, and drove
+  // that one through the striker (#1129)
+  sideOf(e) { return this.faces(e) ? this.facing : -this.facing; }
 
   // The special under way hits e at H, from the side dir faces: kept for landHit(), which lands it once
   // every fighter has taken the step. Landed at once, of two who hit each other in one step the first
@@ -167,7 +170,7 @@ class HittingBody extends WalledBody {
     }
     this.hitDone = true;
     const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;
-    const got = e.takeHit(this, m, zone, H);
+    const got = e.takeHit(this, m, zone, H, { dir: this.sideOf(e) });
     if (own && e.state === 'hit') clasp.starts = e.starts;   // Its own knee does not break its hold, unless it is met by a substitution
     if (got === 'sub' || !LANDED.has(e.state)) return;
     this.combo++;
@@ -235,13 +238,14 @@ class HittingBody extends WalledBody {
   }
 
   // A block made in time turns att's strike aside at H: no damage, the attacker thrown off
-  // balance, and this fighter strikes straight back with a martial-arts strike that reaches it
-  parry(att, H) {
+  // balance, and this fighter strikes straight back with a martial-arts strike that reaches it.
+  // dir is the way the strike came, against which the attacker goes
+  parry(att, H, dir = att.facing) {
     stats.parries++;
     addFx({ type: 'ring', x: H.x, y: H.y, r0: 3, r1: 30, dur: 0.2, w: 2.5 });
     spawnSparks(H.x, H.y, '#ffffff', 10);
     sfx('block', H.x, 1.4); hitStop(0.06);
-    att.stagger(PARRY_STAGGER, 90);
+    att.stagger(PARRY_STAGGER, 90 * dir * att.facing);
     this.setState('idle');
     const dist = Math.abs(att.x - this.x);
     // The staggered attacker slides back and leans away, so a counter reaches past where it will
@@ -470,9 +474,10 @@ class HittingBody extends WalledBody {
   loseHp(n, by) { this.hp -= n * by.might; this.hurtBy = by; setRoundTime(0); }
 
   // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
+  // The hit drives this fighter the way att faces, or the way o.dir says.
   // Returns 'sub' when a readied substitution took the hit instead.
   takeHit(att, m, zone, H, o = {}) {
-    const dir = att.facing, src = att.owner || att;
+    const dir = o.dir ?? att.facing, src = att.owner || att;
     if (this.subFrom === src && src.alive && !this.invis && SUB_STATES.has(this.state)) {
       spawnSparks(H.x, H.y, '#ffe28a', 6); sfx('hit', H.x);
       this.substitute(src);
@@ -493,8 +498,9 @@ class HittingBody extends WalledBody {
       return;
     }
     if (!o.unblockable && this.state === 'block' && this.facing === -dir) {
-      // A martial-arts strike blocked in time is parried, from the attacker itself (not a shot)
-      if (!m.type && att === src && att.state === 'attack' && att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H); return; }
+      // A martial-arts strike blocked in time is parried, from the attacker itself: a shot's or a special's hit comes
+      // from a stand-in, which has no move
+      if (att.move === m && rand(0, 1) < PARRY_CHANCE) { this.parry(att, H, dir); return; }
       this.loseHp((o.dmg ?? m.dmg) * 0.15, src);
       this.vx = dir * (o.launch ? Math.abs(o.launch.vx) * 0.5 : (m.push || 30) * 1.2 + 60);
       spawnSparks(H.x, H.y, '#9fd4ff', 8); stats.blocked++; sfx('block', H.x);
