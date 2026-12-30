@@ -12,7 +12,9 @@
 //
 // The mutants: a number moved by a quarter (a whole one by 1 or more), a comparison turned, <= and >=
 // against a whole number made strict, && and || swapped, one operand of an && or || dropped, an if's
-// condition negated, and a statement that is only a call or an assignment removed.
+// condition negated, a statement that is only a call or an assignment removed, one argument of Math.min or
+// Math.max or one bound of clamp dropped, and one term of a sum turned or dropped (#1124). + also joins
+// strings: a sum with a string literal among its terms, or whose results join() puts together, is left alone.
 //
 // First every test file runs once with coverage, to learn what each executes; the result is kept in
 // node_modules/.cache/. A changed test file runs again alone; a change to any other file git does not
@@ -54,6 +56,12 @@ const BOUND = new Set([',', ';', '?', ':', '=>', '...']);
 const BOUND_WORDS = new Set(['return', 'throw', 'else', 'case', 'do', 'yield', 'of']);
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'return', 'throw', 'typeof', 'new', 'delete', 'void', 'await',
   'yield', 'super', 'do', 'else', 'case', 'default', 'break', 'continue', 'const', 'let', 'var', 'function', 'class', 'import', 'export', 'try', 'catch']);
+
+// What binds looser than the + and - of a sum, besides the operators above
+const LOOSER = new Set(['&&', '&', '|', '^', '<<', '>>', '>>>', ...Object.keys(TURN)]);
+const LOOSER_WORDS = new Set(['in', 'instanceof']);
+// What stands in for an argument dropped, by its place: a number that never decides
+const NEVER = { min: () => 'Infinity', max: () => '-Infinity', clamp: n => [null, '-Infinity', 'Infinity'][n] };
 
 // A number moved far enough for a test with some tolerance to see it
 export function moved(n) {
@@ -99,10 +107,21 @@ export function mutants(file, text) {
     else if (!is(j - 1, ')')) return -1;
     return is(j, ';') ? j : -1;
   };
-  // Whether token j bounds an operand of the operator op: || binds looser than &&, so its operands hold &&s
-  const bounds = (j, op) => t[j]?.type === 'punct' && (BOUND.has(t[j].value) || ASSIGN.test(t[j].value) ||
-    t[j].value === '||' || t[j].value === '??' || t[j].value === op);
-  // The first token of the operand to the left of the && or || at i
+  // Whether token j ends an operand: what follows is then an operator, a call or an index
+  const ends = j => ['num', 'str', 'regex'].includes(t[j]?.type) || [')', ']', '}', '++', '--'].some(v => is(j, v)) ||
+    (name(j) && (is(j - 1, '.') || ![KEYWORDS, BOUND_WORDS, LOOSER_WORDS].some(words => words.has(t[j].value))));
+  const signs = j => is(j, '+') || is(j, '-');
+  // Whether token j is the + or - between two terms, not the sign of one
+  const joins = j => signs(j) && ends(j - 1);
+  // Whether token j bounds an operand of the operator op: || binds looser than &&, so its operands hold &&s,
+  // and both bind looser than + and -
+  const bounds = (j, op) => {
+    const sum = op === '+' || op === '-';
+    if (t[j]?.type === 'name') return sum && LOOSER_WORDS.has(t[j].value) && !is(j - 1, '.');
+    return t[j]?.type === 'punct' && (BOUND.has(t[j].value) || ASSIGN.test(t[j].value) || t[j].value === '||' || t[j].value === '??' ||
+      (sum ? joins(j) || LOOSER.has(t[j].value) : t[j].value === op));
+  };
+  // The first token of the operand to the left of the operator at i
   const operandStart = i => {
     let j = i;
     for (;;) {
@@ -121,6 +140,22 @@ export function mutants(file, text) {
     while (j < t.length && !open.has(j) && !bounds(j, t[i].value)) j = close.has(j) ? close.get(j) + 1 : j + 1;
     return j;
   };
+  // Whether the sum that the + or - at i is in joins strings, as far as its text shows: a string literal is
+  // a term (one that is compared, a key or an argument is none), or join() puts its results together, as in
+  // cs.map(c => c + c).join('')
+  const joinsText = i => {
+    const out = close.get(inside[i]);
+    if (is(out + 1, '.') && name(out + 2, 'join')) return true;
+    let from = operandStart(i), to = operandEnd(i);
+    while (joins(from - 1)) from = operandStart(from - 1);
+    while (joins(to)) to = operandEnd(to);
+    for (let j = from; j < to; j++) {
+      if (t[j].type === 'str' && ![j - 1, j + 1].some(n => ['===', '!==', '==', '!='].some(v => is(n, v)))) return true;
+      if (close.has(j) && !(is(j, '(') && !ends(j - 1))) j = close.get(j);
+    }
+    return false;
+  };
+  const tail = j => t[j].at + t[j].value.length;
   t.forEach((k, i) => {
     const end = k.at + k.value.length;
     if (k.type === 'num' && Number.isFinite(Number(k.value))) add('number', i, end, String(moved(Number(k.value))));
@@ -143,6 +178,27 @@ export function mutants(file, text) {
       // Of one comparison alone, turning it is the same change
       if (inner.some(v => v === '&&' || v === '||') || !inner.some(v => TURN[v])) add('negate', i + 2, t[c].at, '!(' + text.slice(t[i + 2].at, t[c].at) + ')');
     }
+    if (signs(i) && !(joins(i) && joinsText(i))) {
+      const next = operandEnd(i), to = tail(next - 1);
+      if (joins(i)) {
+        const first = operandStart(i);
+        // 0 in the place of the first term, as in a - b ** 2, where -b ** 2 does not parse
+        if (!joins(first - 1) && text.slice(t[first].at, tail(i - 1)) !== '0') add('dropterm', first, tail(i - 1), '0');
+        add('dropterm', i, to, '');
+      }
+      // The sign after a + or - is left: turning the one before it is the same change
+      if (joins(i) || (is(i, '-') && !joins(i - 1))) add('sign', i, to, (k.value === '+' ? '-' : '+') + text.slice(end, to));
+    }
+    const math = is(i - 1, '.') && name(i - 2, 'Math');
+    if (is(i + 1, '(') && (math ? name(i, 'min') || name(i, 'max') : name(i, 'clamp') && !is(i - 1, '.'))) {
+      const args = [i + 2], last = close.get(i + 1);
+      for (let j = i + 2; j < last; j = close.has(j) ? close.get(j) + 1 : j + 1) if (is(j, ',')) args.push(j + 1);
+      // Of one argument alone there is no other to take over
+      if (args.length > 1) args.forEach((a, n) => {
+        const never = NEVER[k.value](n);
+        if (never) add('dropbound', a, tail((args[n + 1] ?? last + 1) - 2), never);
+      });
+    }
     const e = statementEnd(i);
     if (e > 0) add('remove', i, t[e].at, '');
   });
@@ -150,7 +206,7 @@ export function mutants(file, text) {
 }
 
 const flat = s => s.replace(/\s+/g, ' ').trim();
-export const change = m => m.op === 'remove' || m.op === 'negate' ? m.op + ' ' + flat(m.old) : m.op.startsWith('drop') ? 'drop ' + flat(m.old) : m.old + ' -> ' + m.new;
+export const change = m => m.op === 'remove' || m.op === 'negate' ? m.op + ' ' + flat(m.old) : m.op === 'sign' ? 'turn ' + flat(m.old) : m.op.startsWith('drop') ? 'drop ' + flat(m.old) : m.old + ' -> ' + m.new;
 
 // The mutants the accepted list does not name, and the entries that name none
 export function applyAccepted(all, accepted) {
