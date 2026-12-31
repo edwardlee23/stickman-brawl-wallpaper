@@ -22,6 +22,7 @@ function recorder(ops) {
       if (k === 'restore') return () => { st = stack.pop() || st; };
       if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop() {} });
       if (k === 'measureText') return () => ({ width: 40 });
+      if (k === 'getTransform') return () => ({ e: 0, f: 0 });
       if (k === '__title') return (text, x, y, col) => add('title', col, text);
       if (k === 'fillRect' || k === 'fillText' || k === 'fill') return text => add(k, st.fill, text);
       if (k === 'stroke' || k === 'strokeRect') return () => add(k, st.stroke);

@@ -2,8 +2,8 @@
 // crowd, which answers the fight, the owner's own picture, and Random, which changes the scene every
 // few rounds (issue #620)
 import { cfg, SEED } from './config.js';
-import { clamp, mulberry } from './util.js';
-import { ctx, SW, SH, dpr, S, floorTop, fighters, setRedraw, SHAKE_MOST } from './world.js';
+import { mulberry } from './util.js';
+import { ctx, SW, SH, dpr, S, floorTop, fighters, setRedraw, SHAKE_MOST, view } from './world.js';
 import { viewZoom } from './replay.js';
 
 // ---------- Background themes ----------
@@ -26,6 +26,7 @@ const bg = {
   // What a white pixel of a picture is darkened to, and so the lightest any picture gets. As light
   // as leaves the faintest fighter's color and a crate's wood 3:1 over it, the floor's band included
   LIGHTEST: '#2a2a2a',
+  WALL: '#1a1510',   // The dojo's
   // Sky gradient, top to bottom, for each time of day
   SKY: {
     night: ['#04060d', '#0b1020', '#121830'],
@@ -41,41 +42,7 @@ const bg = {
     const h = d.getHours() + d.getMinutes() / 60;
     return h < 5 || h >= 20.5 ? 'night' : h < 7.5 ? 'dawn' : h < 18 ? 'day' : 'dusk';
   },
-  // The fill inside a head: the backdrop behind the fighters' heads (the wall or the sky), so a
-  // head reads as an outline over the theme rather than a dark disc. Day and night has none
-  // here: its heads stand over a bright sky, near-black buildings or the floor, so each head
-  // takes the color at its own place (dayNightAt, issue #497)
-  headFill(theme, date) {
-    if (theme === 'dojo') return '#1a1510';
-    if (theme === 'rooftop') return bg.SKY.night[1];
-    if (theme === 'comic') return '#16141d';
-    if (theme === 'arena') return '#0b0f1e';
-    // What is behind a head is not known, so it takes the middle of what a picture can be
-    if (theme === 'picture') { const x = Math.round(pictureLight() / 2); return `rgb(${x},${x},${x})`; }
-    return cfg.bg;
-  },
-  // The color bgPaint gives Day and night at the world point (x, y) under the sky stops given:
-  // the floor, a skyline building (its lit windows aside) or the sky gradient at that height
-  dayNightAt(stops, x, y) {
-    const px = x * S, py = y * S, floorY = floorTop * S;
-    if (py >= floorY) return '#0c0d12';
-    for (const b of bgBuildings(floorY)) {
-      if (b.x > px) break;
-      if (px < b.x + b.w + bgUnit() && py >= floorY - b.h) return '#0a0c14';
-    }
-    const t = clamp(py / floorY, 0, 1) * (stops.length - 1), i = Math.min(Math.floor(t), stops.length - 2);
-    return mixHex(stops[i], stops[i + 1], t - i);
-  },
 };
-// The '#rrggbb' color k of the way from c0 to c1, two others
-function mixHex(c0, c1, k) {
-  let out = '#';
-  for (let j = 1; j < 7; j += 2) {
-    const a = parseInt(c0.slice(j, j + 2), 16), b = parseInt(c1.slice(j, j + 2), 16);
-    out += Math.round(a + (b - a) * k).toString(16).padStart(2, '0');
-  }
-  return out;
-}
 // A fixed pseudo-random value in [0, 1) for an index, so the drawing never touches
 // fightRand and looks the same every time it is repainted
 const bgHash = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -130,10 +97,10 @@ function bgPaint(c, theme, date) {
   const floorY = floorTop * S, u = bgUnit();
   c.fillStyle = bg.BASE[theme]; c.fillRect(0, 0, SW, SH);
   if (theme === 'dojo') {
-    c.fillStyle = '#1a1510'; c.fillRect(0, 0, SW, floorY);
+    c.fillStyle = bg.WALL; c.fillRect(0, 0, SW, floorY);
     for (const { x, y: top, w, h } of dojoPanes()) {
       c.fillStyle = '#29231a'; c.fillRect(x, top, w, h);
-      c.fillStyle = '#1a1510';
+      c.fillStyle = bg.WALL;
       for (let m = 1; m < 3; m++) c.fillRect(x + w * m / 3 - u, top, 2 * u, h);
       for (let m = 1; m < 4; m++) c.fillRect(x, top + h * m / 4 - u, w, 2 * u);
     }
@@ -257,13 +224,13 @@ function paintGroup(c, g) {
 }
 // Each group is placed on a whole pixel: between two, a copy is blended from its neighbors, which
 // cost five times as much at 4K with the canvas drawn in software
-function drawCrowd() {
+function drawCrowd(g) {
   const u = bgUnit(), jump = cfg.reduceMotion ? SOFT_CHEER : CHEER, whole = v => Math.round(v * dpr) / dpr;
-  for (let g = 0; g < 2 * TIERS; g++) {
-    const x = whole((Math.sin(crowd.t * 0.9 + g * 2.1) - 1) * SWAY * u), group = bg.crowd[g];
-    const y = whole(tierTop(g >> 1) - crowd.heat * jump.high * Math.abs(Math.sin(crowd.t * jump.rate + g * 1.3)) * u);
-    if (group) { ctx.drawImage(group, x, y, group.width / dpr, group.height / dpr); continue; }
-    ctx.translate(x, y); paintGroup(ctx, g); ctx.translate(-x, -y);   // No offscreen canvas
+  for (let i = 0; i < 2 * TIERS; i++) {
+    const x = whole((Math.sin(crowd.t * 0.9 + i * 2.1) - 1) * SWAY * u), group = bg.crowd[i];
+    const y = whole(tierTop(i >> 1) - crowd.heat * jump.high * Math.abs(Math.sin(crowd.t * jump.rate + i * 1.3)) * u);
+    if (group) { g.drawImage(group, x, y, group.width / dpr, group.height / dpr); continue; }
+    g.translate(x, y); paintGroup(g, i); g.translate(-x, -y);   // No offscreen canvas
   }
 }
 
@@ -340,12 +307,6 @@ function shownScenes() {
   const u = scene.t / SCENE_FADE, two = [{ theme: scene.old, share: 1 - u }, { theme: scene.theme, share: u }];
   return scene.theme === 'arena' ? two.reverse() : two;
 }
-// The fill inside a head at the world point (x, y), under the scenes given: the color behind it, as
-// their two pictures mix there
-function headFillAt(scenes, x, y) {
-  const fills = scenes.map(({ theme }) => (theme === 'daynight' ? bg.dayNightAt(bg.SKY[bg.skyPhase(bg.now())], x, y) : bg.headFill(theme)));
-  return fills.length > 1 ? mixHex(fills[0], fills[1], scenes[1].share) : fills[0];
-}
 
 // ---------- The cache ----------
 // A browser that loses its graphics process (a driver reset) empties every canvas, then fires
@@ -388,10 +349,7 @@ function cached(theme, key, w, h, paint) {
 }
 // Called from render() for any theme but Plain, after the flat fill; (ox, oy) is the screen shake
 function drawBackground(ox, oy) {
-  // Before the window has a real size the cache would be 0 x 0, which drawImage refuses
-  if (!(SW > 0 && SH > 0)) return;
-  const date = bg.now(), scenes = shownScenes();
-  dropBackground(scenes);   // Before the new one is painted, so a change of setting never holds two
+  dropBackground(shownScenes());   // Before the new one is painted, so a change of setting never holds two
   // The slow-motion finish zooms the backdrop with the world, about the same point, so its
   // painted floor line stays on the world floor (issue #219). Zoomed in about a point on the
   // screen, the backdrop drawn larger still covers the whole screen. Screen shake offsets it
@@ -401,7 +359,14 @@ function drawBackground(ox, oy) {
   const zm = viewZoom(), z = zm ? zm.z : 1;
   const tx = ox * z + (zm ? zm.cx * (1 - z) : 0), ty = oy * z + (zm ? zm.cy * (1 - z) : 0);
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
-  scenes.forEach(({ theme, share }, i) => {
+  layScenes(ctx);
+}
+// Lays the scenes that show on g, whose units are the screen's CSS pixels
+function layScenes(g) {
+  // Before the window has a real size (resize() sets both) the cache would be 0 x 0, which drawImage refuses
+  if (!SW) return;
+  const date = bg.now();
+  shownScenes().forEach(({ theme, share }, i) => {
     // Day and night's picture depends only on the phase, so the cache is rebuilt when the phase
     // changes, not each minute (issue #266)
     const look = theme === 'daynight' ? bg.skyPhase(date) : theme === 'picture' ? cfg.pictureLight : '';
@@ -410,15 +375,26 @@ function drawBackground(ox, oy) {
     const over = overhang(theme), w = SW + 2 * over, h = SH + 2 * over;
     const paint = c => (theme === 'picture' ? paintPicture(c, w, h) : bgPaint(c, theme, date));
     const canvas = cached(theme, key, w, h, paint);
-    ctx.globalAlpha = i > 0 ? share : 1;
-    if (canvas) ctx.drawImage(canvas, 0 - over, 0 - over, w, h);
-    else { ctx.translate(-over, -over); paint(ctx); }   // No offscreen canvas: paint every frame
-    if (theme === 'arena') drawCrowd();
+    g.globalAlpha = i > 0 ? share : 1;
+    if (canvas) g.drawImage(canvas, 0 - over, 0 - over, w, h);
+    else { g.translate(-over, -over); paint(g); }   // No offscreen canvas: paint every frame
+    if (theme === 'arena') drawCrowd(g);
   });
-  ctx.globalAlpha = 1;
+  g.globalAlpha = 1;
+}
+// Lays the backdrop over what is inside the path on g, pixel for pixel as drawBackground() drew it there:
+// a head hides the body behind it and shows what the fight stands before, of however many colors that is
+// (issue #1133). g has the world transform, on the screen or on a canvas moved by whole pixels (asOne).
+// No shadow: the glow of the music would be worked out for the whole picture. The path may be gone after.
+function backdropInside(g) {
+  const { e, f } = g.getTransform(), k = dpr * view.z;
+  g.save();
+  g.clip(); g.shadowBlur = 0; g.setTransform(k, 0, 0, k, e, f);
+  layScenes(g);
+  g.restore();
 }
 
 export {
-  bg, bgHash, drawRand, dojoPanes, loadPicture, pickScene, stepScene, shownTheme, shownScenes, headFillAt, drawBackground,
+  bg, bgHash, drawRand, dojoPanes, loadPicture, pickScene, stepScene, shownTheme, shownScenes, drawBackground, backdropInside,
   dropBackground, repaint, crowd, crowdStep
 };

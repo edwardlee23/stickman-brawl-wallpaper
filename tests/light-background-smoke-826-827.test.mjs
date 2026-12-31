@@ -27,6 +27,7 @@ function load(bg, theme = 'plain') {
       if (k === 'restore') return () => { st = stack.pop() ?? st; };
       if (k === 'createRadialGradient' || k === 'createLinearGradient') return gradient;
       if (k === 'measureText') return () => ({ width: 40 });
+      if (k === 'getTransform') return () => ({ e: 0, f: 0 });
       if (k === 'fill') return () => fills.push({ ...st });
       return () => {};
     },

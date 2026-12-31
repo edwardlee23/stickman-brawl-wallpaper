@@ -50,6 +50,7 @@ function recorder(draws, sets) {
       if (k === 'restore') return () => { st = stack.pop() || st; };
       if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => { const g = { stops: [], addColorStop: (o, c) => g.stops.push(c) }; return g; };
       if (k === 'measureText') return () => ({ width: 40 });
+      if (k === 'getTransform') return () => ({ e: 0, f: 0 });
       if (k === 'fill' || k === 'stroke' || k === 'fillRect' || k === 'strokeRect') {
         return () => { if (st.set) draws.push([st.op, st.alpha, colors(k.startsWith('fill') ? st.fill : st.stroke)]); };
       }

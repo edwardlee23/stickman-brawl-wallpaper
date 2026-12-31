@@ -31,7 +31,7 @@ function load({ theme = 'random', props = {}, seed = 3, width = 1280, height = 7
     document: { createElement: () => { const c = logCanvas(); made.push(c); return c; } },
     window: { addEventListener: (k, f) => { on[k] = [...(on[k] ?? []), f]; } },
     globals: { performance: { now: () => 0 }, requestAnimationFrame: f => { next = f; } },
-    expose: 'window.__in = { scene, sceneOf, shownTheme, lineInk, dojoPanes, repaint, shownScenes, headFillAt: (x, y) => headFillAt(shownScenes(), x, y), fx, get S() { return S; } };',
+    expose: 'window.__in = { scene, sceneOf, shownTheme, lineInk, dojoPanes, repaint, shownScenes, fx, get S() { return S; } };',
     properties: { backgroundtheme: v(theme), reducemotion: v(false), ...props },
   });
   const inner = window.__in;
@@ -46,8 +46,9 @@ function load({ theme = 'random', props = {}, seed = 3, width = 1280, height = 7
     held: () => made.filter(c => c.width > 0),
   };
 }
-// The whole-screen copies drawn (the crowd's groups are not as high), each with its alpha
-const backdrops = (w, log) => log.filter(e => e.k === 'drawImage' && e.a.length === 5 && e.a[4] === w.window.innerHeight).map(e => ({ img: e.a[0], alpha: e.globalAlpha }));
+// The whole-screen copies drawn (the crowd's groups are not as high), each with its alpha; not those
+// clipped to the heads (#1133)
+const backdrops = (w, log) => log.filter(e => e.k === 'drawImage' && e.a.length === 5 && e.a[4] === w.window.innerHeight && !e.clipped).map(e => ({ img: e.a[0], alpha: e.globalAlpha }));
 
 // ---------- Which scene ----------
 test('every scene stays three rounds, none follows itself, and each comes up in every 15 rounds (#1031)', () => {
@@ -129,7 +130,7 @@ test('the new scene fades in over the first half second of its round, and then o
 test('what is drawn after the backdrop is not faded with it (#1031)', () => {
   const w = load();
   w.fade('dojo', 'comic', 0.4);
-  const log = w.draw(), after = log.slice(log.findLastIndex(e => e.k === 'drawImage' && e.a[4] === 720) + 1);
+  const log = w.draw(), after = log.slice(log.findLastIndex(e => e.k === 'drawImage' && e.a[4] === 720 && !e.clipped) + 1);
   assert.equal(after[0].globalAlpha, 0.035, 'the floor band');
 });
 
@@ -137,7 +138,7 @@ test('the arena fades with its crowd as one picture, in and out (#1031)', () => 
   for (const [old, to, share, cover] of [['dojo', 'arena', 0.25, 0.75], ['arena', 'dojo', 0.25, 0.25]]) {
     const w = load();
     w.fade(old, to, share);
-    const drawn = w.draw().filter(e => e.k === 'drawImage' && e.a.length === 5);
+    const drawn = w.draw().filter(e => e.k === 'drawImage' && e.a.length === 5 && !e.clipped);
     // The arena, its six groups, all opaque, and the other scene over them
     assert.equal(drawn.length, 8);
     assert.deepEqual(drawn.map(e => e.globalAlpha), [1, 1, 1, 1, 1, 1, 1, cover], old + ' to ' + to);
@@ -212,21 +213,6 @@ test('the scene that covers more of the screen is the one the inks go by (#1031)
     assert.equal(w.inner.shownTheme(), theme, 'at ' + share);
     assert.equal(w.inner.lineInk(), want, 'at ' + share);
   }
-});
-
-test('a head is filled with the two backdrops behind it, mixed as they show (#1031)', () => {
-  const w = load();
-  w.game.bg.now = () => new Date(2026, 0, 1, 12, 0);
-  const at = (old, to, share, x = 300, y = 100) => { w.fade(old, to, share); w.draw(); return w.inner.headFillAt(x, y); };
-  assert.equal(at('dojo', 'comic', 1), '#16141d');
-  assert.equal(at('dojo', 'comic', 0), '#1a1510');
-  assert.equal(at('dojo', 'comic', 0.5), '#181517');
-  // Drawn in the other order, mixed the same
-  assert.equal(at('arena', 'dojo', 0.25), at('dojo', 'arena', 0.75));
-  // Day and night at the head's own place
-  const sky = at('dojo', 'daynight', 1), low = at('dojo', 'daynight', 1, 300, 300);
-  assert.notEqual(sky, low);
-  assert.notEqual(at('dojo', 'daynight', 0.5), at('dojo', 'daynight', 0.5, 300, 300));
 });
 
 test('rain stays behind the Dojo\'s windows and fades over the rest of the screen (#1031)', () => {

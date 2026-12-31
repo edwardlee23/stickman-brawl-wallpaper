@@ -208,8 +208,9 @@ function headFills(w) {
   return out;
 }
 
-test('heads are filled with a color close to each theme\'s backdrop (#128)', () => {
-  const want = { plain: '#111318', dojo: '#1a1510', rooftop: '#0b1020', comic: '#16141d', arena: '#0b0f1e' };
+// What a drawn theme lays over it is in head-backdrop-1133.test.mjs
+test('heads are filled first with the color the screen is (#128)', () => {
+  const want = { plain: '#111318', dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12', arena: '#0c0d12' };
   for (const [theme, col] of Object.entries(want)) {
     const w = load();
     w.we.applyUserProperties({ backgroundtheme: { value: theme } });
@@ -218,67 +219,6 @@ test('heads are filled with a color close to each theme\'s backdrop (#128)', () 
     assert.ok(fills.length >= 2, theme + ': no head was filled');
     for (const f of fills) assert.equal(f, col, theme);
   }
-});
-
-// The color the Day and night backdrop cache painted at (px, py): the last flat fill under it,
-// leaving out lit windows and stars, or 'sky' where the last fill there is the gradient
-function backdropAt(log, px, py) {
-  let style = null, under = null;
-  for (const [k, ...a] of log) {
-    if (k === '=fillStyle') style = a[0];
-    else if (k === 'fillRect' && style !== '#3a3420' && style !== '#5a6078') {
-      const [x, y, rw, rh] = a;
-      if (px >= x && px < x + rw && py >= y && py < y + rh) under = typeof style === 'string' ? style : 'sky';
-    }
-  }
-  return under;
-}
-// The heads drawn in a frame's log of the screen, S pixels a unit, as { x, y, col } in pixels, without
-// those whose center is off the canvas, where the backdrop has no color (a wall runner's, #831)
-function headsOn(screen, S, width, height) {
-  const out = [];
-  for (let i = 0; i + 2 < screen.length; i++) {
-    const [a, b, c] = screen.slice(i, i + 3), x = a[1] * S, y = a[2] * S;
-    if (a[0] === 'arc' && b[0] === '=fillStyle' && c[0] === 'fill' && x >= 0 && x < width && y >= 0 && y < height) out.push({ x, y, col: b[1] });
-  }
-  return out;
-}
-const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-
-test('Day and night fills each head with the backdrop behind it: skyline, floor or sky, in every phase (#497)', () => {
-  for (const [width, height] of [[1920, 1080], [1080, 1920], [1280, 1024]]) {
-    for (const [hour, phase] of [[6, 'dawn'], [12, 'day'], [19, 'dusk'], [23, 'night']]) {
-      const w = load({ width, height });
-      w.game.bg.now = () => new Date(2026, 0, 1, hour, 0);
-      w.we.applyUserProperties({ backgroundtheme: { value: 'daynight' } });
-      const cache = () => w.made.find(c => c.log.length);
-      const S = width / w.game.worldW;
-      const stops = w.game.bg.SKY[phase].map(rgb);
-      let heads = 0;
-      for (let n = 0; n < 40; n++) {
-        w.frame();
-        for (const { x, y, col } of headsOn(w.screen, S, width, height)) {
-          heads++;
-          const want = backdropAt(cache().log, x, y), at = `${width}x${height} ${phase}`;
-          if (want !== 'sky') { assert.equal(col, want, at); continue; }
-          // Over the sky: a color of the sky's own gradient
-          assert.match(col, /^#[0-9a-f]{6}$/, at);
-          rgb(col).forEach((v, ch) => {
-            const vs = stops.map(s => s[ch]);
-            assert.ok(v >= Math.min(...vs) && v <= Math.max(...vs), `${at}: ${col} is not a ${phase} sky color`);
-          });
-        }
-      }
-      assert.ok(heads > 0, 'no head was filled');
-    }
-  }
-});
-
-test('a head with its center off the canvas is not looked up, and one just inside is (#831)', () => {
-  const head = (x, y) => [['arc', x, y, 8, 0, 7], ['=fillStyle', '#2d4357'], ['fill']];
-  const at = (x, y) => headsOn(head(x, y), 2, 1080, 1920).length;
-  assert.deepEqual([at(-1, 300), at(541, 300), at(200, -1), at(200, 961)], [0, 0, 0, 0]);
-  assert.deepEqual([at(1, 300), at(539, 300)], [1, 1]);
 });
 
 test('switching back to Plain releases the background cache (#129)', () => {
