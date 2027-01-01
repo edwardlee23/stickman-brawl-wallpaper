@@ -114,6 +114,7 @@ function shotProblems(shot) {
     if (s.launched !== undefined && !(Number.isInteger(s.launched) && s.launched > 0 && (shot.clicks || shot.drag))) out.push(name + ': shows: launched needs clicks or a drag, and a count');
     if (s.ko !== undefined && s.ko !== true) out.push(name + ': shows: ko is true or left out');
     if (s.replay !== undefined && !(s.replay === true && shot.props?.knockoutreplay?.value === true)) out.push(name + ': shows: replay is true, with knockoutreplay on, or left out');
+    if (s.drift !== undefined && !(s.drift.length && s.drift.every(a => a === 'x' || a === 'y') && shot.props?.movingplatforms?.value === true)) out.push(name + ': shows: drift lists x, y or both, with movingplatforms on');
   }
   for (const [t] of [...(shot.clicks || []), ...(shot.drag || [])]) {
     if (!shot.secs || !(t >= 0 && t < shot.secs)) out.push(name + ': a press, a drag or a release at ' + t + ' s is outside the ' + (shot.secs || 0) + ' s clip');
@@ -151,7 +152,11 @@ test('the shot check catches the changes #468 names', () => {
   noFx.shows = { fx: ['sparkle'] };
   const noReplay = shot('slow-motion');
   noReplay.shows = { ko: true, replay: true };
-  for (const bad of [noReplay, dayNight, backgrounds, click, slow, music, fractional, sword, noLead, stillShows, noMove, noFx]) {
+  const noAxis = shot('moving-platforms');
+  noAxis.shows = { drift: ['z'] };
+  const noDrift = shot('platforms');
+  noDrift.shows = { drift: ['x'] };
+  for (const bad of [noAxis, noDrift, noReplay, dayNight, backgrounds, click, slow, music, fractional, sword, noLead, stillShows, noMove, noFx]) {
     assert.notDeepEqual(shotProblems(bad), [], bad.name + ' passes the check');
   }
 });
@@ -177,16 +182,16 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'click-blast': { launched: 1 },
     'drag-throw': { launched: 1 },
     platforms: { hops: 3 },
+    'moving-platforms': { drift: ['x', 'y'] },
     props: { fx: ['planks'] },
     weather: { moves: ['fireball'] },
     tournament: { ko: true },
     arena: { ko: true },
     'knockout-replay': { ko: true, replay: true },
   };
-  // GIFs whose caption names nothing shows can check: no move, effect, item, launch, knockout or hop
-  // (#683). Each one moved here needs a reason
+  // GIFs whose caption names nothing shows can check: no move, effect, item, launch, knockout, hop
+  // or drift (#683). Each one moved here needs a reason
   const nothing = {
-    'moving-platforms': 'ledges drifting: they move in every frame',
     ladder: 'two fight while the rest cheer: the cheer is a pose, in every frame',
     music: 'lines glowing on each beat: the recorder feeds the beat',
   };

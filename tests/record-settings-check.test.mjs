@@ -3,7 +3,10 @@
 // recorder; these checks cover the parts that decide what to wait for and what is missing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startEvent, firstEvent, watchClip, shortfall, parseArgs } from '../scripts/record-settings.mjs';
+import { loadMain } from './load-main.mjs';
+import { exposeFighters, fixedClock, pageQuery, FPS } from '../scripts/record-demo.mjs';
+import { startEvent, firstEvent, startFrameAt, setUpPage, watchClip, shortfall, parseArgs } from '../scripts/record-settings.mjs';
+import { SHOTS } from '../scripts/settings-shots.mjs';
 
 // A stand-in for the page: each step drops the next of drops (an item kind, or null for none)
 // and runs the fighters' updates
@@ -47,6 +50,8 @@ test('the check lists each event a clip names that did not happen (#466)', () =>
   assert.deepEqual(shortfall({ replay: true }, seen), ['no replay']);
   assert.deepEqual(shortfall({ hops: 2 }, { hops: 1 }), ['1 hops from ledge to ledge, not at least 2']);
   assert.deepEqual(shortfall({ hops: 2 }, { hops: 2 }), []);
+  assert.deepEqual(shortfall({ drift: ['x', 'y'] }, { drift: ['y'] }), ['no ledge drifts on x with a fighter on it']);
+  assert.deepEqual(shortfall({ drift: ['x', 'y'] }, { drift: ['y', 'x'] }), []);
   assert.deepEqual(shortfall({ moves: ['ice'], fx: ['focus'], item: 'staff' }, seen), []);
   assert.deepEqual(shortfall(undefined, seen), []);
 });
@@ -63,7 +68,7 @@ test('the clip watcher notes what starts in the clip, not what was there before 
   win.__fighters = () => [f];
   win.__stickmanBrawl.fx.push({ type: 'focus' });
   assert.deepEqual(watchClip([3, []], win),
-    { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false, replay: false, hops: 0 });
+    { moves: ['fireball'], fx: ['flash'], drops: ['boomerang'], pickups: ['boomerang'], launched: 0, ko: false, replay: false, hops: 0, drift: [] });
 });
 
 test('the clip watcher leaves out a move under way, an item held and one lying there since before the clip (#969)', () => {
@@ -104,6 +109,49 @@ test('the clip watcher counts the times a fighter goes from one ledge to another
   assert.equal(hops([A, null, null, B, B, null, A]), 2);
   assert.equal(hops([FLOOR, null, A, null, FLOOR, null, B]), 0);
   assert.equal(hops([A, null, A]), 0);
+});
+
+test('the clip watcher notes the axes a ledge drifts on far enough to see with a fighter on it (#1148)', () => {
+  // One ledge, moved by step on its axis each frame, and a fighter that rides it in the frames rides(i) says
+  const axes = (axis, step, rides = () => true, each = () => {}) => {
+    const p = { x0: 100, x1: 300, y: 400, ox: 0, oy: 0, drift: { axis } };
+    const f = { alive: true, state: 'idle', z: 0, aloft: () => false }, win = page([], [f]);
+    Object.assign(win.__stickmanBrawl, { groundY: () => 500, platforms: [p] });
+    const place = i => { f.x = p.x0 + 50; f.alt = rides(i) ? 500 - p.y : 0; };
+    let n = 0;
+    place(0);
+    win.__step = () => {
+      n++;
+      if (axis === 'x') { p.x0 += step; p.x1 += step; p.ox += step; } else { p.y += step; p.oy += step; }
+      each(n, p);
+      place(n);
+    };
+    return watchClip([40, []], win).drift;
+  };
+  assert.deepEqual(axes('x', 0.9), ['x']);
+  assert.deepEqual(axes('x', -0.9), ['x']);
+  assert.deepEqual(axes('y', -0.9), ['y']);
+  assert.deepEqual(axes('y', 0.1), [], 'too little to see');
+  assert.deepEqual(axes('x', 0.9, () => false), [], 'nobody on it');
+  assert.deepEqual(axes('x', 0.9, i => i < 10), [], 'its rider left before it had gone far');
+  // A new round puts the ledge back where it is laid out and deals it a new drift: that jump is no drift
+  assert.deepEqual(axes('x', 0.5, undefined, (i, p) => { if (i === 30) { p.x0 -= 100; p.x1 -= 100; p.ox -= 100; p.drift = { axis: 'x' }; } }), []);
+});
+
+test('--check reports the moving-platforms picture with a seed whose ledges go only up and down (#1148)', () => {
+  const shot = SHOTS.find(s => s.name === 'moving-platforms');
+  const missing = seed => {
+    const { window } = loadMain({
+      search: pageQuery(shot.query + '&sound=0', seed), random: null,
+      prelude: fixedClock() + '\nglobalThis.requestAnimationFrame = cb => window.requestAnimationFrame(cb);',
+      globals: { performance: { now: () => 0 } }, patch: exposeFighters,
+    });
+    setUpPage([shot.props, false, FPS], window);
+    for (let i = 0, n = startFrameAt(shot, null); i < n; i++) window.__step();
+    return shortfall(shot.shows, watchClip([shot.secs * FPS, []], window));
+  };
+  assert.deepEqual(missing(shot.seed), []);
+  assert.ok(missing(5).includes('no ledge drifts on x with a fighter on it'));
 });
 
 test('--check takes the same picture names as a recording', () => {

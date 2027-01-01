@@ -22,7 +22,8 @@
 //             start), fx (effect types drawn), item (a kind that drops and is picked up),
 //             launched (at least this many fighters launched by the clicks or the drag), ko (a knockout),
 //             replay (a knockout replay that starts to play), hops (at least this many times a
-//             fighter goes from one ledge to another)
+//             fighter goes from one ledge to another), drift (the axes, x and y, that ledges drift on
+//             far enough to see with a fighter on them)
 //   tiles     several pictures side by side (2 or 4, 4 as a 2 x 2 grid), each with its own
 //             fields over the shared ones
 // A still is 640 x 360 (each tile of a grid too); a GIF 480 x 270.
@@ -92,7 +93,8 @@ export const SHOTS = [
   { name: 'items', seed: 162, query: '?count=4&mode=ffa', item: { kind: 'bomb', lead: 0.3 }, secs: 5, props: { items: v(true) },
     shows: { item: 'bomb', moves: ['bomb'] } },
   { name: 'platforms', seed: 28, query: '?count=6&mode=ffa', skip: 14, secs: 5, props: { platforms: v(true) }, shows: { hops: 3 } },
-  { name: 'moving-platforms', seed: 5, query: '?count=6&mode=ffa', skip: 4, secs: 5, props: { platforms: v(true), movingplatforms: v(true) } },
+  { name: 'moving-platforms', seed: 155, query: '?count=6&mode=ffa', skip: 4, secs: 5, props: { platforms: v(true), movingplatforms: v(true) },
+    shows: { drift: ['x', 'y'] } },
   { name: 'props', seed: 4, query: '?count=6&mode=ffa', skip: 6, secs: 5, props: { props: v(true), platforms: v(true) },
     shows: { fx: ['planks'] } },
   { name: 'weather', seed: 8, query: '?count=4&mode=ffa', skip: 2, secs: 5, props: { ...ALL_STYLES_OFF, stylemagic: v(true), weather: v('rain') },
