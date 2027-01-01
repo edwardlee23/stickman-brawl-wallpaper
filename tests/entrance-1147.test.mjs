@@ -497,6 +497,25 @@ test('each kind cut short at any step is painted with no negative radius or alph
   }
 });
 
+test('one that acts in the very step its entrance ends is drawn in full, with Reduce motion on too (#1161)', () => {
+  for (const reduce of [true, false]) {
+    const { game, step, IN } = startTen({ properties: { reducemotion: v(reduce) } });
+    game.fighters.forEach((_, k) => {
+      game.newRound();
+      const f = game.fighters[k];
+      step(20);
+      const { kind } = f.entrance;
+      f.entrance = { ...f.entrance, t: IN.SECS[kind] - 1e-9 };   // As the sum of its steps leaves it at times: one more goes past the end
+      f.setState('hit'); f.dur = 1;
+      for (let i = 0; i < 8; i++) {
+        step();
+        assert.ok(Math.abs(f.shown - 1) < 1e-9, kind + ', ' + i + ' steps on: drawn at ' + f.shown);
+        assert.doesNotThrow(() => game.render(), kind);
+      }
+    });
+  }
+});
+
 test('the tests\' canvas refuses what a browser\'s does', () => {
   const c = loadMain({ canvas: { width: 0, height: 0, style: {}, getContext: stubContext } }).canvas.getContext('2d');
   c.arc(0, 0, 0, 0, 1); c.ellipse(0, 0, 0, 0, 0, 0, 1); c.globalAlpha = 0; c.globalAlpha = 1;
