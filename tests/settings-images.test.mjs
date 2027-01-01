@@ -170,7 +170,7 @@ test('each GIF whose caption names an event lists it in shows, for --check (#466
     'styles-super': { moves: ['blast', 'wallrun', 'slam'] },
     'styles-magic': { moves: ['fireball', 'ice', 'whirlwind', 'spikes'], fx: ['wind', 'spike'] },
     'styles-ninjutsu': { moves: ['shuriken', 'clones', 'chain', 'flash'], fx: ['chain', 'slash'] },
-    'signature-styles': { moves: ['lightning', 'beam', 'smoke', 'hook'] },
+    'signature-styles': { moves: ['slam', 'ice', 'chain', 'hook'] },
     'reduce-motion-off': { fx: ['flash'] },
     'slow-motion': { ko: true },
     items: { item: 'bomb', moves: ['bomb'] },
