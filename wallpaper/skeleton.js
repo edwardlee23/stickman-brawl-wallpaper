@@ -65,6 +65,12 @@ const RUN = P({ t: 0.35, lF: 0.6, kF: -0.8, lB: -0.5, kB: -0.6, aF: 0.9, eF: 1.3
 const CALL = P({ t: -0.1, aF: 2.95, eF: 0.1, aB: 0.9, eB: 1.6 });              // Front arm raised to call down lightning
 const FLING = P({ t: -0.15, aF: -0.3, eF: 1.2, aB: 0.6, eB: 1.8, lF: 0.6, kF: -0.4 });  // Front hand drawn back to throw
 const SEAL = P({ t: 0.05, aF: 1.0, eF: 2.4, aB: 1.1, eB: 2.3 });              // Hands together in a seal
+const HAUL = P({ t: -0.4, aF: 1.5, eF: 0.5, aB: 1.2, eB: 1.3, lF: 0.85, kF: -0.35, lB: -0.35, kB: -0.7 });   // Leaning back on a chain it pulls in
+const DRAGGED = P({ t: 0.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.4, lF: 0.1, kF: -0.5, lB: -0.6, kB: -0.7 });   // Pulled by the chest, arms and legs behind
+const POUND = P({ t: 1.15, aF: 0.3, eF: 0, aB: -1.1, eB: 0.6, lF: 1.35, kF: -2.0, lB: 0, kB: -1.7 });   // A fist on the ground
+const SPRING = P({ t: 0.95, aF: -0.9, eF: 0.3, aB: -1.2, eB: 0.3, lF: 1.3, kF: -1.8, lB: -0.5, kB: -1.0 });   // Low, about to dash through an enemy
+const DASH = P({ t: 1.1, aF: -0.9, eF: 0.1, aB: -1.3, eB: 0.1, lF: 1.2, kF: -1.2, lB: -0.9, kB: -0.3 });
+const CUT = P({ t: 0.7, aF: 1.75, eF: 0, aB: -1.3, eB: 0.2, lF: 1.15, kF: -1.3, lB: -0.95, kB: -0.1 });   // Past it, the hand that struck held out
 const WARD = P({ t: 0.05, aF: 1.6, eF: 0.25, aB: 1.3, eB: 2.4, lF: 0.5, kF: -0.4 });  // Open palm held out for a shield
 
 function limb(J, n1, n2, o, a, b, l1, l2) {
@@ -115,5 +121,5 @@ function walkPose(p, phase, sp) {
 export {
   L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, DOUBLED, BLOCK, DOWN, SWEPT, CROUCH, VICTORY,
   VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, turnedPose, LAID, HANG, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
-  RUN, CALL, FLING, SEAL, WARD, armTo, fk, WALK, walkPose
+  RUN, CALL, FLING, SEAL, HAUL, DRAGGED, POUND, SPRING, DASH, CUT, WARD, armTo, fk, WALK, walkPose
 };

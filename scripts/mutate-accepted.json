@@ -55,7 +55,7 @@
   },
   {
     "file": "fighter.js",
-    "line": "this.tumbleOn(0, 0, true);",
+    "line": "slip(vx = 0, va = 0) {",
     "change": "0 -> 1",
     "reason": "A speed of 1 a second, which nobody sees, in a body let go of."
   },
@@ -91,7 +91,7 @@
   },
   {
     "file": "hits.js",
-    "line": "this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose); this.md.held = e;",
+    "line": "this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose);",
     "change": "remove this.from = clonePose(this.pose)",
     "reason": "The lift would start from the pose of the wind-up instead, and the ease (ease.js) carries the body over the difference."
   },

@@ -199,15 +199,19 @@ const SUPER = [
 ];
 // Elemental spells. The shield is never picked as an attack: a fighter raises it when warned of a hit.
 const MAGIC = [
-  { id: 'fireball', type: 'fireball', range: [90, 9999], w: 2.5, air: true, dmg: 10, speed: 430 },
-  { id: 'lightning', type: 'lightning', range: [120, 9999], w: 2, dmg: 14 },
-  { id: 'ice', type: 'ice', range: [80, 9999], w: 2.5, air: true, dmg: 5, speed: 720 },
+  { id: 'fireball', type: 'fireball', range: [90, 9999], w: 1.8, air: true, dmg: 10, speed: 430 },
+  { id: 'lightning', type: 'lightning', range: [120, 9999], w: 1.4, dmg: 14 },
+  { id: 'ice', type: 'ice', range: [80, 9999], w: 1.8, air: true, dmg: 5, speed: 720 },
+  { id: 'whirlwind', type: 'whirlwind', range: [70, 400], w: 1, dmg: 9, speed: 380 },
+  { id: 'spikes', type: 'spikes', range: [60, 340], w: 1, dmg: 11 },
   { id: 'shield', type: 'shield', range: [0, 9999], w: 0, reactive: true },
 ];
 // Ninja techniques. Smoke escape and substitution are reactions to a warned attack, never picked as attacks.
 const NINJA = [
-  { id: 'shuriken', type: 'shuriken', range: [80, 9999], w: 2.5, air: true, dmg: 3, speed: 620 },
-  { id: 'clones', type: 'clones', range: [40, 220], w: 2, dmg: 5 },
+  { id: 'shuriken', type: 'shuriken', range: [80, 9999], w: 1.5, air: true, dmg: 3, speed: 620 },
+  { id: 'clones', type: 'clones', range: [40, 220], w: 1.2, dmg: 5 },
+  { id: 'chain', type: 'chain', range: [80, 290], w: 1, dmg: 3, speed: 760, kick: 9 },   // dmg as it catches; kick, the kick that ends it
+  { id: 'flash', type: 'flash', range: [50, 260], w: 0.8, dmg: 10, speed: 1100 },
   { id: 'smoke', type: 'smoke', range: [0, 9999], w: 0, reactive: true },
   { id: 'substitute', type: 'substitute', range: [0, 9999], w: 0, reactive: true },
 ];
@@ -244,7 +248,7 @@ for (const m of MOVES) {
 for (const m of SUPER) { m.style = 'super'; MOVE_BY[m.id] = m; }
 for (const m of MAGIC) { m.style = 'magic'; MOVE_BY[m.id] = m; }
 for (const m of NINJA) { m.style = 'ninjutsu'; MOVE_BY[m.id] = m; }
-const ELEMENT = { fire: '#ff8a3d', ice: '#9fe8ff', bolt: '#fff3a0', star: '#d8dde6' };
+const ELEMENT = { fire: '#ff8a3d', ice: '#9fe8ff', bolt: '#fff3a0', star: '#d8dde6', wind: '#bff0e0', stone: '#a89a8c', chain: '#c3c9d4' };
 const SMOKE = 'rgba(190,190,200,0.55)', WOOD = '#a0703f';
 
 export {

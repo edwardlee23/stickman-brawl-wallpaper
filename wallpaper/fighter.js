@@ -47,7 +47,7 @@ function lerpVia(a, via, b, u, out) {
 const WHIRL = [0.2, 0.65];
 const TMP = clonePose(GUARD);
 // Attacks a dodge steps aside from in depth instead of backing off (#416)
-const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']);
+const SIDESTEP = new Set(['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones', 'whirlwind', 'spikes', 'chain', 'flash']);
 // ---------- State changes (#628) ----------
 // Every change of a fighter's state goes through Fighter.setState, which starts the new state as
 // STATE_ENTER says, and every end of a move goes through Fighter.clearMove, which resets what
@@ -635,7 +635,11 @@ class Fighter extends HittingBody {
       // A beam warns BEAM_WARN before it fires, so the same goes for the time until it fires
       const fly = this.move.speed ? Math.abs(e.x - this.x) / this.move.speed : this.move.type === 'beam' ? BEAM_WARN : 0;
       const r = rand(0, 1), guard = !grab && !unguardable;
-      if (guard && r < 0.25) {
+      if (R.jumped && r < 0.12) {
+        // What comes out of the ground is jumped over, and is through before it lands (#1131)
+        if (e.dash > 0) e.vx = 0;
+        e.va = rand(560, 640); e.alt += 1; e.setState('air'); e.cool = rand(0.4, 0.6);
+      } else if (guard && r < 0.25) {
         // A block ends a dash, so its speed and afterimages do not carry the blocker on (#169)
         if (e.dash > 0) e.vx = 0;
         e.setState('block'); e.dur = out + rand(0.05, 0.2) + fly;
@@ -946,9 +950,10 @@ class Fighter extends HittingBody {
     this.vx = 0; this.va = 0; this.setState('down'); this.downDur = secs;
   }
 
-  // A body held up falls out of its thrower's hands, from where it hangs and turned as it is
-  slip() {
-    this.tumbleOn(0, 0, true);
+  // A body held up falls out of its thrower's hands, from where it hangs and turned as it is, or is thrown
+  // out of a whirlwind at vx, va (#1131)
+  slip(vx = 0, va = 0) {
+    this.tumbleOn(vx, va, !va);
     this.th = null;
   }
 

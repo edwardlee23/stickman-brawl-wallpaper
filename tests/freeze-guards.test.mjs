@@ -50,7 +50,7 @@ for (const id of ['blast', 'barrage', 'rising', 'shuriken', 'fireball', 'ice', '
 test("a fighter's boomerang throw ends on its own within 1.5 s of starting", () => {
   const { game, a, e } = load();
   game.cfg.items = true;
-  Object.assign(a, { cool: 0, held: { kind: 'boomerang' } });
+  Object.assign(a, { cool: 0, held: { kind: 'boomerang' }, nextMove: game.MOVE_BY.jab });   // A strike picked with one in hand is its throw
   e.x = 550; e.W = e.joints();
   let t0 = null;
   for (let t = 0; t < 5; t += DT) {

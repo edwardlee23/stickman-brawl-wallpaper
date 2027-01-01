@@ -74,6 +74,7 @@ const SFX = {
   step: (ac, o, t, s, v) => { noise(ac, o, t, 'bandpass', 900 * v, 900 * v, 0.025, 0.1 * s, 1.5); return 0.03; },
   zap: (ac, o, t, s, v) => { noise(ac, o, t, 'highpass', 5000 * v, 1200 * v, 0.35, 0.5 * s); tone(ac, o, t, 'square', 1400 * v, 90 * v, 0.2, 0.12 * s); return 0.35; },
   freeze: (ac, o, t, s, v) => { tone(ac, o, t, 'triangle', 2600 * v, 1700 * v, 0.14, 0.18 * s); noise(ac, o, t, 'highpass', 6000 * v, 4000 * v, 0.12, 0.2 * s); return 0.14; },
+  gust: (ac, o, t, s, v) => { noise(ac, o, t, 'bandpass', 350 * v, 1100 * v, 0.5, 0.3 * s, 1.5); return 0.5; },
   toss: (ac, o, t, s, v) => { noise(ac, o, t, 'bandpass', 4500 * v, 2500 * v, 0.09, 0.2 * s, 3); return 0.1; },
   poof: (ac, o, t, s, v) => { noise(ac, o, t, 'lowpass', 1400 * v, 250 * v, 0.3, 0.45 * s); return 0.3; },
   shield: (ac, o, t, s, v) => { tone(ac, o, t, 'sine', 520 * v, 880 * v, 0.22, 0.25 * s); tone(ac, o, t, 'triangle', 1040 * v, 1760 * v, 0.18, 0.08 * s); return 0.22; },

@@ -93,10 +93,10 @@ function resize() {
   // The props slide along their surfaces once the bodies and the items are where the resize puts
   // them, so one is not slid onto a body lying there (#677) and no item is left inside one (#755)
   placeProps();
-  // A lightning mark moves as the fighters do, and the bolt falls on it, or a narrower screen leaves
+  // A lightning mark moves as the fighters do, a whirlwind and spikes too (#1131), and the bolt falls on it, or a narrower screen leaves
   // both past the wall (issue #753)
   for (const o of fx) {
-    if (o.type !== 'mark') continue;
+    if (o.type !== 'mark' && o.type !== 'wind' && o.type !== 'spike') continue;
     o.x = placeOn(FLOOR, ladder && oldW > 0 ? o.x * worldW / oldW : o.x);
   }
   // A crack in the right wall moves with that wall, or it floats mid-screen (issue #388), and so

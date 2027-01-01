@@ -20,7 +20,7 @@ function throwAt(gap) {
   Object.assign(a, { x: 300, z: 50, alt: 0, vx: 0, vz: 0, facing: 1, state: 'idle', cool: 0, retarget: 99, target: e, hp: 100 });
   Object.assign(e, { x: 300 + gap, z: 50, alt: 0, vx: 0, vz: 0, facing: -1, state: 'hit', st: 0, dur: 99, hp: 100, cool: 99, target: a });
   a.W = a.joints(); e.W = e.joints();
-  a.held = { kind: 'boomerang' };
+  a.held = { kind: 'boomerang' }; a.nextMove = game.MOVE_BY.jab;   // A strike picked with one in hand is its throw
   let s = null;
   for (let t = 0; t < 4; t += 1 / 60) {
     if (!s) a.x = 300;

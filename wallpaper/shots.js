@@ -18,6 +18,8 @@ const shotLife = vx => Math.max(3, (worldW + 40) / Math.max(1, Math.abs(vx)));
 function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i];
+    // A chain is only as long as it is, and flies on for no one once its thrower has let go (#1131)
+    if (s.kind === 'chain' && (s.life <= dt || s.owner.md?.shot !== s)) { shots.splice(i, 1); continue; }
     if (s.kind === 'boomerang') steerBoomerang(s, dt);
     const P0 = { x: s.x, y: s.y };   // Sweep from the last position so a fast blast can't skip a body
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
@@ -65,9 +67,11 @@ function hitBody(s, { e, zone }) {
   let o;
   if (s.kind === 'fire') o = { dmg, launch: { vx: dir * 420, va: 300 }, big: true };
   else if (s.kind === 'ice') o = { dmg, freeze: 1.1 };
+  else if (s.kind === 'chain') o = { dmg, hold: true };
   else o = e.aloft() || rand(0, 1) < 0.25 ? { dmg, launch: { vx: dir * 280, va: 200 } } : { dmg, hold: true };
   if (s.fan) o.fan = s.fan;
   e.takeHit({ facing: dir, owner: s.owner }, s.m, zone, { x: s.x, y: s.y }, o);
+  if (s.kind === 'chain' && s.owner.move === s.m) s.owner.hookOn(e);
   if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: s.y + 10, dur: 0.5 });
 }
 // Whether more shots of fan are still coming at f: one still being fired, or one in flight towards it.
@@ -105,6 +109,12 @@ function drawShot(s) {
     return;
   }
   if (s.kind === 'boomerang') { solidShot(s, 1); ctx.lineWidth = 3; ctx.lineCap = 'round'; boomerangPath(s.x, s.y, s.age * 20, 8); return; }
+  if (s.kind === 'chain') {
+    // The weight at the chain's end; the chain itself is an effect (fx_chain)
+    solidShot(s, 1); ctx.shadowBlur = glowBlur(4);
+    ctx.beginPath(); ctx.arc(s.x, s.y, 4.5, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
   if (s.kind === 'star') {
     // A spinning four-pointed star
     const a0 = s.life * 25;

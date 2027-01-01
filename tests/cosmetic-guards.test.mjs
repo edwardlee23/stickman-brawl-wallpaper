@@ -136,6 +136,8 @@ const DESIGNED = [
   "sfx('boom', x, 0.35)",   // The sumo stomp (#622)
   // A prop breaking, and a prop a small shot cracks (#625)
   "sfx('boom', p.x, 0.5)", "sfx('block', p.x, 0.5)",
+  // The whirlwind, the spikes striking and coming up, the chain thrown and pulling, the dash through (#1131)
+  "sfx('gust', x)", "sfx('boom', f.x)", "sfx('wall', x, 0.5)", "sfx('toss', f.x)", "sfx('block', c.e.x, 0.7)", "sfx('whiff', f.x, 1.5)",
 ];
 
 test('sound: main.js still makes every sound call it was designed with', () => {
