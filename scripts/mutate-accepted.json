@@ -12,6 +12,24 @@
     "reason": "Makes no difference: the first round begins before anything is drawn, and sets it."
   },
   {
+    "file": "background.js",
+    "line": "const r = head.r * dpr + 2, box = Math.ceil(2 * r);",
+    "change": "2 -> 3",
+    "reason": "Makes no difference: what is around the head in its tile is clipped away, so a pixel more of it only makes the tile larger."
+  },
+  {
+    "file": "background.js",
+    "line": "if (tw <= 0 || th <= 0) return;   // Past the right or the bottom edge",
+    "change": "0 -> 1",
+    "reason": "Makes no difference: a tile one pixel wide or high starts at the last one of the canvas, and a head whose box starts there does not reach it."
+  },
+  {
+    "file": "background.js",
+    "line": "const pixelSized = ({ canvas }, w, h) => view.z === 1 && Math.abs(canvas.width - w * dpr) < 1e-6 && Math.abs(canvas.height - h * dpr) < 1e-6;",
+    "change": "1e-6 -> 0.00000125",
+    "reason": "Makes no difference: the difference is either a rounding error far under it or a part of a pixel far over it."
+  },
+  {
     "file": "drag.js",
     "line": "f.retake();",
     "change": "remove f.retake()",

@@ -17,8 +17,8 @@ const bg = {
   BASE: { dojo: '#17120c', rooftop: '#0c0d12', comic: '#16141d', daynight: '#0c0d12', arena: '#0c0d12', picture: '#000000' },
   now: () => new Date(),   // Replaced in tests to set the clock
   builds: 0,               // Times a cache was painted, for tests
-  // The painted themes by name, as { canvas, key }: the one that shows, and in a fade of Random's the
-  // one it takes over from too; none under Plain
+  // The painted themes by name, as { canvas, key, tiles }: the one that shows, and in a fade of Random's
+  // the one it takes over from too; none under Plain. tiles: see drawTile()
   caches: new Map(),
   get canvas() { return bg.caches.get(shownTheme())?.canvas ?? null; },   // For tests
   crowd: [],               // The arena's crowd, one canvas a group, back to front; empty under any other theme
@@ -328,25 +328,52 @@ function bgLayer(canvas, w, h, paint) {
 const freeLayer = canvas => { canvas.width = canvas.height = 0; };
 // Lets go of every cache but those of the scenes given
 function dropBackground(scenes = []) {
-  for (const [theme, { canvas }] of bg.caches) {
+  for (const [theme, { canvas, tiles }] of bg.caches) {
     if (scenes.some(s => s.theme === theme)) continue;
-    freeLayer(canvas);
+    freeLayer(canvas); tiles.forEach(freeLayer);
     if (theme === 'arena') bg.crowd.splice(0).forEach(freeLayer);
     bg.caches.delete(theme);
   }
 }
-// The theme's canvas, w x h, painted by paint when it is new or its key has changed; undefined where
-// no offscreen canvas can be made
+// The theme's cache, its canvas w x h, painted by paint when it is new or its key has changed; undefined
+// where no offscreen canvas can be made
 function cached(theme, key, w, h, paint) {
   if (typeof document.createElement !== 'function') return undefined;
   const held = bg.caches.get(theme);
-  if (held?.key === key) return held.canvas;
+  if (held?.key === key) return held;
   bg.builds++;
-  const canvas = bgLayer(held?.canvas, w, h, paint);
-  bg.caches.set(theme, { canvas, key });
+  held?.tiles.forEach(freeLayer);
+  const made = { canvas: bgLayer(held?.canvas, w, h, paint), key, tiles: new Map() };
+  bg.caches.set(theme, made);
   if (theme === 'arena') for (let g = 0; g < 2 * TIERS; g++) bg.crowd[g] = bgLayer(bg.crowd[g], groupWidth(), TIER * bgUnit(), c => paintGroup(c, g));
-  return canvas;
+  return made;
 }
+// Draws the part of a cache's canvas around head on g, where the whole canvas would lie from
+// (-over, -over), pixel for pixel. Drawn through a clip, a canvas costs the graphics card by its own size, not by what
+// shows of it: 16 heads took a frame of the arena at 4K 38% longer (issue #1151). So a head is drawn from a
+// small copy of the part it is in, made when the first head comes there and kept as long as the cache. A
+// tile starts every TILE pixels and reaches one head farther, so one always holds the whole head. At
+// most the tiles cover the canvas once, with their overlaps about 1.6 times its pixels at 4K.
+const TILE = 256;
+function drawTile(g, { canvas, tiles }, head, over) {
+  // The head's box in the canvas's pixels, with what smoothing reads around it in a shake
+  const r = head.r * dpr + 2, box = Math.ceil(2 * r);
+  const from = at => Math.max(0, Math.floor(((at + over) * dpr - r) / TILE)) * TILE;
+  const x = from(head.x), y = from(head.y), key = x + ',' + y;
+  const tw = Math.min(TILE + box, canvas.width - x), th = Math.min(TILE + box, canvas.height - y);
+  if (tw <= 0 || th <= 0) return;   // Past the right or the bottom edge
+  let tile = tiles.get(key);
+  if (!tile) {
+    tile = document.createElement('canvas'); tile.width = tw; tile.height = th;
+    tile.getContext('2d').drawImage(canvas, -x, -y);
+    tiles.set(key, tile);
+  }
+  g.drawImage(tile, x / dpr - over, y / dpr - over, tw / dpr, th / dpr);
+}
+// Whether a pixel of a cache's canvas, drawn w x h, is as large as one of the screen. One drawn larger or
+// smaller (the zoom of a knockout, a screen of a fraction of a pixel) is smoothed, and a tile of it comes out a
+// shade off the whole here and there, so a head then draws the whole: that lasts a moment, or is a rare size
+const pixelSized = ({ canvas }, w, h) => view.z === 1 && Math.abs(canvas.width - w * dpr) < 1e-6 && Math.abs(canvas.height - h * dpr) < 1e-6;
 // Called from render() for any theme but Plain, after the flat fill; (ox, oy) is the screen shake
 function drawBackground(ox, oy) {
   dropBackground(shownScenes());   // Before the new one is painted, so a change of setting never holds two
@@ -361,8 +388,9 @@ function drawBackground(ox, oy) {
   if (zm || tx || ty) ctx.setTransform(dpr * z, 0, 0, dpr * z, tx * dpr, ty * dpr);
   layScenes(ctx);
 }
-// Lays the scenes that show on g, whose units are the screen's CSS pixels
-function layScenes(g) {
+// Lays the scenes that show on g, whose units are the screen's CSS pixels: all of them, or what is around
+// head, a circle { x, y, r } that g is clipped to
+function layScenes(g, head) {
   // Before the window has a real size (resize() sets both) the cache would be 0 x 0, which drawImage refuses
   if (!SW) return;
   const date = bg.now();
@@ -374,23 +402,24 @@ function layScenes(g) {
     const key = [SW, SH, dpr, S, look].join();
     const over = overhang(theme), w = SW + 2 * over, h = SH + 2 * over;
     const paint = c => (theme === 'picture' ? paintPicture(c, w, h) : bgPaint(c, theme, date));
-    const canvas = cached(theme, key, w, h, paint);
+    const cache = cached(theme, key, w, h, paint);
     g.globalAlpha = i > 0 ? share : 1;
-    if (canvas) g.drawImage(canvas, 0 - over, 0 - over, w, h);
+    if (cache && head && pixelSized(cache, w, h)) drawTile(g, cache, head, over);
+    else if (cache) g.drawImage(cache.canvas, 0 - over, 0 - over, w, h);
     else { g.translate(-over, -over); paint(g); }   // No offscreen canvas: paint every frame
     if (theme === 'arena') drawCrowd(g);
   });
   g.globalAlpha = 1;
 }
-// Lays the backdrop over what is inside the path on g, pixel for pixel as drawBackground() drew it there:
+// Lays the backdrop over what is inside the path on g, the circle r around at, pixel for pixel as drawBackground() drew it there:
 // a head hides the body behind it and shows what the fight stands before, of however many colors that is
 // (issue #1133). g has the world transform, on the screen or on a canvas moved by whole pixels (asOne).
 // No shadow: the glow of the music would be worked out for the whole picture. The path may be gone after.
-function backdropInside(g) {
+function backdropInside(g, at, r) {
   const { e, f } = g.getTransform(), k = dpr * view.z;
   g.save();
   g.clip(); g.shadowBlur = 0; g.setTransform(k, 0, 0, k, e, f);
-  layScenes(g);
+  layScenes(g, { x: at.x * S, y: at.y * S, r: r * S });
   g.restore();
 }
 

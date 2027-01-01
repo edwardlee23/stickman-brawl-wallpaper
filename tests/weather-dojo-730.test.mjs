@@ -81,8 +81,8 @@ for (const w of ['rain', 'snow']) {
 test('in a screen shake the Dojo\'s rain stays clipped to the windows where they are drawn (#730)', () => {
   // A shake moves the backdrop and the world together, so the clip moves with the panes
   const log = { panes: [], draws: [] };
-  // The backdrop's cache has a context of its own, as in a browser
-  const ctx = recorder(log), cache = recorder(log);
+  // The backdrop's cache has a context of its own, as in a browser; what is copied onto one is not log.image
+  const ctx = recorder(log), cache = recorder({ ...log });
   const offscreen = () => ({ getContext: () => cache, style: {}, width: 0, height: 0 });
   const { game, window } = loadMain({ search: '?count=2&mode=ffa', ctx, document: { createElement: offscreen },
     expose: 'window.__v = { setShake };',

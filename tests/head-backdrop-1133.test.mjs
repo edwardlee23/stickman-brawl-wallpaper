@@ -24,7 +24,7 @@ function load({ search = '?count=6&mode=ffa&seed=1', width = 1920, height = 1080
   });
   game.bg.now = () => new Date(2026, 0, 1, hour);
   window.wallpaperPropertyListener.applyUserProperties({ backgroundtheme: v('daynight'), reducemotion: v(false), ...props });
-  const clear = () => { screen.log.length = 0; for (const c of made) if (c !== game.bg.canvas) c.log.length = 0; };
+  const clear = () => { screen.log.length = 0; for (const c of made) if (c !== game.bg.canvas && !tileOf(game, c)) c.log.length = 0; };
   return {
     game, window, screen, made, on, inner: window.__in,
     draw: () => { clear(); game.render(); return screen.log.slice(); },
@@ -45,6 +45,23 @@ function headsIn(log, R) {
   });
   return heads;
 }
+// The cache a canvas is a tile of (issue #1151), if it is one
+const tileOf = (game, c) => [...game.bg.caches.values()].find(h => [...h.tiles?.values() ?? []].includes(c));
+// A copy of a tile in the head h as the copy of its whole canvas that it stands for; any other as it is. The
+// tile is a cut of that canvas, pixel for pixel, with all of the head in it that is on the canvas
+function wholeOf(w, h, e) {
+  const cache = tileOf(w.game, e.a[0]);
+  if (!cache) return e;
+  const { canvas } = cache, [tile, x, y, tw, th] = e.a, cuts = tile.log.filter(c => c.k === 'drawImage');
+  assert.equal(cuts.length, 1, 'a tile painted again');
+  const [from, cx, cy, ...size] = cuts[0].a, kx = tile.width / tw, ky = tile.height / th, S = w.inner.S, r = (w.game.L.head * S) + 1 / kx;
+  assert.ok(from === canvas && size.length === 0 && Number.isInteger(cx) && Number.isInteger(cy), 'not a cut of the backdrop');
+  assert.ok(cx <= 0 && cy <= 0 && tile.width - cx <= canvas.width && tile.height - cy <= canvas.height, 'a tile past the backdrop');
+  assert.ok((x <= h.x * S - r || cx === 0) && (y <= h.y * S - r || cy === 0), 'the head is cut at its left or top');
+  assert.ok((x + tw >= h.x * S + r || tile.width - cx === canvas.width) && (y + th >= h.y * S + r || tile.height - cy === canvas.height), 'the head is cut at its right or bottom');
+  const px = n => Math.round(n * 1e6) / 1e6 + 0;
+  return { ...e, a: [canvas, px(x + cx / kx), px(y + cy / ky), px(canvas.width / kx), px(canvas.height / ky)] };
+}
 // The copies the backdrop is made of on the screen: all before anything else but the first fill
 const backdropOf = log => { const out = []; for (const e of log.slice(1)) { if (e.k !== 'drawImage') break; out.push(e); } return out; };
 // What is told of a copy: its canvas by its place in the list back, as a failure would print a whole canvas
@@ -57,6 +74,7 @@ function checkHeads(w, log, name) {
   assert.ok(back.length, name + ': no backdrop');
   for (const [k, c] of [log, ...w.made.map(m => m.log)].entries()) for (const h of headsIn(c, R)) {
     seen[k ? 1 : 0]++;
+    h.over = h.over.map(e => wholeOf(w, h, e));
     assert.deepEqual(h.over.map(laid(back)), back.map(laid(back)), name + ': not the backdrop in the head');
     h.over.forEach((e, i) => {
       assert.equal(e.shadowBlur, 0, name + ': a shadow of the backdrop');
@@ -173,4 +191,95 @@ test('on Plain a head is the Background color alone (#1133)', () => {
   const heads = headsIn(w.draw(), w.game.L.head);
   assert.ok(heads.length >= 6);
   for (const h of heads) assert.deepEqual([h.fill, h.over.length], ['#111318', 0]);
+});
+
+// ---------- What it costs (issue #1151) ----------
+// Drawn through a clip, a canvas costs the graphics card by its own size, so a head is drawn from a tile
+const tilesOf = w => [...w.game.bg.caches.values()].flatMap(c => [...c.tiles.values()]);
+// Moves a fighter's head, as it is drawn, to (x, y) in screen pixels, and draws that frame
+function headAt(w, x, y) {
+  const f = w.game.fighters[0], S = w.inner.S, { head } = f.V, at = { ...head };
+  Object.assign(head, { x: x / S, y: y / S });
+  const log = w.draw();
+  Object.assign(head, at);
+  return log;
+}
+
+test('no head copies a canvas of the screen\'s size: 4K, every theme (#1151)', () => {
+  for (const [theme, more] of Object.entries(themes)) {
+    const w = load({ width: 3840, height: 2160, props: { backgroundtheme: v(theme), ...more } });
+    w.frame();
+    const back = w.game.bg.canvas, heads = headsIn(w.draw(), w.game.L.head);
+    assert.ok(heads.length >= 6);
+    for (const h of heads) {
+      assert.ok(h.over.length > 0 && h.over.every(e => e.a[0] !== back), theme + ': the whole backdrop in a head');
+      assert.ok(h.over[0].a[0].width < 400 && h.over[0].a[0].height < 400, theme + ': a large tile');
+    }
+  }
+});
+
+test('a tile is cut once, and heads near each other share it (#1151)', () => {
+  const w = load({ props: { backgroundtheme: v('dojo') } });
+  w.frame();
+  headAt(w, 300, 300);
+  const made = w.made.length, tiles = tilesOf(w).length;
+  headAt(w, 300, 300); headAt(w, 340, 330);
+  assert.deepEqual([w.made.length, tilesOf(w).length], [made, tiles]);
+  headAt(w, 900, 300);
+  assert.equal(tilesOf(w).length, tiles + 1);
+});
+
+test('a head shows the backdrop on a tile\'s seam, at every edge of the screen and past it (#1151)', () => {
+  for (const props of [{ backgroundtheme: v('dojo') }, { backgroundtheme: v('picture'), ...themes.picture }]) {
+    const w = load({ width: 1368, height: 768, props });
+    w.window.devicePixelRatio = 1.25; w.on.resize();
+    w.frame();
+    assert.deepEqual([w.game.bg.canvas.width >= 1710, tilesOf(w).length > 0], [true, true]);
+    for (const x of [-5, 0, 3, 204, 205, 409, 700, 1360, 1368, 1373]) for (const y of [-5, 0, 204, 410, 765, 768]) checkHeads(w, headAt(w, x, y), x + ', ' + y);
+    // Past the right or the bottom edge nothing of the backdrop is there to draw
+    for (const [x, y] of [[1700, 300], [300, 1100]]) {
+      const log = headAt(w, x, y), h = headsIn(log, w.game.L.head).find(h => near(h.x * w.inner.S, x) && near(h.y * w.inner.S, y));
+      assert.equal(h.over.length, 0);
+    }
+  }
+});
+
+test('where the backdrop is smoothed, zoomed or a part of a pixel off the screen, a head draws the whole of it (#1151)', () => {
+  const w = load({ props: { backgroundtheme: v('dojo'), slowmofinish: v(true) } });
+  const whole = log => { const h = headsIn(log, w.game.L.head); assert.ok(h.length > 0); return h.every(({ over: [e] }) => e.a[0] === w.game.bg.canvas); };
+  w.frame();
+  assert.ok(!whole(w.draw()));
+  w.inner.startSlowmo();
+  for (let i = 0; i < 20; i++) w.frame();
+  assert.ok(w.inner.view.z > 1.05 && whole(w.draw()), 'zoomed');
+  const size = (width, height) => { Object.assign(w.window, { innerWidth: width, innerHeight: height, devicePixelRatio: 1.25 }); w.on.resize(); w.game.fighters.forEach(f => { f.invis = false; }); };
+  while (w.inner.view.z !== 1) w.frame();
+  size(1368, 768); assert.ok(!whole(w.draw()), 'whole pixels');
+  size(1366, 768); assert.ok(whole(w.draw()), 'too wide');
+  size(1368, 769); assert.ok(whole(w.draw()), 'too high');
+});
+
+test('a head just past a screen that ends where a tile does copies no empty tile, which a browser refuses (#1151)', () => {
+  const w = load({ width: 1280, height: 768, props: { backgroundtheme: v('dojo') } });
+  w.frame();
+  for (const [x, y] of [[1310, 300], [300, 798]]) {
+    const h = headsIn(headAt(w, x, y), w.game.L.head).find(h => near(h.x * w.inner.S, x) && near(h.y * w.inner.S, y));
+    assert.equal(h.over.length, 0);
+  }
+  assert.ok(tilesOf(w).every(c => c.width > 0 && c.height > 0));
+});
+
+test('the tiles go with the backdrop they are cut from (#1151)', () => {
+  const w = load({ props: { backgroundtheme: v('dojo') } });
+  w.frame();
+  let old = tilesOf(w);
+  assert.ok(old.length > 0 && old.every(c => c.width > 0));
+  w.window.innerWidth = 1280; w.window.innerHeight = 720; w.on.resize();   // Painted again
+  w.draw();
+  assert.ok(old.every(c => c.width === 0 && c.height === 0), 'a tile of the old size is held');
+  old = tilesOf(w);
+  assert.ok(old.length > 0 && old.every(c => c.width > 0));
+  w.window.wallpaperPropertyListener.applyUserProperties({ backgroundtheme: v('plain') });
+  w.draw();
+  assert.ok(old.every(c => c.width === 0 && c.height === 0), 'a tile of another theme is held');
 });

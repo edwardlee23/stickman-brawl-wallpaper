@@ -73,7 +73,8 @@ for (const theme of THEMES.slice(1)) {
     w.we.applyUserProperties({ backgroundtheme: { value: theme } });
     w.frame();
     w.frame();
-    const caches = w.made.filter(c => c.log.length);
+    // Not the tiles, cut from it for the heads (tests/head-backdrop-1133.test.mjs)
+    const caches = w.made.filter(c => c.log.length && !c.log.some(([k]) => k === 'drawImage'));
     assert.equal(caches.length, theme === 'arena' ? 7 : 1, 'one offscreen canvas holds the background');
     const [cache] = caches;
     assert.equal(cache.width, 1280);
