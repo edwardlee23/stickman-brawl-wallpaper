@@ -66,6 +66,12 @@
     "reason": "How finely the share of the way is looked for that a step has room for: any count from a few up keeps to CUT_MOST."
   },
   {
+    "file": "entrance.js",
+    "line": "f.entrance = { ...e, cut: cutFrom(from) };",
+    "change": "remove f.entrance = { ...e, cut: cutFrom(from) }",
+    "reason": "Makes no difference: the way back, all of it still to go, has the body where the entrance it is made from has it, and only its hip is read before the next one replaces it."
+  },
+  {
     "file": "fighter.js",
     "line": "this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
     "change": "remove this.swept = false",

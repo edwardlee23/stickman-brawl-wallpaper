@@ -434,6 +434,58 @@ test('one knocked onto the floor at any step of its entrance stays where it is d
   }
 });
 
+test('cut short, at its very end too, it takes its time back, never from farther off than it was (#1159)', () => {
+  const { game, step, IN } = startTen();
+  game.fighters.forEach((f, k) => {
+    game.newRound();
+    const g = game.fighters[k];
+    do step(); while (g.entrance.t < IN.SECS[g.entrance.kind] - 1.5 * DT);
+    g.setState('hit'); g.dur = 1;
+    step(4);   // Of the 0.08 s, 4.8 steps, it takes at least
+    assert.ok(g.entrance?.cut, 'of ' + g.main + ' nothing is left after 4 steps');
+    step(2);
+    assert.equal(g.entrance, null, g.main);
+  });
+  // Knocked down beside a ledge, over which it has less room, it cannot keep to its way in the step that cuts it short
+  const ledges = startTen({ properties: { platforms: v(true) } }), [ledge] = ledges.game.platforms;
+  for (let out = 40; out < 90; out += 4) for (let at = 1; at < 24; at += 2) {
+    ledges.game.newRound();
+    for (const f of ledges.game.fighters) { f.x = ledge.x1 + out; f.z = 60; }
+    ledges.step(at);
+    for (const f of ledges.game.fighters) f.launch(-320, -400);
+    ledges.step();
+    for (const f of ledges.game.fighters) assert.ok(!f.entrance || f.entrance.cut.left <= 1, f.main + ' ' + out + ' from the ledge at step ' + at + ': ' + f.entrance?.cut.left + ' of its way is left');
+  }
+});
+
+test('an entrance cut from where the body is drawn leaves its hip there, in the middle of a way back too (#1159)', () => {
+  const { game, step, IN: { cutHere } } = startTen({ expose: 'window.__in = { cutHere };' });
+  for (const at of [2, 8, 14, 20, 26, 32]) for (const back of [0, 2]) {
+    game.newRound();
+    step(at);
+    if (back) { for (const f of game.fighters) { f.setState('hit'); f.dur = 1; } step(back); }
+    for (const f of game.fighters) {
+      if (!f.entrance) continue;
+      const was = f.V.hip;
+      cutHere(f);
+      const { hip } = f.viewJoints();
+      assert.ok(Math.hypot(hip.x - was.x, hip.y - was.y) < 1e-6, f.main + ' at step ' + at + ': its hip moves ' + (hip.x - was.x) + ', ' + (hip.y - was.y));
+    }
+  }
+});
+
+test('the way back of a body knocked out, or out of sight, waits for nothing (#1159)', () => {
+  for (const [what, go] of [
+    ['knocked out', (f, i) => { if (!i) f.ko(600, -500); }],
+    ['out of sight', (f, i) => { if (!i) { f.setState('hit'); f.dur = 1; f.invis = true; } f.x += i % 2 ? -200 : 200; }],
+  ]) for (const at of [2, 8, 14, 20]) {
+    const { game, step } = startTen();
+    step(at);
+    for (let i = 0; i < 17; i++) { for (const f of game.fighters) go(f, i); step(); }
+    for (const f of game.fighters) assert.equal(f.entrance, null, f.main + ' ' + what + ' at step ' + at + ': ' + f.entrance?.cut?.left + ' of its way is left');
+  }
+});
+
 test('each kind cut short at any step is painted with no negative radius or alpha to its end (#1157)', () => {
   const { game, step } = startTen();
   for (let at = 1; at <= 46; at++) {
