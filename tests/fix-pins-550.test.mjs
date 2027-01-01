@@ -1,7 +1,7 @@
 // Pins fixes whose undoing left every other test green (issue #550): how long a substitution
 // waits for a fireball (#38), which way a dodge steps near the front edge (#416), lightning at a
 // target walking in under a ledge (#421), the blast warning's outer paths (#382), the rush's
-// depth (#494), the head of an upside-down tumble (#496), the Day and night blend (#497), the
+// depth (#494), the head of an upside-down tumble (#496), the
 // effects that move with the clock (#501) and the crack shadow and beam glow being visible (#356).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -154,19 +154,6 @@ test('an upside-down tumble near the floor keeps the bottom of the head on the f
   f.rot = Math.PI;
   const W = f.joints(), fy = game.groundY(f.z) - f.surfaceAlt();
   assert.ok(W.head.y + game.L.head <= fy + 0.5, 'the head sinks ' + (W.head.y + game.L.head - fy).toFixed(2) + ' below the floor');
-});
-
-test('Day and night blends the sky stops at a point over the sky (#497)', () => {
-  const { game, window } = loadMain({ width: 1920, height: 1080, expose: 'window.__floorTop = () => floorTop;' });
-  const stops = ['#18283e', '#22364e', '#2e4458'], rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const top = window.__floorTop();
-  for (const v of [0.1, 0.3]) {
-    // The point is v of the way down to the floor: v * 2 stops along the gradient
-    const t = v * (stops.length - 1), i = Math.floor(t), k = t - i;
-    const want = rgb(stops[i]).map((c, j) => c + (rgb(stops[i + 1])[j] - c) * k);
-    const got = rgb(game.bg.dayNightAt(stops, 2, v * top));
-    got.forEach((c, j) => assert.ok(Math.abs(c - want[j]) <= 1, v + ' of the floor top: ' + got + ', want ' + want.map(Math.round)));
-  }
 });
 
 // ---------- Drawing ----------

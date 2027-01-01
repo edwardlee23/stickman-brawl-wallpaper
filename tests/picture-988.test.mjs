@@ -38,7 +38,8 @@ function load({ props = {}, search = '?count=2&mode=ffa', offscreen = true, ...s
   w.set({ backgroundtheme: v('picture'), picturefile: v(FILE), ...props });
   return w;
 }
-const drawn = log => log.filter(e => e.k === 'drawImage').map(e => ({ img: e.a[0], x: e.a[1], y: e.a[2], w: e.a[3], h: e.a[4], m: e.m }));
+// The images drawn, without the picture's copies clipped to the heads (#1133)
+const drawn = log => log.filter(e => e.k === 'drawImage' && !e.clip).map(e => ({ img: e.a[0], x: e.a[1], y: e.a[2], w: e.a[3], h: e.a[4], m: e.m }));
 // The picture as it was last painted into the cache
 const painted = w => drawn(w.game.bg.canvas.log).at(-1);
 // The color a pixel of the picture, [r, g, b], has on the screen: under what was painted over it
@@ -213,16 +214,6 @@ test('Picture brightness only darkens: 100 is the veil\'s limit, 0 black (#988)'
   assert.equal(w.game.bg.builds, 3, 'the default painted again, or a change not painted');
   [full, full / 2, 0].forEach((x, i) => assert.ok(Math.abs(seen[i] - x) < 1e-6, seen.join()));
   assert.equal(w.images.length, 1, 'the file was read again');
-});
-
-test('a head is filled with a tone inside the picture\'s range, at every brightness (#988)', () => {
-  for (const p of [100, 50, 0]) {
-    const w = load({ props: { picturebrightness: v(p) } });
-    w.arrive();
-    const log = w.frame(), lightest = under(w, WHITE)[0], heads = log.filter((e, i) => e.k === 'fill' && log[i - 1]?.k === 'arc' && log[i - 1].a[2] === 8);   // Not a back limb's round ends
-    assert.ok(heads.length >= 2);
-    for (const h of heads) for (const x of parse(h.fillStyle)) assert.ok(Math.abs(x - lightest / 2) <= 0.5, p + ': ' + h.fillStyle);
-  }
 });
 
 test('the floor\'s band lies over the picture, and rain falls in front of it (#988)', () => {

@@ -17,7 +17,7 @@ import { drawShot } from './shots.js';
 import { drawItems, drawHeld } from './items.js';
 import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
-import { bg, bgHash, drawRand, shownTheme, shownScenes, headFillAt, drawBackground, dropBackground } from './background.js';
+import { bg, bgHash, drawRand, shownTheme, drawBackground, backdropInside, dropBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
 import { bannerSpot, asOne, drawTitle } from './letters.js';
 import { paused } from './main.js';
@@ -64,13 +64,13 @@ const lineText = () => kept('text|' + cfg.line, () => inkOn(cfg.line, '#000000',
 // The faintest a fighter's color is drawn in full: its name tag
 const TAG_ALPHA = 0.85;
 // What the Line color must stand out from: the Plain Background color, or a painted theme's dark
-// tone, its head fill. Under a sky it is the lightest that sky gets, the rooftop's at night and Day
-// and night's by day, over the arena the lightest row of its crowd, and over a picture the lightest
+// tone, the dojo's wall or Comic's paper. Under a sky it is the lightest that sky gets, the rooftop's
+// at night and Day and night's by day, over the arena the lightest row of its crowd, and over a picture the lightest
 // its veil lets one be: what stands out from that stands out from all its darker parts too.
 const lineBackdrop = () => {
   const theme = shownTheme();
-  return theme === 'plain' ? cfg.bg : theme === 'daynight' ? bg.SKY.day[2] : theme === 'rooftop' ? bg.SKY.night[2] :
-    theme === 'arena' ? bg.ROWS[0] : theme === 'picture' ? bg.LIGHTEST : bg.headFill(theme);
+  return theme === 'plain' ? cfg.bg : theme === 'dojo' ? bg.WALL : theme === 'daynight' ? bg.SKY.day[2] : theme === 'rooftop' ? bg.SKY.night[2] :
+    theme === 'arena' ? bg.ROWS[0] : theme === 'picture' ? bg.LIGHTEST : bg.BASE.comic;
 };
 // The Line color for what is drawn in it at alpha, a ledge or a shadow. It is drawn as it is where
 // it stands 3:1 at TAG_ALPHA, as the default does on the dark default and on every painted theme.
@@ -328,8 +328,13 @@ function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
   g.fill();
   g.globalAlpha = alpha;
   pathOn(g, J.hip, J.sh, J.head);
-  g.beginPath(); g.arc(J.head.x, J.head.y, L.head, 0, Math.PI * 2);
-  if (headFill) { g.fillStyle = headFillAt(behind, J.head.x, J.head.y); g.fill(); }
+  const circle = () => { g.beginPath(); g.arc(J.head.x, J.head.y, L.head, 0, Math.PI * 2); };
+  circle();
+  // What is behind the head, as drawScene() lays it on the screen: one color, and the backdrop over it
+  if (headFill) {
+    g.fillStyle = baseFill(); g.fill();
+    if (shownTheme() !== 'plain') { backdropInside(g); circle(); }
+  }
   else {
     // Without the glow, which would rub out a ring around the head too
     g.save(); g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out'; g.fill(); g.restore();
@@ -757,7 +762,9 @@ function drawFx(o, layer) {
   if (type.layer === layer) type.draw(o, o.t / o.dur);
   ctx.globalAlpha = 1;
 }
-let behind = [];           // This frame's scenes (shownScenes), whose colors fill the heads; set by drawScene()
+// What the screen is filled with first: the Background color, or under a drawn background its own base
+// color, which shows at the edge a shake uncovers (#899)
+const baseFill = () => bg.BASE[shownTheme()] ?? cfg.bg;
 function render() {
   if (replay.phase === 'play' && replay.buf.length) renderReplay();
   else drawScene();
@@ -766,8 +773,7 @@ function render() {
 function drawScene() {
   setRedraw(false);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Under a drawn background its own base color, which shows at the edge a shake uncovers (#899)
-  ctx.fillStyle = bg.BASE[shownTheme()] ?? cfg.bg; ctx.fillRect(0, 0, SW, SH);
+  ctx.fillStyle = baseFill(); ctx.fillRect(0, 0, SW, SH);
   // Shake only decays in a running step, so a paused redraw (a setting changed) draws without
   // it instead of moving the picture by a new random offset each time (issue #424)
   // In px at 1080p, and as far in the world at any other height (#901)
@@ -775,7 +781,6 @@ function drawScene() {
   const ox = sk ? shakeRand(-sk, sk) : 0, oy = sk ? shakeRand(-sk, sk) : 0;
   if (shownTheme() !== 'plain') drawBackground(ox, oy);
   else dropBackground();   // Back to Plain
-  behind = shownScenes();
   ctx.setTransform(dpr * S, 0, 0, dpr * S, ox * dpr, oy * dpr);
   setView({ z: 1, x: ox, y: oy });
   slowmoView(ox, oy);

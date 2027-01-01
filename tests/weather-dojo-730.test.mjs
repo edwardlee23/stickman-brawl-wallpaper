@@ -28,7 +28,8 @@ function recorder(log) {
     arc(x, y) { path.push({ p: pt(x, y) }); },
     clip() { clip = path.filter(r => 'w' in r); },
     fillRect(x, y, w, h) { if (state.fillStyle === PANE) log.panes.push(box(x, y, w, h)); },
-    drawImage() { log.image = m; },
+    getTransform: () => ({ e: m[4], f: m[5] }),
+    drawImage() { if (!clip) log.image = m; },   // Not the copies clipped to the heads (#1133)
     fill() { log.draws.push({ style: state.fillStyle, clip, n: path.length }); },
     stroke() { log.draws.push({ style: state.strokeStyle, clip, n: path.length }); },
     createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
