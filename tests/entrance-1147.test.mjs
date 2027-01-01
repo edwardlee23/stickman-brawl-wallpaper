@@ -3,7 +3,7 @@
 // entrance-soak-1147.test.mjs looks for jumps in stressed fights, as the soak test does in every case.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadMain } from './load-main.mjs';
+import { loadMain, stubContext } from './load-main.mjs';
 
 const DT = 1 / 60;
 const v = (value) => ({ value });
@@ -401,10 +401,105 @@ test('what goes with each entrance is drawn with it, fades when it is cut short,
     const f = game.fighters[id], all = count(), e = f.entrance;
     f.entrance = e && { ...e, kind: 'fade' };
     const bare = count();
-    if (cut) { f.entrance = { ...e, cut: { at: e.t - 0.05, secs: 0.1, x: 0, y: 0, turn: 0, alpha: 1, w: 0 } }; const k = count(); return [all - bare, k - bare]; }
+    if (cut) { f.entrance = { ...e, cut: { left: 0.5, secs: 0.1, x: 0, y: 0, turn: 0, alpha: 1, w: 0 } }; const k = count(); return [all - bare, k - bare]; }
     return all - bare;
   };
   for (const [id, steps] of [[0, 30], [1, 15], [3, 15], [4, 15], [5, 15]]) assert.ok(draw(id, steps) > 4, KINDS[id] + ' draws nothing of its own');
   assert.equal(draw(0, 20), 0, 'dust before it has landed');
   for (let id = 0; id < 6; id++) { assert.equal(draw(id, 50), 0, KINDS[id] + ' leaves something'); assert.equal(draw(id, 20, false, { reducemotion: v(true) }), 0); }
 });
+
+// Ten fighters, one of each main style, and so each kind of entrance, who choose nothing; and a pointer that takes hold
+// of them (#1157)
+function startTen({ properties = {}, ...more } = {}) {
+  const loaded = start({ search: '?count=10&mode=ffa&seed=7', patch: STAND, properties: { signaturestyles: v(true), dragthrow: v(true), ...properties }, ...more });
+  const point = (type, p) => loaded.fire(type, { clientX: p.x * loaded.IN.S, clientY: p.y * loaded.IN.S });
+  return { ...loaded, point, step: (n = 1) => { for (let i = 0; i < n; i++) loaded.game.update(DT); } };
+}
+test('each kind cut short at any step is painted with no negative radius or alpha to its end (#1157)', () => {
+  const { game, step } = startTen();
+  for (let at = 1; at <= 46; at++) {
+    game.newRound();
+    step(at);
+    for (const f of game.fighters) { f.setState('hit'); f.dur = 1; }
+    for (let i = 0; i < 20; i++) { step(); assert.doesNotThrow(() => game.render(), 'cut at step ' + at + ', ' + i + ' steps on'); }
+    assert.ok(game.fighters.every((f) => !f.entrance));
+  }
+});
+
+test('the tests\' canvas refuses what a browser\'s does', () => {
+  const c = loadMain({ canvas: { width: 0, height: 0, style: {}, getContext: stubContext } }).canvas.getContext('2d');
+  c.arc(0, 0, 0, 0, 1); c.ellipse(0, 0, 0, 0, 0, 0, 1); c.globalAlpha = 0; c.globalAlpha = 1;
+  assert.throws(() => c.arc(0, 0, -1, 0, 1), /negative radius/);
+  assert.throws(() => c.ellipse(0, 0, -1, 1, 0, 0, 1), /negative radius/);
+  assert.throws(() => c.ellipse(0, 0, 1, -1, 0, 0, 1), /negative radius/);
+  for (const a of [-0.01, 1.01, NaN]) assert.throws(() => { c.globalAlpha = a; }, /globalAlpha/);
+});
+
+test('a frame covers the last one in full, whatever alpha that left (#1157)', () => {
+  const state = { globalAlpha: 0.02 }, covers = [];
+  const ctx = new Proxy(state, {
+    get: (o, k) => (k === 'fillRect' ? () => covers.push(o.globalAlpha) : k in o ? o[k] : () => ({ addColorStop() {} })),
+    set: (o, k, val) => { o[k] = val; return true; },
+  });
+  const { game } = startTen({ ctx });
+  state.globalAlpha = 0.02; covers.length = 0;
+  game.render();
+  assert.equal(covers[0], 1);
+});
+
+test('streaks and column go with a body that walks, the dust stays where it landed, the smoke where it was (#1157)', () => {
+  const { game } = startTen(), at = new Map();
+  const first = new Map(game.fighters.map((f) => [f, f.x]));
+  for (let i = 1; i <= 40; i++) {
+    for (const f of game.fighters) { f.x += f.x < game.worldW / 2 ? 1 : -1; f.z = 60 + i / 4; }
+    game.update(DT);
+    for (const f of game.fighters) {
+      const e = f.entrance;
+      if (!e) continue;
+      const here = [f.x, game.groundY(f.z)];
+      if (e.kind === 'streaks' || e.kind === 'column') assert.deepEqual([e.x, e.y], here, e.kind);
+      if (e.kind === 'drop' || e.kind === 'stomp') {
+        if (e.t - DT < 0.4) at.set(f, here);
+        assert.deepEqual([e.x, e.y], at.get(f), e.kind + ' at ' + e.t);
+      }
+      if (e.kind === 'smoke') assert.ok(Math.abs(e.x - first.get(f)) < 6, 'the smoke went along');
+    }
+  }
+  assert.equal(at.size, 4);
+});
+
+// Where the hip, the head and the shoulders are drawn
+const drawn = (f) => ['hip', 'head', 'sh'].map((k) => ({ ...f.V[k] }));
+const farthest = (A, B) => Math.max(...A.map((p, i) => Math.hypot(p.x - B[i].x, p.y - B[i].y)));
+for (const [name, options] of [['on the floor', {}], ['with ledges', { properties: { platforms: v(true) } }], ['twice the size, in a low window', { properties: { figurescale: v(200) }, height: 540 }]])
+  test('a body taken in its entrance hangs from the pointer where it was taken, ' + name + ' (#1157)', () => {
+    const w = startTen(options), { game } = w;
+    for (const at of [3, 8, 14, 20, 26, 32, 38]) for (let k = 0; k < 10; k++) for (const cut of [false, true]) {
+      game.newRound();
+      w.step(at);
+      const f = game.fighters[k];
+      for (const o of game.fighters) if (o !== f) o.hp = 0;   // So that the pointer takes f
+      if (cut) { f.setState('hit'); f.dur = 1; w.step(); }
+      if (!f.entrance) continue;
+      const kind = f.entrance.kind, was = drawn(f), hand = { ...f.V.hip }, why = kind + ' at step ' + at + (cut ? ', cut short' : '');
+      w.point('pointerdown', hand);
+      assert.equal(f.state, 'grabbed', why);
+      assert.equal(f.entrance, null, why);
+      const jolt = farthest(was, drawn(f));
+      assert.ok(jolt < 40, why + ': it jumps ' + jolt.toFixed(1) + ' as it is taken');
+      let last = drawn(f);
+      for (let i = 0; i < 60; i++) {
+        w.step();
+        const now = drawn(f), d = farthest(last, now) - Math.hypot(f.vx, f.va) * DT;
+        assert.ok(d < 40, why + ': it jumps ' + d.toFixed(1) + ' in step ' + i);
+        for (const k of ['hip', 'head', 'sh']) assert.ok(f.W[k].x > -1 && f.W[k].x < game.worldW + 1 && f.W[k].y > 0, why + ': its ' + k + ' is out of the picture at step ' + i);
+        last = now;
+      }
+      // Near a wall it hangs clear of it by the length of the torso, as any body held there does
+      const x = Math.min(Math.max(hand.x, game.L.torso), game.worldW - game.L.torso);
+      const near = Math.min(...Object.values(f.V).map((p) => Math.hypot(p.x - x, p.y - hand.y)));
+      assert.ok(near < 24, why + ': it hangs ' + near.toFixed(0) + ' from the pointer');
+      w.point('pointerup', hand);
+    }
+  });

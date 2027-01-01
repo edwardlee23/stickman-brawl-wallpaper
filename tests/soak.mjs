@@ -64,6 +64,9 @@ export function hipStep(f, p, fresh) {
   const J = f.rag ? f.rag.pts : f.W;
   return Math.hypot(J.hip.x - p.J.hip.x, J.hip.y - p.J.hip.y) - carry;
 }
+// Whether the pointer took f out of its entrance this step: the game's body comes to where it is drawn, and drawn-snap
+// sees that the drawn one stays there (#1157)
+const takenIn = (f, p) => p.entrance && !f.entrance && (f.state === 'grabbed' || (f.state === 'air' && p.state !== 'air'));
 // Moves that leave afterimages of their own (the rising strike, the dive, the slam, the teleport,
 // the wall run, the dash through), and moves that hide their fighter (the teleport, the smoke escape)
 const TRAIL_MOVES = new Set(['rising', 'dive', 'slam', 'teleport', 'wallrun', 'flash']);
@@ -799,7 +802,7 @@ export const INVARIANTS = [
       if (still) return out;
       for (const f of fighters) {
         const p = prev.get(f), d = hipStep(f, p, fresh);
-        if (d === null) continue;
+        if (d === null || takenIn(f, p)) continue;
         if (d > TOL.jump) out.push('#' + f.id + ' ' + p.state + '->' + f.state + ' ' + moveOf(p) + ' hip moved ' + d.toFixed(1) + ' past its speed in one step');
       }
       return out;
@@ -833,7 +836,7 @@ INVARIANTS.push({
     if (still) return out;
     for (const f of fighters) {
       const p = prev.get(f);
-      if (hipStep(f, p, fresh) === null || f.rag || p.rag || f.invis || displaced.has(f) ||
+      if (hipStep(f, p, fresh) === null || f.rag || p.rag || f.invis || displaced.has(f) || takenIn(f, p) ||
         ((f.spin || (f.drawn && f.drawn.spin)) && !p.spin)) continue;   // A spin a hit ended in the step it started too: its joints were taken before (#877)
       // A thrown body is carried along its throw's path
       const by = f.state === 'thrown' && p.th ? Math.hypot(f.th.hx - p.th.x, f.th.hy - p.th.y) : Math.hypot(f.vx, f.va, p.vx, p.va) * DT;
@@ -985,7 +988,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
         state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, loose: !!f.th?.by && f.th.by.md?.held !== f, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade, ease: f.ease,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
-        invis: f.invis, flown: !!f.rag && f.rag.age > 0, V: f.V && { hip: { ...f.V.hip }, head: { ...f.V.head }, sh: { ...f.V.sh } },
+        entrance: !!f.entrance, invis: f.invis, flown: !!f.rag && f.rag.age > 0, V: f.V && { hip: { ...f.V.hip }, head: { ...f.V.head }, sh: { ...f.V.sh } },
         J: J ? Object.fromEntries(Object.entries(J).map(([k, j]) => [k, { x: j.x, y: j.y }])) : null,
       });
     }

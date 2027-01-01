@@ -29,6 +29,7 @@ import {
   roundRulesStep, dealStyles
 } from './rounds.js';
 import { takeJoints } from './ease.js';
+import { paceCut } from './entrance.js';
 import { updateShots } from './shots.js';
 import {
   items, spawnItem, clearItems, STAFF_STRIKES, STAFF_MOVE, staffTip, withStaff, steerBoomerang,
@@ -136,6 +137,7 @@ function update(dt, real = dt) {
     else if (!f.rag && f.state !== 'splat' && f.state !== 'wait') f.headInWalls();
     f.W = f.rag ? f.rag.pts : takeJoints(f);
     f.stepLook(dt);   // After the joints: the drawn body's facing follows an ease that starts
+    paceCut(f, dt);
     f.V = f.rag ? ragView(f.rag) : f.viewJoints();
     stepTag(f, dt);
     updSmear(f);

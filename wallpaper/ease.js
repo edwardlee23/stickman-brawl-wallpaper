@@ -10,6 +10,7 @@ import { clamp, sgn, wrap } from './util.js';
 import { L, KEYS, TUMBLE, clonePose, lerpPose, turnedPose, fk } from './skeleton.js';
 import { worldW, groundY, LYING } from './world.js';
 import { isFloor, ledges, ledgeOf, surfaceUnder, span } from './platforms.js';
+import { entrancePose } from './entrance.js';
 
 // Seconds an ease takes into a state: down, a landing from a tumble onto the side it lies on (#630), and
 // fall, which a ledge's end can turn to the other side in the air;
@@ -56,9 +57,10 @@ function jumped(f, J, was, c, over) {
 
 // The joints of f, whose own are J in pose, with the share v of ease e still to go: its hip keeps its
 // distance from J's, so the body goes on at its own speed meanwhile. face is the way the drawn body is
-// seen to face, which follows the ease where that turns it (stepFace()). Sets in at how it is held
+// seen to face, which follows the ease where that turns it (stepFace()); an entrance under way holds its pose, the one
+// the ease set out from too. Sets in at how it is held
 function shape(f, J, pose, e, v, face, at = {}) {
-  const P = lerpPose(pose, e.pose, v, {}), K = fk(P), now = f.drawFacing();
+  const P = lerpPose(pose, face === undefined ? e.pose : entrancePose(f, clonePose(e.pose)), v, {}), K = fk(P), now = f.drawFacing();
   const a = f.rot + e.a * v, c = Math.cos(a), s = Math.sin(a), fac = face ?? now + (e.fac - now) * v;
   // Inside the walls: a body flying at one stops there while the rest of the distance is still to go
   const hx = clamp(J.hip.x + e.x * v, 0, worldW), hy = J.hip.y + e.y * v, S = {};
