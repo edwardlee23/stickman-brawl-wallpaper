@@ -29,6 +29,10 @@
 //               which only drawing reads: f.V stays null, so drawing uses f.W, except for a
 //               knocked-out body, whose f.V is still its ragdoll's. The fight runs the same, about a
 //               third faster; for tests that check the fight, not the picture (#637)
+//   entrance    true has the fighters make their entrance as a round starts (#1147). Without it they are
+//               drawn where they stand from the first step on, as the many tests that place a fighter in
+//               a fresh round and look at how it is drawn mean it. The fight is the same either way, which
+//               tests/entrance-1147.test.mjs checks; the soak test runs with it
 // Returns the debug hook (game), the window, the sandbox (context), the canvas and ctx.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -106,7 +110,7 @@ export function mulberry32(seed) {
 export function loadMain({
   search = '?count=2&mode=ffa', width = 1280, height = 720, dpr = 1,
   ctx = stubContext(), canvas = { width: 0, height: 0, style: {}, getContext: () => ctx },
-  seed = 1, random, window: win = {}, document = {}, globals = {}, prelude, patch, expose, properties, stiff, look = true,
+  seed = 1, random, window: win = {}, document = {}, globals = {}, prelude, patch, expose, properties, stiff, look = true, entrance = false,
 } = {}) {
   const window = { innerWidth: width, innerHeight: height, devicePixelRatio: dpr, addEventListener() {}, ...win };
   const context = vm.createContext({
@@ -135,6 +139,11 @@ export function loadMain({
       if (!code.includes(VIEW)) throw new Error('main.js and world.js no longer set ' + VIEW);
       code = code.replaceAll(VIEW, 'f.V = null;');
     }
+  }
+  if (!entrance) {
+    // Not an error where it is missing, as in the small modules tests/mutate.test.mjs loads: entrance-1147.test.mjs looks
+    // that no fighter has one
+    code = code.replace('this.entrance = {};', () => 'this.entrance = null;');
   }
   if (!look) {
     for (const [from, to] of [['  stepLook(dt) {\n', '  stepLook(dt) { return;\n'], ['  viewJoints() {\n', '  viewJoints() { return null;\n']]) {

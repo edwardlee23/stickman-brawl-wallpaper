@@ -212,7 +212,8 @@ function takeBefore() {
   before.length = 0; beforeOf = fighters;
   const keep = (o, ...keys) => { for (const k of keys) before.push(o, k, o[k]); };
   for (const f of fighters) {
-    keep(f, 'x', 'z', 'alt', 'gear', 'tag');   // gear: the head gear turns with the body (#879); tag: its name tag's place (#990)
+    // gear: the head gear turns with the body (#879); tag: its name tag's place (#990); entrance: its fade and effects (#1147)
+    keep(f, 'x', 'z', 'alt', 'gear', 'tag', 'entrance');
     // The path of a throw, which its shadow follows, a beam's ends and width, and the clones (#851)
     if (f.th) keep(f.th, 'hx', 'hy');
     if (f.md) keep(f.md, 'O', 'E', 'w');
@@ -276,6 +277,7 @@ function frame(now) {
   const redrawn = () => { if (redraw) { pose(); render(); } };
   if (paused) {
     last = now; next = 0;
+    for (const f of fighters) if (!f.W) f.entrance = null;   // No step is there to bring them on (#1147)
     redrawn();
     return;
   }
