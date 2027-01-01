@@ -4,7 +4,7 @@ import { cfg } from './config.js';
 import { clamp, approach, ease, sgn, fxRand, rand, pick, mid } from './util.js';
 import {
   GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN,
-  FLYKICK, RUN, CALL, SEAL, WARD
+  FLYKICK, RUN, CALL, SEAL, WARD, TUMBLE, FLING, HAUL, POUND, SPRING, DASH, CUT
 } from './skeleton.js';
 import {
   SHIELD_UP, SMOKE_OUT, BEAM_FIRE, BEAM_WARN, BLAST_SHOTS, BLAST_GAP, CLONES_RUSH, MOVE_BY, ELEMENT
@@ -13,15 +13,18 @@ import {
   worldW, DEPTH, G, groundY, maxAlt, isEnemy, fighters, shots, shake, setShake, hitStop, SOLID
 } from './world.js';
 import {
-  isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, fits, placeOn, atWall, platformAlt, firstHitDown, ledges, FLOOR
+  isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, span, fits, placeOn, atWall, platformAlt, firstHitDown, ledges, FLOOR,
+  ceilingOver
 } from './platforms.js';
-import { spawnSparks, addFx, crack, puff, quake } from './fx.js';
+import { spawnSparks, addFx, keepFx, crack, puff, quake, debris } from './fx.js';
 import { sfx } from './sound.js';
-import { segDist, lineEnd, shotPath, hitTest, WARN_PAD, REACH, poseJoint, inBand, aheadX } from './reach.js';
+import { segDist, lineEnd, shotPath, hitTest, WARN_PAD, REACH, poseJoint, inBand, aheadX, heightOver } from './reach.js';
 import { favored } from './ai.js';
 import { shotLife, fanComing } from './shots.js';
 import { withStaff, u_throw } from './items.js';
-import { props, breakProp, propOnPath } from './props.js';
+import { props, breakProp, hitProp, propOnPath } from './props.js';
+import { LIFT_HALF } from './hits.js';
+import { roundOver } from './rounds.js';
 import { colorOf } from './render.js';
 import { TURN_VIEW } from './motion.js';
 import { takeJoints, stepEase } from './ease.js';
@@ -37,8 +40,8 @@ const SPOSE = clonePose(GUARD);   // Scratch pose for a pose turned or stepped b
 const TELEPORT_FOLLOW = ['hook', 'roundhouse', 'uppercut', 'elbow', 'rising', 'barrage', 'clones'];
 // The phase each special starts in (startMove)
 const INIT_PHASE = { beam: 'charge', blast: 0, barrage: 0, rising: 0, dive: 'jump', slam: 'up', teleport: 'out', wallrun: 'run',
-  fireball: 'charge', lightning: 'cast', ice: 'cast', shield: 'up',
-  shuriken: 'cast', clones: 'split', smoke: 'out', substitute: 'in' };
+  fireball: 'charge', lightning: 'cast', ice: 'cast', shield: 'up', whirlwind: 'cast', spikes: 'cast',
+  shuriken: 'cast', clones: 'split', chain: 'cast', flash: 'crouch', smoke: 'out', substitute: 'in' };
 
 // Nearest enemy in front (for moves like rapid punches and the rising uppercut that don't use skeleton hit detection)
 // within reach in front, and within R's depth and height band (its band, or else its alt)
@@ -500,6 +503,108 @@ function u_clones(f, dt) {
   }
 }
 
+// The chain (#1131): its weight flies as a shot (shots.js), and one it catches is held as a clinch holds (hookOn), so
+// whatever happens to either ends the hold. The chain between them is an effect that falls slack once nobody keeps it up
+function u_chain(f, dt) {
+  const md = f.md, m = f.move, t = f.target, R = REACH.chain, c = md.clasp;
+  f.vx = approach(f.vx, 0, 700 * dt);
+  f.keepOnLedge(f.standingLedge(), dt);
+  if (md.ph === 'cast') {
+    if (t && t.alive) f.facing = sgn(t.x - f.x);
+    lerpPose(f.pose, FLING, Math.min(1, dt * 18), f.pose);
+    if (f.st < R.cast || !f.W) return;
+    md.ph = 'fly';
+    md.shot = f.castShot(f.W.hF, 'chain', m.speed, R.spread);
+    md.shot.life = R.far / m.speed;
+    md.rope = addFx({ type: 'chain', x: f.x, y: 0, lines: [], fy: groundY(f.z) - f.alt, dur: 1 });
+    sfx('toss', f.x);
+    f.warn(R.far, false, false, [shotPath(md.shot)]);
+  } else if (md.ph === 'fly') {
+    lerpPose(f.pose, MOVE_BY.jab.A, Math.min(1, dt * 25), f.pose);
+    if (c) { md.ph = 'haul'; sfx('block', c.e.x, 0.7); }
+    else if (!shots.includes(md.shot)) { md.ph = 'rec'; md.t0 = f.st; }
+  } else if (md.ph === 'haul' || md.ph === 'kick') {
+    if (!c || c.secs > R.most) { md.clasp = null; md.ph = 'rec'; md.t0 = f.st; return; }
+    if (md.ph === 'haul') lerpPose(f.pose, HAUL, Math.min(1, dt * 16), f.pose);
+    else lerpPose(f.pose, f.st - md.t0 < R.wind ? MOVE_BY.sidekick.W : MOVE_BY.sidekick.A, Math.min(1, dt * 25), f.pose);
+    const left = reelIn(f, c.e, dt);
+    if (md.ph === 'haul' && left < R.pull * R.wind) { md.ph = 'kick'; md.t0 = f.st; }
+    else if (md.ph === 'kick' && left < R.stop && f.st - md.t0 >= R.wind + KICK_OUT) {
+      f.strike(c.e, 'body', c.e.bodyPoint(), { dmg: m.kick, launch: { vx: f.facing * 460, va: 320 }, big: true });
+      md.clasp = null; md.ph = 'rec'; md.t0 = f.st;
+      return;   // The chain is let go
+    } else f.keepClasp(dt);
+  } else {
+    if (f.st - md.t0 > 0.12) lerpPose(f.pose, GUARD, Math.min(1, dt * 10), f.pose);
+    if (f.st - md.t0 > 0.35) f.endMove();
+    return;
+  }
+  const a = f.W.hF, b = md.clasp ? md.clasp.e.bodyPoint() : md.shot;
+  Object.assign(md.rope, { x: a.x, y: a.y, lines: [[b.x, b.y]] });
+  keepFx(md.rope);
+}
+const KICK_OUT = 0.07;   // Seconds after its wind-up that the kick at the end of a chain is stretched out
+// Pulls e along its surface to where it stops in front of f, through a crate or a barrel in the way, which breaks. How far it has to go
+function reelIn(f, e, dt) {
+  const R = REACH.chain, to = f.x + f.facing * R.stop - e.x, y = groundY(e.z) - e.alt - 12;
+  e.vx = clamp(to / dt, -R.pull, R.pull); e.vz = clamp((f.z - e.z) / dt, -120, 120);
+  const hit = props.length && propOnPath({ x: e.x, y }, { x: e.x - f.facing * 16, y }, e.z);
+  if (hit) breakProp(hit.p, -f.facing);
+  return Math.abs(to);
+}
+
+// The dash through (#1131): whom it passes stands there untouched, until the cuts land behind its back
+function u_flash(f, dt) {
+  const md = f.md, t = f.target, R = REACH.flash, ledge = f.standingLedge();
+  if (md.ph === 'crouch') {
+    f.vx = approach(f.vx, 0, 900 * dt);
+    if (t && t.alive) f.facing = sgn(t.x - f.x);
+    lerpPose(f.pose, SPRING, Math.min(1, dt * 18), f.pose);
+    if (f.st >= R.crouch) {
+      if (!t || !t.alive) { f.endMove(); return; }
+      const to = placeOn(surfaceOf(f), t.x + f.facing * R.past);
+      // It is over in time, reached or not: a body leaning into a wall is held off it (headInWalls)
+      Object.assign(md, { ph: 'dash', dir: f.facing, to, ends: f.st + Math.abs(to - f.x) / f.move.speed + 0.05, cut: [] });
+      f.trailOn = true; sfx('whiff', f.x, 1.5);
+      f.warn(Math.abs(md.to - f.x));
+    }
+  }
+  if (md.ph === 'dash') {
+    lerpPose(f.pose, DASH, Math.min(1, dt * 30), f.pose);
+    // A crate or a barrel in the way takes the hit, and ends the dash
+    const step = Math.min(f.move.speed * dt, Math.max(0, (md.to - f.x) * md.dir)), y = groundY(f.z) - f.alt - 12;
+    const hit = props.length && propOnPath({ x: f.x, y }, { x: f.x + md.dir * (step + 10), y }, f.z);
+    if (hit) hitProp(hit.p, 2, md.dir);
+    else {
+      for (const e of fighters) {
+        const d = (e.x - f.x) * md.dir;
+        if (d >= 0 && d < step && isEnemy(f, e) && e.hittable && Math.abs(e.z - f.z) <= R.depth && inBand(R, e.alt - f.alt)) md.cut.push({ e, x: e.x });
+      }
+      f.vx = md.dir * step / dt;
+    }
+    if (hit || step < 1 || f.st >= md.ends) { f.vx = 0; f.trailOn = false; md.ph = 'beat'; md.t0 = f.st; }
+  } else if (md.ph === 'beat') {
+    f.vx = 0;
+    lerpPose(f.pose, CUT, Math.min(1, dt * 25), f.pose);
+    if (f.st - md.t0 >= R.beat) {
+      for (const { e, x } of md.cut) {
+        // One that got well away since is not there to be hit
+        if (!e.hittable || Math.abs(e.x - x) > R.past) continue;
+        const p = e.bodyPoint();
+        addFx({ type: 'slash', x: p.x, y: p.y, dir: md.dir, dur: 0.28 });
+        // It came from the way the dasher did, so a guard held up to that stops it. Struck, the body flies up and back, not
+        // through the dasher (#1121)
+        f.strike(e, 'body', p, { launch: { vx: -md.dir * 150, va: 380 }, big: true }, md.dir);
+      }
+      md.ph = 'rec'; md.t0 = f.st;
+    }
+  } else if (md.ph === 'rec') {
+    if (f.st - md.t0 > 0.15) lerpPose(f.pose, GUARD, Math.min(1, dt * 10), f.pose);
+    if (f.st - md.t0 > 0.35) f.endMove();
+  }
+  f.keepOnLedge(ledge, dt);
+}
+
 function u_smoke(f, dt) {
   const md = f.md;
   if (md.ph === 'out') {
@@ -905,6 +1010,122 @@ function u_lightning(f, dt) {
   }
 }
 
+// Whether surface s is still there: a new layout of the ledges makes new ones (layoutPlatforms)
+const stands = s => isFloor(s) || ledges().includes(s);
+// The whirlwind (#1131). Its column of wind is an effect that lasts as long as its caster keeps it up (keepFx), and
+// the body in it is held as one lifted overhead is (uphold): it falls as soon as the caster does anything else
+function u_whirlwind(f, dt) {
+  const md = f.md, t = f.target, R = REACH.whirlwind;
+  f.vx = approach(f.vx, 0, 700 * dt);
+  f.keepOnLedge(f.standingLedge(), dt);
+  if (md.ph === 'cast') {
+    if (t && t.alive) f.facing = sgn(t.x - f.x);
+    f.aura = 0.6;
+    lerpPose(f.pose, CHARGE, Math.min(1, dt * 12), f.pose);
+    if (f.st < R.cast) return;
+    const on = surfaceOf(f), x = placeOn(on, f.x + f.facing * R.from), y = topY(on, f.z);
+    Object.assign(md, { ph: 'blow', on, left: R.far, wind: addFx({ type: 'wind', x, y, z: f.z, h: 0, col: ELEMENT.wind, dur: 1 }) });
+    sfx('gust', x);
+    f.warn(R.far, false, false, [{ O: { x, y: y - 45 }, E: { x: placeOn(on, x + f.facing * R.far), y: y - 45 } }]);
+  } else if (md.ph === 'rec') {
+    lerpPose(f.pose, GUARD, Math.min(1, dt * 8), f.pose);
+    if (f.st - md.t0 > 0.3) f.endMove();
+    return;
+  } else {
+    // The caster stirs the air with both arms
+    f.aura = 0.6;
+    const p = Object.assign(SPOSE, WARD), a = f.st * 16;
+    p.aF += Math.sin(a) * 0.4; p.aB = p.aF - 0.3; p.eB = p.eF + 0.3 + Math.cos(a) * 0.3;
+    lerpPose(f.pose, p, Math.min(1, dt * 20), f.pose);
+    if (!stands(md.on) || !(md.ph === 'blow' ? blow(f, dt) : whirl(f))) { md.held = null; md.ph = 'rec'; md.t0 = f.st; return; }
+  }
+  const w = md.wind;
+  w.y = topY(md.on, w.z);
+  w.h = Math.min(WIND_H, w.y - ceilingOver(w.y, w.x) - 8);
+  keepFx(w);
+}
+const WIND_H = 125;       // The height of the column of wind, less under a ledge
+const WHIRL_UP = 105;     // How high it takes a body's hip,
+const WHIRL_SECS = 0.7;   // in how many seconds,
+const WHIRL_TURN = 3 * Math.PI;   // and how far round it turns it on the way
+// The wind runs on along its surface. Whether it goes on: not past the surface's end or its own reach, nor through a crate or a barrel
+function blow(f, dt) {
+  const md = f.md, w = md.wind, R = REACH.whirlwind, dir = f.facing, step = f.move.speed * dt, x = w.x + dir * step, y = w.y - 14;
+  const hit = props.length && propOnPath({ x: w.x, y }, { x: x + dir * R.radius, y }, w.z);
+  if (hit) hitProp(hit.p, 1, dir);
+  if (hit || !fits(md.on, x) || (md.left -= step) < 0) return false;
+  let best = null, near = step + R.radius;
+  for (const e of fighters) {
+    const d = (e.x - w.x) * dir;
+    if (!isEnemy(f, e) || !e.hittable || d < -R.radius || d > near || Math.abs(e.z - w.z) > R.depth || heightOver(md.on, e) > R.height) continue;
+    best = e; near = d;
+  }
+  w.x = x;
+  // It holds whom its hit does not leave behind a guard (landHit)
+  if (best) { f.strike(best, 'body', best.bodyPoint(), { hold: true, lifts: true }); md.ph = 'whirl'; md.t0 = f.st; }
+  return true;
+}
+// Turns the body it holds round and up, and at the top throws it out. Whether it still holds it. Under a ledge it goes only as high
+// as there is room, as a lifted body does (carry())
+function whirl(f) {
+  const md = f.md, w = md.wind, e = md.held, th = e && e.th;
+  if (!th || th.by !== f || roundOver) return false;
+  const u = Math.min(1, (f.st - md.t0) / WHIRL_SECS);
+  w.x = clamp(w.x, LIFT_HALF, worldW - LIFT_HALF);
+  const top = Math.min(th.hy0, Math.max(w.y - WHIRL_UP, ceilingOver(w.y, w.x - LIFT_HALF, w.x + LIFT_HALF) + 10, 50));
+  th.hx = th.hx0 + (w.x - th.hx0) * Math.min(1, u * 5); th.hy = th.hy0 + (top - th.hy0) * ease(u);
+  e.alt = Math.max(0, groundY(e.z) - w.y); e.rot = th.rot0 + WHIRL_TURN * u;
+  lerpPose(e.from, TUMBLE, Math.min(1, u * 5), e.pose);
+  if (u < 1) return true;
+  e.slip(f.facing * 380, 240);
+  return false;
+}
+
+// The stone spikes (#1131): cracks run out from the caster's fist to where its target will be, and the spikes come up there one after
+// another. They stand and crumble by themselves (fx_spike); each hits as it comes up
+function u_spikes(f, dt) {
+  const md = f.md, t = f.target, R = REACH.spikes;
+  f.vx = approach(f.vx, 0, 700 * dt);
+  f.keepOnLedge(f.standingLedge(), dt);
+  if (md.ph === 'cast') {
+    if (t && t.alive) f.facing = sgn(t.x - f.x);
+    f.aura = 0.6;
+    lerpPose(f.pose, f.st < R.strike - 0.1 ? CALL : POUND, Math.min(1, dt * (f.st < R.strike - 0.1 ? 14 : 30)), f.pose);
+    if (f.st < R.strike) return;
+    if (!t || !t.alive) { f.endMove(); return; }
+    // at: where on the surface the middle one comes up, from its end, as a ledge may drift meanwhile, in the target's depth
+    const on = surfaceOf(f);
+    Object.assign(md, { ph: 'run', t0: f.st, on, z: t.z, at: aheadX(t, R.lead) - span(on)[0], cracks: 0, up: 0, hit: new Set() });
+    sfx('boom', f.x); setShake(Math.max(shake, 6));
+    f.warn(Math.abs(t.x - f.x) + 40, false, true);
+  } else if (md.ph === 'run') {
+    lerpPose(f.pose, POUND, Math.min(1, dt * 30), f.pose);
+    if (!stands(md.on)) { md.ph = 'rec'; md.t0 = f.st; return; }
+    const T = f.st - md.t0, x = span(md.on)[0] + md.at, y = topY(md.on, md.z), from = f.x + f.facing * 24, y0 = topY(md.on, f.z);
+    for (; md.cracks < CRACKS && T >= R.lead * md.cracks / CRACKS; md.cracks++) {
+      const k = md.cracks / CRACKS, cx = from + (x - from) * k, cy = y0 + (y - y0) * k;
+      crack(cx, cy, 'ground', 22); spawnSparks(cx, cy, ELEMENT.stone, 3, true);
+    }
+    for (; md.up < R.count && T >= R.lead + md.up * R.gap; md.up++) spikeUp(f, x + f.facing * R.step * (md.up - (R.count - 1) / 2), y);
+    if (md.up === R.count) { md.ph = 'rec'; md.t0 = f.st; }
+  } else {
+    if (f.st - md.t0 > 0.1) lerpPose(f.pose, GUARD, Math.min(1, dt * 10), f.pose);
+    if (f.st - md.t0 > 0.35) f.endMove();
+  }
+}
+const CRACKS = 4;   // How many cracks lead to the spikes
+function spikeUp(f, x, y) {
+  const md = f.md, R = REACH.spikes;
+  if (!fits(md.on, x)) return;
+  addFx({ type: 'spike', x, y, z: md.z, n: md.up, dur: 0.95 });
+  debris(x, y, 3, 0, groundY(md.z)); sfx('wall', x, 0.5);
+  for (const e of fighters) {
+    if (md.hit.has(e) || !isEnemy(f, e) || !e.hittable || e.aloft() || surfaceOf(e) !== md.on || Math.abs(e.x - x) > R.radius || Math.abs(e.z - md.z) > R.depth) continue;
+    md.hit.add(e);
+    f.strike(e, 'body', { x: e.x, y: y - 30 }, { launch: { vx: f.facing * 90, va: 480 }, big: true, unblockable: true });
+  }
+}
+
 function u_shield(f, dt) {
   // Faces the attacker it was raised against, which need not be its own target
   const md = f.md, t = md.from && md.from.alive ? md.from : f.target, ledge = f.standingLedge();
@@ -926,12 +1147,13 @@ function u_shield(f, dt) {
 const SPECIAL_RUN = {
   beam: u_beam, blast: u_blast, barrage: u_barrage, rising: u_rising, dive: u_dive, slam: u_slam,
   teleport: u_teleport, wallrun: u_wallrun, fireball: u_fireball, lightning: u_lightning, ice: u_ice,
+  whirlwind: u_whirlwind, spikes: u_spikes, chain: u_chain, flash: u_flash,
   shield: u_shield, shuriken: u_shuriken, clones: u_clones, smoke: u_smoke, substitute: u_substitute,
   boomerang: u_throw, bomb: u_throw
 };
 // The specials that go by what the others do in the step: those that strike a body themselves, not with a
 // shot, and the shield, which waits for the fan that broke it. They take the step after the others who are
 // not free to choose, so whom they find does not go by who in the list had moved (update(), main.js)
-const LATE = new Set(['beam', 'barrage', 'rising', 'dive', 'slam', 'wallrun', 'lightning', 'clones', 'shield']);
+const LATE = new Set(['beam', 'barrage', 'rising', 'dive', 'slam', 'wallrun', 'lightning', 'clones', 'shield', 'whirlwind', 'spikes', 'chain', 'flash']);
 
 export { INIT_PHASE, SPECIAL_RUN, LATE, wallrunFits, wallrunReady, newLeapSteps, homeDepth };

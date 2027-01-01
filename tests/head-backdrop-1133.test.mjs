@@ -85,8 +85,8 @@ function paintedAt(cache, px, py) {
 }
 
 // The cases of the issue: the seed, the hour, the fighter (its f.id, from 0) and the frames, from 1, its
-// whole head was lit in
-for (const [seed, hour, id, from, to] of [[1, 12, 2, 19, 23], [2, 12, 1, 53, 57], [3, 19, 4, 412, 414]]) {
+// whole head was lit in. The moves of #1131 changed the third's fight: another head over a gap at its hour
+for (const [seed, hour, id, from, to] of [[1, 12, 2, 19, 23], [2, 12, 1, 53, 57], [3, 19, 5, 24, 27]]) {
   test(`a head passing a gap between the buildings shows both, not one color: seed ${seed} at ${hour}:00 (#1133)`, () => {
     const w = load({ search: '?count=6&mode=ffa&seed=' + seed, hour }), S = () => w.inner.S, R = w.game.L.head;
     const f = w.game.fighters[id];

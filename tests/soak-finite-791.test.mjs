@@ -162,6 +162,11 @@ const VIEWS = {
     breaks: [view(body({ state: 'grabbed', vx: 900, va: 900 })), view(body({ state: 'grabbed', W: stand(450, 70) }))],
     clean: [view(body({ state: 'grabbed', vx: 700, va: 700 })), view(body({ state: 'launched', vx: 900, va: 900 }))],
   },
+  // Its holder has let go of it a step ago (#1092)
+  'held-up': {
+    breaks: [view(body({ state: 'thrown', th: { by: body({ md: null }) } }), { state: 'thrown', loose: true })],
+    clean: [view(body({ state: 'thrown', th: { by: body({ md: null }) } }), { state: 'thrown', loose: false }), view(body(), { state: 'thrown', loose: true })],
+  },
   'stuck': { breaks: [view(body())], clean: [view(body({ vx: 100 }))], run: waiting },
 };
 

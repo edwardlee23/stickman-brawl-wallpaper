@@ -79,8 +79,9 @@ function spreadDepth(f, dz) {
 const APART = 16, PUSH_MAX = APART / 2, PASSES = 4;
 function keepApart() {
   // A wall runner on its way to the wall runs past whoever stands in the way: pushed back by a
-  // target between it and the wall, it ran in place until the move timed out (#530)
-  const passing = f => f.state === 'attack' && f.move && f.move.type === 'wallrun' && f.md.ph === 'run';
+  // target between it and the wall, it ran in place until the move timed out (#530). So does one that
+  // dashes through its target (#1131)
+  const passing = f => f.state === 'attack' && f.move && (f.move.type === 'wallrun' && f.md.ph === 'run' || f.move.type === 'flash' && f.md.ph === 'dash');
   // Height above the floor or ledge it stands on, so fighters on one ledge are pushed apart too.
   // One standing on a ledge is pushed no further than its end: 1-2 px past it, each step it turned
   // to air, its walk brought it back to land and the push moved it off again (#503)

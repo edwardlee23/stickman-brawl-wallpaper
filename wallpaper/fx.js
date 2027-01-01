@@ -17,6 +17,11 @@ function spawnSparks(x, y, col, n, up, speed = 1) {
 // Ice sparks and the freeze sound at point H, as a frozen fighter's ice breaks
 function shatterIce(H) { spawnSparks(H.x, H.y, ELEMENT.ice, 12); sfx('freeze', H.x); }
 const addFx = o => { o.t = 0; fx.push(o); return o; };
+// Keeps the effect o of a move under way up for this step: once nobody does, whatever ended the move, it is over within
+// FX_LINGER seconds (#1131). fxKept: how far from over it is, 1 while it is kept up
+const FX_LINGER = 0.3;
+const keepFx = o => { o.dur = o.t + FX_LINGER; };
+const fxKept = o => clamp((o.dur - o.t) / (FX_LINGER - 0.04), 0, 1);
 function crack(x, y, kind, size) {
   // kind: 'ground' floor crack (squashed for perspective) | 'wall' radial wall crack
   // A ground crack keeps to its surface (#989): a line stops at a ledge's end and turns back at the
@@ -134,7 +139,7 @@ function blastThrow(dx, dy, d, R) {
 }
 
 export {
-  spawnSparks, shatterIce, addFx, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
+  spawnSparks, shatterIce, addFx, keepFx, fxKept, crack, impact, clash, CLASH_DIST, PARRY_CHANCE, PARRY_STAGGER,
   RING_VA, BELT_THROW, MEET_CHANCE, slideDrag, reelSlide, STANDOFF_RATE,
   STANDOFF_DZ, RUSH_SPEED, puff, dust, debris, DEBRIS_G, quake, blastThrow
 };

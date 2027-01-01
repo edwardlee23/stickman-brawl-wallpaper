@@ -23,6 +23,8 @@ export const TOLERANCE = {
   hammer: [0.02, STRIKE],          // Its arc passes over one both lower and deeper
   doubleleg: [0.07, STRIKE],       // Reaches for a body 12 deeper, drawn lower, or one held up in the air, past its legs
   fireball: [0.02, SHOT], ice: [0.02, SHOT], shuriken: [0.02, SHOT], blast: [0.02, SHOT], boomerang: [0.02, SHOT],
+  // It strikes a body in the air or on another surface too, but holds, and so is thrown at, only one on the thrower's own (#1131)
+  chain: [0.22, /, (\w+) at (?!\1,)/],
   dive: [0.015, /depth 25/],        // Its kick's leg is followed as it is first held out, though it turns with the flight (#1017)
   // It appears at the target and strikes with a strike picked at random, which may pass under a
   // target held up in the air; on a surface it lands every time

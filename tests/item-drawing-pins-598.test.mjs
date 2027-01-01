@@ -66,7 +66,7 @@ function thrown(gap = 250) {
   place(w, gap);
   Object.assign(w.a, { cool: 0, hp: 1000 });
   Object.assign(w.e, { state: 'hit', st: 0, dur: 99, hp: 1000 });
-  w.a.held = { kind: 'boomerang' };
+  w.a.held = { kind: 'boomerang' }; w.a.nextMove = w.game.MOVE_BY.jab;   // A strike picked with one in hand is its throw
   for (let t = 0; t < 2; t += 1 / 60) {
     w.game.update(1 / 60);
     const s = w.game.shots.find(q => q.kind === 'boomerang');

@@ -8,7 +8,7 @@ import {
   sparks, fx, shots, shake, view, setView, slowmoView
 } from './world.js';
 import { platformAlt, crackRoom, drawPlatforms } from './platforms.js';
-import { DEBRIS_G } from './fx.js';
+import { DEBRIS_G, fxKept } from './fx.js';
 import { musicGlow } from './music.js';
 import {
   roundOver, roundTimer, drawScore, winnerText, winnerColor, drawBracket, drawCrown, drawHorns
@@ -712,6 +712,51 @@ function fx_flame(o, u) {
   }
   ctx.restore();
 }
+// The whirlwind (#1131): rings of wind on top of each other, wider the higher they are, each an arc that runs round.
+// They sway, so the column reads as turning also where it stands still
+function fx_wind(o) {
+  const k = fxKept(o) * Math.min(1, o.t / 0.15), n = 9, h = Math.max(0, o.h) * Math.min(1, o.t / 0.2);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const v = i / (n - 1), r = 7 + 25 * v, a = o.t * 13 + i * 2.1, x = o.x + Math.sin(o.t * 7 + v * 4) * 4 * v;
+    for (const [from, alpha, w] of [[a, 0.9, 2.4], [a + Math.PI, 0.55, 1.5]]) {
+      ctx.globalAlpha = alpha * k; ctx.strokeStyle = ink(o.col, alpha); ctx.lineWidth = w;
+      ctx.beginPath(); ctx.ellipse(x, o.y - 3 - h * v, r, r * 0.26, 0, from, from + 2.3); ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'butt';
+}
+// A stone spike: up at once, there for a moment, then sinking back as it crumbles. Each leans a little its own way
+function fx_spike(o) {
+  const up = Math.min(1, o.t / 0.08), left = clamp((o.dur - o.t) / 0.25, 0, 1);
+  const h = (o.n % 2 ? 58 : 46) * up * (0.4 + 0.6 * left), lean = (o.n % 2 ? 5 : -4) * up, w = 9;
+  ctx.globalAlpha = Math.min(1, left * 1.6); ctx.fillStyle = ink(ELEMENT.stone); ctx.strokeStyle = lineInk(0.85); ctx.lineWidth = 1.3; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(o.x - w, o.y); ctx.lineTo(o.x - w * 0.55 + lean * 0.4, o.y - h * 0.55); ctx.lineTo(o.x + lean, o.y - h);
+  ctx.lineTo(o.x + w * 0.5 + lean * 0.4, o.y - h * 0.45); ctx.lineTo(o.x + w, o.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 0.9; path({ x: o.x + lean, y: o.y - h }, { x: o.x + 1, y: o.y - h * 0.5 }, { x: o.x - 2, y: o.y });
+  ctx.lineJoin = 'miter';
+}
+// A chain from the thrower's hand to its other end (lines): links along a line, which sinks to the floor (fy) once it is let go
+function fx_chain(o) {
+  const { x: ax, y: ay, lines: [[bx, by]] } = o, k = fxKept(o), slack = 1 - k;
+  const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / 7));
+  const at = u => ({ x: ax + (bx - ax) * u, y: Math.min(o.fy - 2, ay + (by - ay) * u + Math.sin(Math.PI * u) * (len * 0.04 + slack * 30) + slack * slack * 60) });
+  ctx.globalAlpha = Math.min(1, k * 1.5); ctx.strokeStyle = ink(ELEMENT.chain); ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const p = at(i / n), q = at((i + 1) / n);
+    ctx.lineWidth = i % 2 ? 1.4 : 3.4;   // Every other link is seen from its edge
+    path({ x: p.x + (q.x - p.x) * 0.1, y: p.y + (q.y - p.y) * 0.1 }, { x: p.x + (q.x - p.x) * 0.9, y: p.y + (q.y - p.y) * 0.9 });
+  }
+  ctx.lineCap = 'butt';
+}
+// The cut a dash through leaves: one stroke across the body, thin at both ends
+function fx_slash(o, u) {
+  const l = 46 * easeOut(Math.min(1, u * 3)), w = 8 * (1 - u), dx = l * o.dir, dy = -l * 0.45;
+  ctx.globalAlpha = 1 - u * u; ctx.fillStyle = ink('#ffffff');
+  ctx.beginPath(); ctx.moveTo(o.x - dx, o.y - dy);
+  ctx.quadraticCurveTo(o.x - w * 0.5, o.y - w, o.x + dx, o.y + dy); ctx.quadraticCurveTo(o.x + w * 0.5, o.y + w, o.x - dx, o.y - dy);
+  ctx.fill();
+}
 function fx_ring(o, u) {
   const r = o.r0 + (o.r1 - o.r0) * easeOut(u);
   ctx.globalAlpha = 1 - u; ctx.strokeStyle = ink(o.col || '#ffffff'); ctx.lineWidth = o.w * (1 - u * 0.6);
@@ -752,6 +797,10 @@ const FX_DRAW = {
   mark: { layer: 0, draw: fx_mark },
   bolt: { layer: 1, draw: fx_bolt },
   flame: { layer: 1, draw: fx_flame },
+  wind: { layer: 1, draw: fx_wind },
+  spike: { layer: 1, draw: fx_spike },
+  chain: { layer: 1, draw: fx_chain },
+  slash: { layer: 1, draw: fx_slash },
   ring: { layer: 1, draw: fx_ring },
   focus: { layer: 2, draw: fx_focus, flicker: true },
   flash: { layer: 3, draw: fx_flash, flicker: true }

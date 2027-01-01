@@ -28,9 +28,9 @@ function picks(width, ...on) {
 
 test('the martial arts stand in only where no move of the styles on has room (#1039)', () => {
   const arts = STYLES.slice(0, 7).sort();
-  // The shortest spell, ice, starts at 80, and the walls keep a fighter 14 away on either side
-  assert.deepEqual(picks(107, 'magic'), arts);
-  assert.deepEqual(picks(108, 'magic'), ['magic']);
+  // The shortest spell, the stone spikes, starts at 60, and the walls keep a fighter 14 away on either side
+  assert.deepEqual(picks(87, 'magic'), arts);
+  assert.deepEqual(picks(88, 'magic'), ['magic']);
   // The clones start at 40, the specials in the target's face; the shield is no attack
   assert.deepEqual(picks(100, 'ninjutsu'), ['ninjutsu']);
   assert.deepEqual(picks(100, 'super'), ['super']);

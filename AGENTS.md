@@ -5,8 +5,8 @@
 Stickman Brawl is a web wallpaper for Wallpaper Engine. A single canvas shows
 comic-style stick figures fighting: keyframed poses for martial-arts moves that chain into combos,
 comic specials (energy blasts, wall running, wall slams), elemental
-magic (fireballs, lightning, ice, shields), ninjutsu (shuriken, shadow clones,
-smoke escapes, substitution), capoeira (sweeps, cartwheel and handstand kicks), sumo (slap barrages, shoves, belt throws and
+magic (fireballs, lightning, ice, whirlwinds, stone spikes, shields), ninjutsu (shuriken, shadow clones,
+a chain, a dash through the enemy, smoke escapes, substitution), capoeira (sweeps, cartwheel and handstand kicks), sumo (slap barrages, shoves, belt throws and
 ring-outs toward a wall or off a ledge), and a verlet ragdoll
 on knockout. It is plain browser JavaScript with no dependencies and no build
 step; Wallpaper Engine loads `wallpaper/index.html`, which loads
@@ -32,7 +32,7 @@ after every step: no body lying on air or past a ledge's end, no move walking
 off a ledge, no joint sunk into a surface, no crack on air or past its ledge (#989), no chip, log, flame or dust left where a ledge was (#961), no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), no lying body turned head for feet in one step
-(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out too (#962), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), no fighter dragged by the pointer faster or longer than a hold allows (#1063), the round's weather the Weather setting's, every position, speed and joint
+(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out too (#962), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), no fighter dragged by the pointer faster or longer than a hold allows (#1063), no body left hanging in the air by a thrower or a whirlwind that let go (#1131), the round's weather the Weather setting's, every position, speed and joint
 of a fighter and every number of an item, prop, shot and effect finite (#757, #791).
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow

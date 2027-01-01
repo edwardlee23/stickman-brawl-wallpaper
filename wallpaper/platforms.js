@@ -575,9 +575,9 @@ function carryLedge(p, dx, dy) {
   for (const [o, k] of chips) o.bits = o.bits.map((b, i) => (k[i] ? { ...b, dx: (b.dx || 0) + dx, dy: (b.dy || 0) + dy } : b));
 }
 // Effects drawn standing on a surface's top at their x, y, which a drifting ledge carries (#673)
-const ON_TOP = new Set(['log', 'flame', 'mark', 'dust']);
+const ON_TOP = new Set(['log', 'flame', 'mark', 'dust', 'wind', 'spike']);
 // Those that go with a ledge taken away: a lightning mark moves to the surface below (settleFx)
-const LIES = new Set(['log', 'flame', 'dust']);
+const LIES = new Set(['log', 'flame', 'dust', 'wind', 'spike']);
 // Whether chip b of effect o comes to rest where on(x, y, 0) says: where it lands, at the time b.tl,
 // moved by any drift that carried it
 function chipRests(o, b, on) {

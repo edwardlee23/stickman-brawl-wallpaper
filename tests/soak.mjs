@@ -65,8 +65,8 @@ export function hipStep(f, p, fresh) {
   return Math.hypot(J.hip.x - p.J.hip.x, J.hip.y - p.J.hip.y) - carry;
 }
 // Moves that leave afterimages of their own (the rising strike, the dive, the slam, the teleport,
-// the wall run), and moves that hide their fighter (the teleport, the smoke escape)
-const TRAIL_MOVES = new Set(['rising', 'dive', 'slam', 'teleport', 'wallrun']);
+// the wall run, the dash through), and moves that hide their fighter (the teleport, the smoke escape)
+const TRAIL_MOVES = new Set(['rising', 'dive', 'slam', 'teleport', 'wallrun', 'flash']);
 const UNSEEN_MOVES = new Set(['teleport', 'smoke']);
 // States on the feet or in the air, where a dash runs; and the guard states, which stand upright
 const FOOTWORK = new Set(['idle', 'air']);
@@ -126,8 +126,12 @@ export function matrix() {
   };
   for (const count of [2, 8, 16]) for (const platforms of [true, false]) for (const items of [true, false]) add({ count, platforms, items });
   for (const s of STYLES) for (const platforms of [true, false]) add({ styles: [s], platforms });
-  // Muay Thai holds its target on its feet (#1117), Taekwondo leaps (#1102), and Judo and Wrestling hold, lift and lie down by their own moves (#1092), at the figure sizes too
-  for (const s of ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling']) for (const scale of [50, 200]) add({ styles: [s], scale });
+  // Muay Thai holds its target on its feet (#1117), Taekwondo leaps (#1102), Judo and Wrestling hold, lift and lie down by their own moves (#1092), and
+  // Magic and Ninjutsu hold one in a whirlwind and on a chain (#1131), at the figure sizes too
+  for (const s of ['boxing', 'muaythai', 'taekwondo', 'judo', 'wrestling', 'magic', 'ninjutsu']) for (const scale of [50, 200]) add({ styles: [s], scale });
+  // Each end of such a hold: a resize, the ledges and Magic turned off and on, the pointer, a boss that takes hits on its feet, a crate in the way
+  const wind = { styles: ['magic', 'ninjutsu'], props: true, moving: true };
+  for (const change of ['resize', 'settings']) add({ ...wind, change }); add({ ...wind, drag: true }); add({ ...wind, rules: 'boss' }); add({ ...wind, size: 'portrait', scale: 150 });
   for (const scale of [50, 100, 200]) for (const size of Object.keys(SIZES)) for (const platforms of [true, false]) add({ scale, size, platforms });
   for (const rules of RULES) for (const platforms of [true, false]) add({ rules, platforms });
   add({ mode: 'teams' }); add({ mode: 'teams', platforms: false }); add({ mode: 'teams', rules: 'king' });
@@ -404,6 +408,15 @@ export function hotspots(game, rnd) {
     t.takeHit({ facing: Math.sign(t.x - by.x) || 1, owner: by }, game.MOVES[0], 'head', t.bodyPoint(), { dmg: 1e4 });
     return 'knock out #' + t.id + ', the target of #' + a.id + "'s teleport";
   }
+  // One that holds another in a whirlwind or on a chain is hit, or the one it holds is struck, frozen or launched (#1131)
+  for (const a of game.fighters) {
+    const e = (a.move?.type === 'whirlwind' && a.md.held) || (a.move?.type === 'chain' && a.md.clasp?.e);
+    if (!e || rnd() > 0.02) continue;
+    const at = rnd() < 0.5 || !e.hittable ? a : e, by = at === a ? e : a, k = rnd(), held = a.move.id;
+    if (!at.hittable) continue;
+    at.takeHit({ facing: Math.sign(at.x - by.x) || 1, owner: by }, game.MOVES[0], 'body', at.bodyPoint(), k < 0.4 ? {} : k < 0.7 ? { freeze: 0.5 } : { launch: { vx: 400, va: 300 } });
+    return 'hit #' + at.id + (at === a ? ', which holds #' : ', held by #') + by.id + ' (' + held + ')';
+  }
   // A body tumbling high in the air, frozen for as short as the stressor freezes (0.5 s), thaws
   // before it lands, with the spin it was frozen with
   for (const e of game.fighters) {
@@ -670,7 +683,7 @@ export const INVARIANTS = [
   },
   {
     id: 'marks-on-air',
-    about: 'Every point of a floor crack is on the floor or in the ledge under it (#989), a quake is on one, a chip that comes to rest is on the floor or a ledge top, and a resize or Floating platforms leaves no chip, log, flame or dust where a ledge was (#961)',
+    about: 'Every point of a floor crack is on the floor or in the ledge under it (#989), a quake is on one, a chip that comes to rest is on the floor or a ledge top, a stone spike or a whirlwind stands on one (#1131), and a resize or Floating platforms leaves no chip, log, flame, dust, spike or whirlwind where a ledge was (#961)',
     check({ fresh, game, S, still, moved }) {
       const out = [];
       for (const o of fresh) {
@@ -686,6 +699,7 @@ export const INVARIANTS = [
           : y < S.floorTop - TOL.crack));
         if (off) out.push(at + ' reaches ' + off[0].toFixed(1) + ', ' + off[1].toFixed(1) + ', off its surface');
       }
+      if (!still) for (const o of game.fx) if ((o.type === 'wind' || o.type === 'spike') && !onSurface(S, game.platforms, o.x, o.y, TOL.mark)) out.push('a ' + o.type + ' at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' on no surface');
       // A chip lands by the ledges there are now, so the ones before a change are no excuse. In the step
       // of a change the effects from before it are looked at too, a drift's carry (dx, dy) included
       for (const o of still ? game.fx : fresh) {
@@ -694,7 +708,7 @@ export const INVARIANTS = [
             const x = Math.min(Math.max(o.x + b.vx * b.tl, 0), game.worldW) + (b.dx || 0), y = o.y + b.vy * b.tl + S.DEBRIS_G * b.tl * b.tl + (b.dy || 0);
             if (!onSurface(S, game.platforms, x, y, TOL.mark)) out.push('a chip comes to rest at ' + x.toFixed(1) + ', ' + y.toFixed(1) + ' on no surface');
           }
-        } else if (still && moved && !fresh.includes(o) && ['log', 'flame', 'dust'].includes(o.type)) {
+        } else if (still && moved && !fresh.includes(o) && ['log', 'flame', 'dust', 'wind', 'spike'].includes(o.type)) {
           // One in the air stays there, as a substitution's log does, so only where a ledge was
           const was = moved.some((p) => Math.abs(o.y - p.y) <= TOL.mark && o.x >= p.x0 && o.x <= p.x1);
           if (was && !onSurface(S, game.platforms, o.x, o.y, TOL.mark)) out.push('a ' + o.type + ' hangs at ' + o.x.toFixed(1) + ', ' + o.y.toFixed(1) + ' where a ledge was');
@@ -853,6 +867,19 @@ INVARIANTS.push({
   },
 });
 
+INVARIANTS.push({
+  id: 'held-up',
+  about: 'A body held up by a thrower or in a whirlwind falls within a step of its holder letting go (#1092, #1131)',
+  check({ fighters, prev }) {
+    const out = [];
+    for (const f of fighters) {
+      const by = f.th?.by, p = prev.get(f);
+      if (by && by.md?.held !== f && p?.loose) out.push('#' + f.id + ' hangs in the air, held by nobody');
+    }
+    return out;
+  },
+});
+
 // The seconds each fighter has been held by the pointer
 const heldFor = new WeakMap();
 INVARIANTS.push({
@@ -954,7 +981,7 @@ export function soak(c, { seed = 1, seconds = 60, stressRate = 3, only, max = 20
     for (const f of fighters) {
       const J = f.rag ? f.rag.pts : f.W;
       prev.set(f, {
-        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade, ease: f.ease,
+        state: f.state, st: f.st, move: f.move, x: f.x, alt: f.alt, aloft: f.aloft(), vx: f.vx, va: f.va, rag: !!f.rag, spin: f.spin, loose: !!f.th?.by && f.th.by.md?.held !== f, th: f.th && { x: f.th.hx, y: f.th.hy }, fallSign: f.fallSign, evade: f.evade, ease: f.ease,
         // Ice round a body held by its hip that breaks by itself in the next step
         iceOut: f.state === 'frozen' && !!f.iceHip && f.st + DT >= f.dur,
         invis: f.invis, flown: !!f.rag && f.rag.age > 0, V: f.V && { hip: { ...f.V.hip }, head: { ...f.V.head }, sh: { ...f.V.sh } },

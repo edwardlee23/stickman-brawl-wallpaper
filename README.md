@@ -8,8 +8,9 @@ English | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | [�
 A comic-style stickman brawl for [Wallpaper Engine](https://www.wallpaperengine.io/).
 Fighters mix boxing, Muay Thai, taekwondo, judo, wrestling, sumo and capoeira
 with comic specials (energy blasts, wall running, and hits that slam them into walls),
-magic (fireballs, lightning strikes, ice shards that freeze the target, and
-shields that stop a hit) and ninjutsu: shuriken, shadow clones, smoke escapes,
+magic (fireballs, lightning strikes, ice shards that freeze the target,
+whirlwinds, stone spikes, and shields that stop a hit) and ninjutsu: shuriken,
+shadow clones, a weighted chain, a dash straight through the enemy, smoke escapes,
 and a log left behind to take a hit. A punch or kick that lands can run
 straight on into the next, in combos of two or three strikes. Two strikes that
 meet in mid-air knock both fighters back, and a block made in time turns a
@@ -73,7 +74,10 @@ back, and lifts a body overhead to slam it down. Sumo fights
 low and heavy: slap barrages, a charge, a stomp that shakes the floor, a belt throw, and shoves that drive a body out toward the
 wall or off its ledge. Capoeira turns the body over: a sweep of the legs from a
 crouch, a headbutt, spinning kicks, one with a hand on the floor, and kicks out
-of a cartwheel and a handstand. Below, boxing only, Muay Thai only, taekwondo only, judo only, wrestling only, sumo only,
+of a cartwheel and a handstand. Magic sends a whirlwind along the floor, which takes a
+body up, turns it round and throws it out at the top, and drives stone spikes up
+under an enemy, who is safe in a jump. Ninjutsu catches an enemy on a chain and pulls it
+into a kick, and dashes right through it, the cut landing once the dasher stands behind. Below, boxing only, Muay Thai only, taekwondo only, judo only, wrestling only, sumo only,
 capoeira only, specials only, magic only and ninjutsu only.
 
 ![Boxing only: hooks to the body and overhands](docs/images/styles-boxing.gif)
@@ -84,8 +88,8 @@ capoeira only, specials only, magic only and ninjutsu only.
 ![Sumo only: slap barrages, shoves and belt throws](docs/images/styles-sumo.gif)
 ![Capoeira only: sweeps, spinning kicks and kicks from the hands](docs/images/styles-capoeira.gif)
 ![Specials only: energy blasts, wall runs and slams](docs/images/styles-super.gif)
-![Magic only: fireballs, lightning, ice and shields](docs/images/styles-magic.gif)
-![Ninjutsu only: shuriken, shadow clones and smoke escapes](docs/images/styles-ninjutsu.gif)
+![Magic only: fireballs, ice, whirlwinds and stone spikes](docs/images/styles-magic.gif)
+![Ninjutsu only: shuriken, shadow clones, the chain and the dash through](docs/images/styles-ninjutsu.gif)
 
 ### Signature styles
 

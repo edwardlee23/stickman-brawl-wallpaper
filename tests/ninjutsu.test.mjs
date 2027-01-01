@@ -20,19 +20,19 @@ const jab = game => game.MOVES.find(m => m.id === 'jab');
 
 test('every technique belongs to the ninjutsu style and has its own update function', () => {
   const { game, window } = loadMain({ expose: 'window.__in = { SPECIAL_RUN };' });
-  assert.deepEqual([...game.NINJA.map(m => m.id)].sort(), ['clones', 'shuriken', 'smoke', 'substitute']);
+  assert.deepEqual([...game.NINJA.map(m => m.id)].sort(), ['chain', 'clones', 'flash', 'shuriken', 'smoke', 'substitute']);
   for (const m of game.NINJA) {
     assert.equal(m.style, 'ninjutsu', m.id);
     assert.equal(typeof window.__in.SPECIAL_RUN[m.type], 'function', m.id);
   }
 });
 
-test('with only ninjutsu on, fighters attack with shuriken and clones, never the reactive techniques', () => {
+test('with only ninjutsu on, fighters attack with shuriken, clones, the chain and the dash, never the reactive techniques', () => {
   const { game, a, e } = load();
   for (const s of Object.keys(game.cfg.styles)) game.cfg.styles[s] = s === 'ninjutsu';
   const seen = new Set();
   for (let i = 0; i < 300; i++) seen.add(game.pickMove(a, e).id);
-  assert.deepEqual([...seen].sort(), ['clones', 'shuriken']);
+  assert.deepEqual([...seen].sort(), ['chain', 'clones', 'flash', 'shuriken']);
 });
 
 test('shuriken are thrown as a fan of three stars that hit the target', () => {

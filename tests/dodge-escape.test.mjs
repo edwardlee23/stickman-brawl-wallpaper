@@ -1,6 +1,6 @@
 // Runs main.js in a sandbox with a stubbed canvas and window, then counts how often a fighter
 // that dodges an attack is hit by it anyway (issue #416): a dodge must escape beams, blasts,
-// fireballs, ice shards, shuriken and the shadow clones, as it escapes a strike.
+// fireballs, ice shards, shuriken, the shadow clones, and the whirlwind, spikes, chain and dash (#1131), as it escapes a strike.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -57,7 +57,7 @@ function hitAfterDodge(id, near) {
   return { dodges, hit };
 }
 
-for (const id of ['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones']) {
+for (const id of ['beam', 'blast', 'fireball', 'ice', 'shuriken', 'clones', 'whirlwind', 'spikes', 'chain', 'flash']) {
   test('a dodge escapes the ' + id + ' at least 80% of the time (#416)', () => {
     const { dodges, hit } = hitAfterDodge(id, false);
     assert.ok(hit <= dodges * 0.2, id + ': hit after ' + hit + ' of ' + dodges + ' dodges');

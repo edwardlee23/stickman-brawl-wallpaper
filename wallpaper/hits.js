@@ -6,7 +6,7 @@
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
 import { clamp, ease, sgn, wrap, rand, pick } from './util.js';
-import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOUBLED, DOWN, fk } from './skeleton.js';
+import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOUBLED, DRAGGED, DOWN, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
@@ -156,7 +156,11 @@ class HittingBody extends WalledBody {
   landHit({ m, e, zone, H, E, order, o, dir }) {
     // Away from there by a substitution
     if (!e.hittable || this.move?.type === 'substitute') return;
-    if (m.type) { e.takeHit({ facing: dir, owner: this }, m, zone, H, o); return; }
+    if (m.type) {
+      e.takeHit({ facing: dir, owner: this }, m, zone, H, o);
+      if (o.lifts && this.move === m && (e.state === 'hit' || e.state === 'launched')) this.uphold(e, e.facing, 1);
+      return;
+    }
     if (this.hitDone) return;   // Clashed already
     if (order === 0) { clash(this, e, H, E); return; }
     if (order === 3) {
@@ -404,10 +408,15 @@ class HittingBody extends WalledBody {
   // through. The body follows only while the thrower's md names it (held) and its own th names the thrower
   // (by), so whatever ends either one's part, a hit, a hold of the pointer, a new round, ends the other's
   hoist(e) {
+    this.uphold(e, -this.facing, THROWS.slam.turn);
+    this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose);
+  }
+  // Holds e up, off its feet, from where its hip is: facing face, to be turned on to turn. A whirlwind holds one so too (#1131)
+  uphold(e, face, turn) {
     const { x, y } = e.W.hip;
-    this.grip(e, -this.facing, THROWS.slam.turn);
+    this.grip(e, face, turn);
     e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, rot0: e.rot, lie: 0, on: null };
-    this.move = this.move.lift; this.st = 0; this.from = clonePose(this.pose); this.md.held = e;
+    this.md.held = e;
   }
   // Holds e up level over the head, then slams it down, the hands on it all the way. Under a ledge, or near the top
   // of the screen, it is held only as high as there is room: it would come back down through the ledge (#528)
@@ -440,16 +449,23 @@ class HittingBody extends WalledBody {
   // A clinch takes hold of e (#1117), which stands bent in a flinch until it is let go. The hold is in the holder's md
   // alone, and is over as soon as either one is in another state than it left them in, whatever put it there: a hit, the ice,
   // the pointer, a knockout, a ledge gone from under them. All e keeps is a flinch that then runs out by itself
-  takeClasp(e) {
+  // A chain holds one the same way, farther off (far) and in another pose (#1131)
+  takeClasp(e, flinch = DOUBLED, far = CLASP_LOST) {
     if (e.state === 'frozen') shatterIce(e.bodyPoint());
-    e.clearMove(); e.setState('hit'); e.flinch = DOUBLED; e.dur = CLASP_SECS;   // The glow of its last special goes too (#1127)
+    e.clearMove(); e.setState('hit'); e.flinch = flinch; e.dur = CLASP_SECS;   // The glow of its last special goes too (#1127)
     e.facing = -this.facing;
-    this.md.clasp = { e, starts: e.starts, secs: 0 };
+    this.md.clasp = { e, starts: e.starts, secs: 0, far };
   }
-  // Ends the hold of a clinch that something has broken
+  // The weight of this fighter's chain has struck e: it is caught, unless a block, a shield, a boss or a leap was in the way
+  hookOn(e) {
+    if (e.state === 'hit' && this.mayClasp(e)) this.takeClasp(e, DRAGGED, REACH.chain.far + CLASP_LOST);
+  }
+  // Holds the one in a clinch or on a chain in its flinch for this step
+  keepClasp(dt) { const c = this.md.clasp; c.e.st = Math.min(c.e.st, c.e.dur * FLINCH_HELD); c.secs += dt; }
+  // Ends the hold of a clinch or a chain that something has broken
   checkClasp() {
-    const { e, starts } = this.md.clasp;
-    if (e.starts !== starts || roundOver || Math.abs(e.x - this.x) > CLASP_LOST || !this.mayClasp(e)) this.md.clasp = null;
+    const { e, starts, far } = this.md.clasp;
+    if (e.starts !== starts || roundOver || Math.abs(e.x - this.x) > far || !this.mayClasp(e)) this.md.clasp = null;
   }
   // Keeps the one held bent in front of the holder, whose hands are behind its neck until the shove. Both move, as at a
   // ledge's end or a wall there may be no room for one of them
@@ -457,8 +473,7 @@ class HittingBody extends WalledBody {
     const c = this.md.clasp, { e } = c, s = surfaceOf(this), f = this.facing;
     const to = placeOn(s, this.x + f * CLASP_GAP), pull = d => clamp(d / dt, -CLASP_SPEED, CLASP_SPEED);
     e.vx = pull(to - e.x); this.vx = pull(placeOn(s, to - f * CLASP_GAP) - this.x); e.vz = pull(this.z - e.z);
-    e.st = Math.min(e.st, e.dur * FLINCH_HELD);
-    c.secs += dt;
+    this.keepClasp(dt);
     if (!this.move.again) return;
     const { sh } = this.joints(), { pose } = this, own = clonePose(pose), neck = e.W.sh;
     for (const k of ['F', 'B']) armTo(pose, k, (neck.x - sh.x) * f + 4, neck.y - 3 - sh.y);
@@ -585,4 +600,4 @@ class HittingBody extends WalledBody {
   }
 }
 
-export { COMBO_NEXT, COMBO_MAX, FLINCH_HELD, HittingBody };
+export { COMBO_NEXT, COMBO_MAX, FLINCH_HELD, LIFT_HALF, HittingBody };

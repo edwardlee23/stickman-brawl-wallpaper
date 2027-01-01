@@ -66,7 +66,7 @@ function reaches(n, dest, seen = new Set()) {
 
 test('every oscillator and noise source of every sound is connected through to the speakers', () => {
   const { game } = load();
-  const kinds = ['hit', 'hitBig', 'block', 'whiff', 'boom', 'wall', 'ko', 'charge', 'fire', 'step', 'zap', 'freeze', 'shield', 'toss', 'poof', 'win'];
+  const kinds = ['hit', 'hitBig', 'block', 'whiff', 'boom', 'wall', 'ko', 'charge', 'fire', 'step', 'zap', 'freeze', 'shield', 'toss', 'gust', 'poof', 'win'];
   let ac = null;
   for (const k of kinds) {
     if (ac) { ac.currentTime += 10; ac.sources.length = 0; }

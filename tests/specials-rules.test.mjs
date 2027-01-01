@@ -65,9 +65,13 @@ test('the SPECIALS table: ranges, air and anti-air flags, damage and shot speed'
     'fireball 90,9999 true false 10 430',
     'lightning 120,9999 false false 14 -',
     'ice 80,9999 true false 5 720',
+    'whirlwind 70,400 false false 9 380',
+    'spikes 60,340 false false 11 -',
     'shield 0,9999 false false - -',
     'shuriken 80,9999 true false 3 620',
     'clones 40,220 false false 5 -',
+    'chain 80,290 false false 3 760',
+    'flash 50,260 false false 10 1100',
     'smoke 0,9999 false false - -',
     'substitute 0,9999 false false - -',
   ]);

@@ -4,7 +4,7 @@ import { L, P, clonePose, lerpPose, CHARGE, FIRE, DIVE, FLING, fk } from './skel
 import { BEAM_FIRE } from './moves.js';
 import { worldW, G, groundY, maxAlt, SOLID } from './world.js';
 import {
-  FLOOR, isFloor, surfaceOf, surfaceUnder, ledgeOf, topY, span, fits, placeOn, firstHitDown, ledgeBetween, platformAlt
+  WALL, FLOOR, isFloor, surfaceOf, surfaceUnder, ledgeOf, topY, span, fits, placeOn, firstHitDown, ledgeBetween, platformAlt
 } from './platforms.js';
 import { altSeen } from './ai.js';
 import { BOOMERANG, lob, fall, toolPoints } from './items.js';
@@ -89,7 +89,7 @@ function pathHits(O, E, J, pad = 0) {
 const SHOT_PARTS = ['head', 'sh', 'hip', 'kF', 'kB', 'fF', 'fB'];
 const WARN_PAD = 25;   // How far from a beam's line or a shot's flight a body still reacts to it
 // The move each kind of shot is thrown with (castShot); an energy blast's shots have no kind
-const SHOT_MOVE = { fire: 'fireball', ice: 'ice', star: 'shuriken', boomerang: 'boomerang' };
+const SHOT_MOVE = { fire: 'fireball', ice: 'ice', star: 'shuriken', chain: 'chain', boomerang: 'boomerang' };
 const REACH = {
   // sweepHit's depth, and the height a strike lands at: a body more than 35 above or below is
   // out of reach of a fist or foot swung at its own height (#536). One band for picking,
@@ -146,6 +146,20 @@ const REACH = {
     cast: 0.16, soonest: shotSoonest },
   blast: { depth: 16, graze: 2, volley: true, pad: 4, spread: 0.12, aims: [[P({ aF: 1.6, eF: 0, t: 0.25 }), 'hF', 0], [P({ aB: 1.6, eB: 0, t: 0.3 }), 'hB', 0]],
     parts: SHOT_PARTS, fits: shotsFit, cast: 0, soonest: shotSoonest },
+  // Four more (#1131). The whirlwind starts from ahead of its caster and runs far along the surface the caster
+  // stands on; it takes up a body within radius of its middle and no higher than height over that surface
+  whirlwind: { depth: 16, cast: 0.35, from: 26, far: 420, radius: 13, height: 60, parts: SHOT_PARTS, fits: windFits, soonest: shotSoonest },
+  // The caster's fist lands strike seconds in; lead later the first of count spikes comes up where the target will be then, and
+  // the others gap seconds after each other, step apart. Each hits who stands on its surface within radius. jumped: an enemy
+  // warned of it may jump over it
+  spikes: { homing: true, depth: 16, strike: 0.32, lead: 0.3, count: 4, step: 24, gap: 0.05, radius: 14, jumped: true, fits: spikesFit, soonest: (me, t, R) => R.strike + R.lead },
+  // The chain is far long, and holds one that stands on the thrower's own surface (hookOn), which it pulls in at pull to stop in
+  // front of the thrower, whose kick takes wind; one not there after most seconds is let go
+  chain: { depth: 16, graze: 2, pad: 5, spread: 0.02, aims: [[FLING, 'hF', 0]], parts: SHOT_PARTS, cast: 0.2, far: 300, pull: 430, stop: 34, wind: 0.13, most: 1.1,
+    out: () => REACH.chain.far, fits: chainFits, soonest: shotSoonest },
+  // After crouch seconds it dashes to past beyond its target, through every enemy on the way, and what it passed is hit beat
+  // seconds after it has stopped. It leans lean ahead of its feet, so it stops that far from a wall
+  flash: { depth: 16, alt: 35, crouch: 0.24, past: 46, lean: 42, beat: 0.15, fits: flashFits },
   // Its outbound flight slows to a stop after half its speed (see steerBoomerang), so it reaches no
   // farther; the way back retraces it
   boomerang: { depth: 16, graze: 2, pad: 4, spread: 0.02, aims: [[FLING, 'hF', 0]], parts: SHOT_PARTS, fits: shotsFit, out: () => BOOMERANG.speed / 2 },
@@ -413,6 +427,29 @@ function boltFits(me, t, R) {
   if (t.state === 'attack' && t.move && t.move.type === 'wallrun') return false;
   return groundY(t.z) - t.alt <= topY(surfaceUnder(aheadX(t, R.strike), t.z, -Infinity), t.z) + 0.5;
 }
+// How high the feet of e are over the top of surface s, which is what they are over; Infinity over another
+function heightOver(s, e) {
+  const feet = groundY(e.z) - e.alt;
+  return surfaceUnder(e.x, e.z, feet) === s ? topY(s, e.z) - feet : Infinity;
+}
+// The whirlwind runs along the caster's surface to its end, and takes t up from there or from a low jump over it
+function windFits(me, t, R) {
+  return heightOver(surfaceOf(me), t) <= R.height;
+}
+// The spikes come up through the caster's surface, under one that stands on it by then: an enemy in the air is over them
+function spikesFit(me, t, R) {
+  const s = surfaceOf(me);
+  return !t.aloft() && surfaceOf(t) === s && fits(s, aheadX(t, R.strike + R.lead));
+}
+// The chain pulls along a surface, so t is over the thrower's own
+function chainFits(me, t, R) {
+  return heightOver(surfaceOf(me), t) < Infinity && shotsFit(me, t, R);
+}
+// The dash needs room to stop beyond t, on the dasher's own surface
+function flashFits(me, t, R) {
+  const s = surfaceOf(me), x = t.x + sgn(t.x - me.x) * R.past;
+  return heightOver(s, t) < Infinity && fits(s, x) && fits(FLOOR, x, R.lean - WALL);
+}
 // The beam: its line, aimed from the hands at t's body as the charge ends, passes within its half
 // width and margin of t's head, shoulders or hips: as it starts, from the hands still in the charge
 // pose while the beam is a quarter of its width; once the arms point along the aim, after its first
@@ -470,5 +507,5 @@ function bombFits(me, t, R) {
 
 export {
   segDist, lineEnd, shotPath, hitTest, hitOnPath, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
-  reachable, inReach, afterDash, rushDepth, aheadX, blastOn, passBy, meetsFall
+  reachable, inReach, afterDash, rushDepth, aheadX, heightOver, blastOn, passBy, meetsFall
 };

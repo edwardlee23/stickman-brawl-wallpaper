@@ -24,7 +24,7 @@ function run(game, sec, step = 1 / 60) {
 
 test('every spell belongs to the magic style and has its own update function', () => {
   const { game, window } = loadMain({ expose: 'window.__in = { SPECIAL_RUN };' });
-  assert.deepEqual([...game.MAGIC.map(m => m.id)].sort(), ['fireball', 'ice', 'lightning', 'shield']);
+  assert.deepEqual([...game.MAGIC.map(m => m.id)].sort(), ['fireball', 'ice', 'lightning', 'shield', 'spikes', 'whirlwind']);
   for (const m of game.MAGIC) {
     assert.equal(m.style, 'magic', m.id);
     assert.equal(typeof window.__in.SPECIAL_RUN[m.type], 'function', m.id);
@@ -36,7 +36,7 @@ test('with only magic on, fighters pick spells, and never the shield, which is c
   for (const s of Object.keys(game.cfg.styles)) game.cfg.styles[s] = s === 'magic';
   const seen = new Set();
   for (let i = 0; i < 300; i++) seen.add(game.pickMove(a, e).id);
-  assert.deepEqual([...seen].sort(), ['fireball', 'ice', 'lightning']);
+  assert.deepEqual([...seen].sort(), ['fireball', 'ice', 'lightning', 'spikes', 'whirlwind']);
 });
 
 test('with magic off, no spell is picked', () => {
