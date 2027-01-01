@@ -416,6 +416,24 @@ function startTen({ properties = {}, ...more } = {}) {
   const point = (type, p) => loaded.fire(type, { clientX: p.x * loaded.IN.S, clientY: p.y * loaded.IN.S });
   return { ...loaded, point, step: (n = 1) => { for (let i = 0; i < n; i++) loaded.game.update(DT); } };
 }
+test('one knocked onto the floor at any step of its entrance stays where it is drawn in that step (#1156)', () => {
+  // Beside a ledge too, which leaves less room over the place it lies at
+  const { game, step } = startTen({ properties: { platforms: v(true) } }), [ledge] = game.platforms;
+  for (let at = 1; at <= 44; at++) for (const dir of [-1, 1]) {
+    game.newRound();
+    if (dir < 0) game.fighters.forEach((f, k) => { f.x = ledge.x1 + 46 + 5 * (k % 5); f.z = 60; });
+    step(at);
+    const was = game.fighters.map(drawn), coming = game.fighters.map((f) => !!f.entrance);
+    for (const f of game.fighters) f.launch(dir * 320, -400);
+    step();
+    game.fighters.forEach((f, k) => {
+      assert.equal(f.state, 'down');
+      const d = farthest(was[k], drawn(f));
+      if (coming[k]) assert.ok(d < 40, '#' + k + ' at step ' + at + ': its drawn body moves ' + d.toFixed(1));
+    });
+  }
+});
+
 test('each kind cut short at any step is painted with no negative radius or alpha to its end (#1157)', () => {
   const { game, step } = startTen();
   for (let at = 1; at <= 46; at++) {

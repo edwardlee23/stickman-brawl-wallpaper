@@ -60,6 +60,12 @@
     "reason": "A body that walks under a ledge as it drops is drawn 1 over the floor for the rest of the fall, which nobody can see."
   },
   {
+    "file": "entrance.js",
+    "line": "const CUT_MOST = 2280, CUT_TRIES = 8;",
+    "change": "8 -> 10",
+    "reason": "How finely the share of the way is looked for that a step has room for: any count from a few up keeps to CUT_MOST."
+  },
+  {
     "file": "fighter.js",
     "line": "this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
     "change": "remove this.swept = false",
