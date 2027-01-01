@@ -415,9 +415,15 @@ class HittingBody extends WalledBody {
   uphold(e, face, turn) {
     const { x, y } = e.W.hip;
     this.grip(e, face, turn);
+    // Now, not in the next step: the ease from how it was drawn starts here (applyGrab()), and has to count the lift of a body caught
+    // below this fighter's surface, which went up onto it at once (#1136)
+    e.alt = this.heldAlt(e);
     e.th = { by: this, hx0: x, hy0: y, hx1: x, hy1: y, hx: x, hy: y, rot0: e.rot, lie: 0, on: null };
     this.md.held = e;
   }
+  // The altitude of e, held up: that of the surface this fighter is on, which its joints stay over (place()). One farther off
+  // stands on a floor drawn higher
+  heldAlt(e) { return Math.max(0, groundY(e.z) - (groundY(this.z) - this.alt)); }
   // Holds e up level over the head, then slams it down, the hands on it all the way. Under a ledge, or near the top
   // of the screen, it is held only as high as there is room: it would come back down through the ledge (#528)
   carry(e) {
@@ -432,7 +438,7 @@ class HittingBody extends WalledBody {
       const x = clamp(this.x, LIFT_HALF, worldW - LIFT_HALF);
       const y = Math.min(th.hy0, Math.max(sh.y - 32, ceilingOver(feet, x - LIFT_HALF, x + LIFT_HALF) + 10, 40));
       th.hx = th.hx0 + (x - th.hx0) * u; th.hy = th.hy0 + (y - th.hy0) * u;
-      e.alt = Math.max(0, groundY(e.z) - feet); e.rot = th.rot0 + (THROWS.slam.turn - th.rot0) * u;   // One farther off stands on a floor drawn higher
+      e.alt = this.heldAlt(e); e.rot = th.rot0 + (THROWS.slam.turn - th.rot0) * u;
       lerpPose(e.from, DOWN, u, e.pose);
     }
     // A hand either side of its hip. The arms leave the move's pose for it as the lift begins, and go back to that
