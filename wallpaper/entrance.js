@@ -83,8 +83,8 @@ const IN_PLACE = { x: 0, y: 0, turn: 0, alpha: 1, pose: null, w: 0 };
 function wayOf(e, t = e?.t) {
   if (!e) return IN_PLACE;
   if (!e.kind) return { ...IN_PLACE, alpha: 0 };
-  const from = e.cut;
-  if (!from) return { ...IN_PLACE, ...WAYS[e.kind](e, t, t / SECS[e.kind], SECS[e.kind]) };
+  const from = e.cut, secs = SECS[e.kind], at = Math.min(t, secs);   // Its last step ends past it: a fade would be over 1 (#1161)
+  if (!from) return { ...IN_PLACE, ...WAYS[e.kind](e, at, at / secs, secs) };
   const k = leftOf(e);
   return { x: from.x * k, y: from.y * k, turn: from.turn * k, alpha: 1 - (1 - from.alpha) * k, pose: from.pose, w: from.w * k };
 }
