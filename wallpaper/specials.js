@@ -3,7 +3,7 @@
 import { cfg } from './config.js';
 import { clamp, approach, ease, sgn, fxRand, rand, pick, mid } from './util.js';
 import {
-  GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN,
+  L, GUARD, clonePose, lerpPose, CROUCH, AIR, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN,
   FLYKICK, RUN, CALL, SEAL, WARD, TUMBLE, FLING, HAUL, POUND, SPRING, DASH, CUT
 } from './skeleton.js';
 import {
@@ -14,7 +14,7 @@ import {
 } from './world.js';
 import {
   isFloor, ledgeOf, surfaceOf, surfaceUnder, topY, span, fits, placeOn, atWall, platformAlt, firstHitDown, ledges, FLOOR,
-  ceilingOver
+  ceilingOver, roomUnder
 } from './platforms.js';
 import { spawnSparks, addFx, keepFx, crack, puff, quake, debris } from './fx.js';
 import { sfx } from './sound.js';
@@ -1045,14 +1045,18 @@ function u_whirlwind(f, dt) {
     const p = Object.assign(SPOSE, WARD), a = f.st * 16;
     p.aF += Math.sin(a) * 0.4; p.aB = p.aF - 0.3; p.eB = p.eF + 0.3 + Math.cos(a) * 0.3;
     lerpPose(f.pose, p, Math.min(1, dt * 20), f.pose);
-    if (!stands(md.on) || !(md.ph === 'blow' ? blow(f, dt) : whirl(f))) { md.held = null; md.ph = 'rec'; md.t0 = f.st; return; }
+    if (!stands(md.on) || !(md.ph === 'blow' ? blow(f, dt) : whirl(f, dt))) { md.held = null; md.ph = 'rec'; md.t0 = f.st; return; }
   }
   const w = md.wind;
   w.y = topY(md.on, w.z);
-  w.h = Math.min(WIND_H, w.y - ceilingOver(w.y, w.x) - 8);
+  w.h = Math.min(WIND_H, roomUnder(w.y, w.x, WIND_HALF, WIND_SLOPE) - WIND_CLEAR);
   keepFx(w);
 }
 const WIND_H = 125;       // The height of the column of wind, less under a ledge
+const WIND_HALF = 36;     // Half its width at the top, its sway with it (fx_wind)
+const WIND_CLEAR = 24;    // How far its height is under a ledge's top: the ledge is drawn 6.5 deep, the top ring goes 12 higher, and one that
+                          // drifts comes 5 lower while the wind fades
+const WIND_SLOPE = 2;     // How much lower it is for each unit nearer to a ledge's end (#1137): so its speed sets how fast its height changes
 const WHIRL_UP = 105;     // How high it takes a body's hip,
 const WHIRL_SECS = 0.7;   // in how many seconds,
 const WHIRL_TURN = 3 * Math.PI;   // and how far round it turns it on the way
@@ -1075,17 +1079,18 @@ function blow(f, dt) {
 }
 // Turns the body it holds round and up, and at the top throws it out. Whether it still holds it. Under a ledge it goes only as high
 // as there is room, as a lifted body does (carry())
-function whirl(f) {
+function whirl(f, dt) {
   const md = f.md, w = md.wind, e = md.held, th = e && e.th;
   if (!th || th.by !== f || roundOver) return false;
   const u = Math.min(1, (f.st - md.t0) / WHIRL_SECS);
-  w.x = clamp(w.x, LIFT_HALF, worldW - LIFT_HALF);
+  w.x = approach(w.x, clamp(w.x, LIFT_HALF, worldW - LIFT_HALF), f.move.speed * dt);
   const top = Math.min(th.hy0, Math.max(w.y - WHIRL_UP, ceilingOver(w.y, w.x - LIFT_HALF, w.x + LIFT_HALF) + 10, 50));
   th.hx = th.hx0 + (w.x - th.hx0) * Math.min(1, u * 5); th.hy = th.hy0 + (top - th.hy0) * ease(u);
   e.alt = Math.max(0, groundY(e.z) - w.y); e.rot = th.rot0 + WHIRL_TURN * u;
   lerpPose(e.from, TUMBLE, Math.min(1, u * 5), e.pose);
   if (u < 1) return true;
   e.slip(f.facing * 380, 240);
+  e.rotV = Math.abs(e.rotV);   // On round the way the wind turned it: a launch takes its way from how the body is tipped (#1137)
   return false;
 }
 
@@ -1105,16 +1110,16 @@ function u_spikes(f, dt) {
     const on = surfaceOf(f);
     Object.assign(md, { ph: 'run', t0: f.st, on, z: t.z, at: aheadX(t, R.lead) - span(on)[0], cracks: 0, up: 0, hit: new Set() });
     sfx('boom', f.x); setShake(Math.max(shake, 6));
-    f.warn(Math.abs(t.x - f.x) + 40, false, true);
+    f.warn(Math.max(Math.abs(t.x - f.x), spikeRow(f).mid) + 40, false, true);
   } else if (md.ph === 'run') {
     lerpPose(f.pose, POUND, Math.min(1, dt * 30), f.pose);
     if (!stands(md.on)) { md.ph = 'rec'; md.t0 = f.st; return; }
-    const T = f.st - md.t0, x = span(md.on)[0] + md.at, y = topY(md.on, md.z), from = f.x + f.facing * 24, y0 = topY(md.on, f.z);
+    const T = f.st - md.t0, row = spikeRow(f), x = f.x + f.facing * row.mid, to = placeOn(md.on, x), y = topY(md.on, md.z), from = f.x + f.facing * 24, y0 = topY(md.on, f.z);
     for (; md.cracks < CRACKS && T >= R.lead * md.cracks / CRACKS; md.cracks++) {
-      const k = md.cracks / CRACKS, cx = from + (x - from) * k, cy = y0 + (y - y0) * k;
+      const k = md.cracks / CRACKS, cx = from + (to - from) * k, cy = y0 + (y - y0) * k;
       crack(cx, cy, 'ground', 22); spawnSparks(cx, cy, ELEMENT.stone, 3, true);
     }
-    for (; md.up < R.count && T >= R.lead + md.up * R.gap; md.up++) spikeUp(f, x + f.facing * R.step * (md.up - (R.count - 1) / 2), y);
+    for (; md.up < R.count && T >= R.lead + md.up * R.gap; md.up++) spikeUp(f, x + f.facing * R.step * (md.up - (R.count - 1) / 2), y, md.up ? 0 : row.moved);
     if (md.up === R.count) { md.ph = 'rec'; md.t0 = f.st; }
   } else {
     if (f.st - md.t0 > 0.1) lerpPose(f.pose, GUARD, Math.min(1, dt * 10), f.pose);
@@ -1122,15 +1127,30 @@ function u_spikes(f, dt) {
   }
 }
 const CRACKS = 4;   // How many cracks lead to the spikes
-function spikeUp(f, x, y) {
-  const md = f.md, R = REACH.spikes;
-  if (!fits(md.on, x)) return;
-  addFx({ type: 'spike', x, y, z: md.z, n: md.up, dur: 0.95 });
+const SPIKE_HALF = 9;   // Half a spike's width (fx_spike)
+// The row of spikes: how far ahead of the caster its middle is, and how much farther that is than the place of the target. It is moved
+// on so that the first comes up clear of the caster, whose head hangs over its fist, where the target has come close or behind (#1138)
+function spikeRow(f) {
+  const md = f.md, R = REACH.spikes, at = (span(md.on)[0] + md.at - f.x) * f.facing;
+  const head = (poseJoint(f, POUND, 'head').x - f.x) * f.facing;
+  const mid = Math.max(at, head + L.head + SPIKE_HALF + R.step * (R.count - 1) / 2);
+  return { mid, moved: mid - at };
+}
+// back: how much farther it strikes back toward the caster. The first of a row that was moved on strikes as far back as it would have
+// before, or it would miss the target that stands there. It does so too where a wall or a ledge's end leaves no room for the stone
+// itself: the ground breaks there, or nothing would meet a target with its back to a wall (#1138)
+function spikeUp(f, at, y, back) {
+  const md = f.md, R = REACH.spikes, dir = f.facing;
+  const room = fits(md.on, at), x = placeOn(md.on, at);
+  if (!room && !back) return;
+  if (room) addFx({ type: 'spike', x, y, z: md.z, n: md.up, dur: 0.95 });
   debris(x, y, 3, 0, groundY(md.z)); sfx('wall', x, 0.5);
   for (const e of fighters) {
-    if (md.hit.has(e) || !isEnemy(f, e) || !e.hittable || e.aloft() || surfaceOf(e) !== md.on || Math.abs(e.x - x) > R.radius || Math.abs(e.z - md.z) > R.depth) continue;
+    if (md.hit.has(e) || !isEnemy(f, e) || !e.hittable || e.aloft() || surfaceOf(e) !== md.on || Math.abs(e.z - md.z) > R.depth) continue;
+    const d = (e.x - at) * dir;
+    if (d > R.radius || d < -R.radius - back || (e.x - f.x) * dir < 0) continue;
     md.hit.add(e);
-    f.strike(e, 'body', { x: e.x, y: y - 30 }, { launch: { vx: f.facing * 90, va: 480 }, big: true, unblockable: true });
+    f.strike(e, 'body', { x: e.x, y: y - 30 }, { launch: { vx: dir * 90, va: 480 }, big: true, unblockable: true });
   }
 }
 

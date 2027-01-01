@@ -64,7 +64,7 @@ export const SHOTS = [
     tiles: [{ props: { showhealth: v(true), colorful: v(true) } }, { props: { showhealth: v(false), colorful: v(false) } }] },
   { name: 'reduce-motion-off', seed: 13, query: '?count=6&mode=ffa', skip: 2, secs: 5, props: { reducemotion: v(false) },
     shows: { fx: ['flash'] } },
-  { name: 'show-score', seed: 3, query: '?count=4&mode=teams', skip: 75, props: { showscore: v(true) } },
+  { name: 'show-score', seed: 12, query: '?count=4&mode=teams', skip: 75, props: { showscore: v(true) } },
   { name: 'names-headgear', seed: 254, query: '?count=4&mode=ffa', skip: 3,
     props: { fighternames: v('Ann, Bo, Cy, Dee'), headgear: v(true), figurescale: v(160) } },
   { name: 'backgrounds', seed: 8, query: '?count=4&mode=ffa', skip: 3, hour: 21,
