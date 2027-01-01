@@ -333,7 +333,7 @@ function drawSkeleton(J, col, alpha, width, headFill, g = ctx) {
   // What is behind the head, as drawScene() lays it on the screen: one color, and the backdrop over it
   if (headFill) {
     g.fillStyle = baseFill(); g.fill();
-    if (shownTheme() !== 'plain') { backdropInside(g); circle(); }
+    if (shownTheme() !== 'plain') { backdropInside(g, J.head, L.head); circle(); }
   }
   else {
     // Without the glow, which would rub out a ring around the head too
