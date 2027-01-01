@@ -176,6 +176,12 @@ function ceilingOver(feet, xa, xb) {
   }
   return y;
 }
+// How much room there is from the height feet up to the ledges over it, for what is half wide to either side of x. One beside it counts
+// too, slope higher for each unit it is off, so that what moves along gets lower on its way there and not all at once (#1137)
+function roomUnder(feet, x, half, slope) {
+  return Math.min(...platforms.filter(p => p.y < feet - 0.5)
+    .map(p => feet - p.y + slope * Math.max(0, p.x0 - x - half, x - p.x1 - half)));
+}
 // Whether the point x, y is inside a ledge at or below the screen height feet: less than 40 under
 // its top, where a body thrown onto it would come down through it (#528)
 function inLedge(x, y, feet) {
@@ -587,7 +593,7 @@ function chipRests(o, b, on) {
 
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, settleFx, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
-  platformAlt, catchAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, inLedge, firstHitDown, ledgeBetween,
+  platformAlt, catchAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, roomUnder, inLedge, firstHitDown, ledgeBetween,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, crackRoom, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

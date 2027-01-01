@@ -222,11 +222,57 @@ test('a body in a whirlwind stays between the walls, and under a ledge over it',
 
 test('the column of wind is lower under a ledge, and goes where its surface goes', () => {
   const w = pair({ ledges: true }), p = w.game.platforms[0];
-  w.far.z = 0; w.e.z = 0; w.a.x = p.x0 - 40; w.e.x = p.x0 + 30; w.e.setState('hit'); w.e.dur = 99;
+  w.far.z = 0; w.e.z = 0; w.a.x = p.x0 - 110; w.e.x = p.x0 + 30; w.e.setState('hit'); w.e.dur = 99;
   const seen = { open: 0, under: 0 };
   w.start('whirlwind');
-  w.run(2, over(w.a), () => { const o = w.fx('wind')[0]; if (!o || w.a.md?.ph !== 'blow') return; if (o.x < p.x0 - 1) seen.open = o.h; else if (o.x > p.x0 + 1 && o.x < p.x1) { seen.under = o.h; assert.ok(o.y - o.h > p.y, 'through the ledge'); } });
-  assert.equal(seen.open, 125); assert.equal(Math.round(seen.under), 112);   // The ledge is 120 above it, and it keeps 8 clear
+  w.run(2, over(w.a), () => { const o = w.fx('wind')[0]; if (!o || w.a.md?.ph !== 'blow') return; if (o.x < p.x0 - 1) seen.open = Math.max(seen.open, o.h); else if (o.x > p.x0 + 1 && o.x < p.x1) { seen.under = o.h; assert.ok(o.y - o.h > p.y, 'through the ledge'); } });
+  assert.equal(seen.open, 125); assert.equal(Math.round(seen.under), 96);   // The ledge is 120 above it, and it keeps 24 clear
+});
+
+test('#1137: a body thrown out of a whirlwind turns on the way the wind turned it', () => {
+  const tilt = J => Math.atan2(J.sh.x - J.hip.x, J.hip.y - J.sh.y), turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)) / DT;
+  for (const { scale, dir } of SIDES) for (const back of [false, true]) {
+    const w = pair({ scale, dir, dist: 120 }), { a, e } = w, spins = [], at = [scale, dir, back].join(' ');
+    if (back) e.facing = dir;
+    w.start('whirlwind');
+    assert.ok(w.run(1.5, () => holds(w)), at); assert.ok(w.run(0.6, () => a.st - a.md.t0 > 0.5), at);
+    let was = tilt(e.V), time = e.time;
+    w.run(0.4, () => e.state === 'down', () => { if (e.time === time) return; time = e.time; spins.push([e.state, turn(was, tilt(e.V))]); was = tilt(e.V); });
+    const way = Math.sign(spins[0][1]), out = spins.filter(([s]) => s === 'launched');
+    assert.ok(spins[0][0] === 'thrown' && out.length > 8, at);
+    for (const [s, n] of spins) assert.ok(n * way > 3, at + ': ' + s + ' turns at ' + n.toFixed(1) + ' after ' + spins[0][1].toFixed(1));
+  }
+});
+
+test('#1137: the column of wind gets lower before it reaches a ledge over it and higher past it, at a set speed, and is never through it', () => {
+  for (const dir of [1, -1]) {
+    const w = pair({ ledges: true }), p = w.game.platforms[0];
+    w.game.platforms.length = 1; Object.assign(p, { x0: 430, x1: 530, y: w.game.groundY(60) - 70 });
+    Object.assign(w.a, { x: 480 - dir * 240, facing: dir }); Object.assign(w.e, { x: 480 + dir * 300, z: 0 }); w.e.setState('hit'); w.e.dur = 99;
+    w.start('whirlwind');
+    const hs = [];
+    w.run(3, over(w.a), () => {
+      const o = w.fx('wind')[0];
+      if (!o || w.a.md?.ph !== 'blow') return;
+      hs.push(o.h);
+      // Its top ring, as it is drawn: 32 and a sway of 4 to either side, and 12 higher than its height; the ledge is 6.5 deep
+      if (o.x + 36 > p.x0 && o.x - 36 < p.x1) assert.ok(o.y - o.h - 12 > p.y + 6.5, 'through the ledge at ' + o.x);
+    });
+    assert.ok(hs[0] === 125 && hs.at(-1) === 125, hs[0] + ' ' + hs.at(-1)); assert.ok(near(Math.min(...hs), 46, 0.5));
+    for (let i = 1; i < hs.length; i++) assert.ok(Math.abs(hs[i] - hs[i - 1]) < 380 * DT * 2 + 0.01, hs[i - 1] + ' to ' + hs[i]);
+  }
+});
+
+test('#1137: a column that takes a body up at a wall moves clear of the wall no faster than it runs', () => {
+  for (const dir of [1, -1]) {
+    const w = pair({ dir, dist: 120 }), { game, a, e } = w;
+    e.x = dir > 0 ? game.worldW - 16 : 16; a.x = e.x - dir * 120;
+    w.start('whirlwind'); assert.ok(w.run(1.5, () => holds(w)));
+    const o = w.fx('wind')[0];
+    let { x } = o, n = 0;
+    w.run(1, () => !holds(w), () => { assert.ok(Math.abs(o.x - x) < 380 * DT + 0.01, x + ' to ' + o.x); if (o.x !== x) n++; ({ x } = o); });
+    assert.ok(n > 2 && near(x, dir > 0 ? game.worldW - 52 : 52, 0.01), n + ' steps to ' + x);
+  }
 });
 
 // A body in the wind every sixth step: how far its hip is from the column and over the ground, how far it has turned, and its head and
@@ -244,7 +290,7 @@ function lifted(w) {
 const LIFTS = {
   open: [[8, 44, 2, -17, -44, 0, 43], [1, 46, 16, -43, 20, 23, 32], [0, 63, 29, 13, 45, 37, -9], [0, 68, 43, 47, -2, -1, -39],
     [0, 85, 56, 8, -46, -38, -8], [0, 96, 70, -43, -18, -16, 35], [0, 103, 83, -27, 38, 31, 23]],
-  wall: [[36, 44, 2, -5, -47, -7, 43], [6, 46, 16, -43, 20, 23, 32], [0, 63, 29, 13, 45, 37, -9], [0, 68, 43, 47, -2, -1, -39],
+  wall: [[16, 44, 2, -17, -44, -2, 43], [6, 46, 16, -43, 20, 23, 32], [0, 63, 29, 13, 45, 37, -9], [0, 68, 43, 47, -2, -1, -39],
     [0, 85, 56, 8, -46, -38, -8], [0, 96, 70, -43, -18, -16, 35], [0, 103, 83, -27, 38, 31, 23]],
   ledge: [[7, 44, 2, -17, -44, 0, 43], [1, 44, 16, -43, 20, 23, 32], [0, 63, 29, 13, 45, 37, -9], [0, 54, 43, 47, -2, -1, -39],
     [0, 61, 56, 8, -46, -38, -8], [0, 66, 70, -43, -18, -16, 35], [0, 69, 83, -27, 38, 31, 23]],
@@ -497,6 +543,60 @@ test('spikes come up one after another under the target, once each, and hit it o
     assert.deepEqual(marks, [24, 56, 87, 119]);
     assert.equal(struck.length, 1); assert.equal(struck[0].o.unblockable, true); assert.ok(e.state !== 'idle');
   }
+});
+
+test('#1138: no spike comes up through its caster or behind it, and a target that has come close is hit', () => {
+  // gap: how far ahead of the caster the target is as the fist lands
+  for (const { scale, dir } of SIDES) for (const gap of [-20, 2, 16, 40, 62, 90]) {
+    const w = pair({ scale, dir, dist: 70 }), { a, e } = w, seen = [], at = [scale, dir, gap].join(' ');
+    e.z = 72;   // In its reach, and too far off in depth to be pushed apart
+    w.start('spikes'); w.run(0.28); e.setState('hit'); e.dur = 9;
+    w.run(1.2, over(a), () => {
+      if (a.md?.ph === 'cast' || (!w.struck.length && e.state === 'hit')) e.x = a.x + dir * (gap < 0 && a.md?.ph === 'cast' ? 2 : gap);
+      if (a.md?.ph === 'run' && gap < 0 && !seen.length) a.md.at = e.x;   // It is seen to go behind the caster
+      for (const o of w.fx('spike')) if (!seen.includes(o)) {
+        seen.push(o);
+        for (const k of ['hip', 'sh', 'head', 'hF', 'hB', 'fF', 'fB', 'kF', 'kB']) for (const J of [a.W, a.V]) {
+          assert.ok((o.x - J[k].x) * dir >= 9 + (k === 'head' ? 8 : 0) - 1, at + ': ' + ((o.x - a.x) * dir).toFixed(0) + ' ahead, its ' + k + ' at ' + ((J[k].x - a.x) * dir).toFixed(0));
+        }
+      }
+    });
+    assert.equal(seen.length, 4, at);
+    seen.forEach((o, i) => assert.ok(!i || near((o.x - seen[i - 1].x) * dir, 24, 0.5), at));
+    assert.equal(w.struck.length, gap < 0 ? 0 : 1, at);
+  }
+});
+
+test('#1138: a target close by with its back to a wall or a ledge\'s end is hit, though no stone has room there', () => {
+  for (const dir of [1, -1]) for (const on of [undefined, 1]) {
+    const w = pair({ dir, dist: 45, ledges: on === 1, on }), { a, e, game, p } = w, at = dir + ' ' + on;
+    const [x0, x1] = p ? [p.x0, p.x1] : [0, game.worldW], marks = new Set();
+    e.x = dir > 0 ? x1 - 14 : x0 + 14; a.x = e.x - dir * 45; e.W = e.joints(); a.W = a.joints();
+    w.start('spikes');
+    w.run(0.3); e.setState('hit'); e.dur = 9;
+    w.run(1, over(a), () => { assert.equal(w.fx('spike').length, 0, at); for (const k of ['crack', 'debris']) for (const o of w.fx(k)) if (a.md?.ph === 'run') marks.add(o); });
+    assert.equal(w.struck.length, 1, at);
+    for (const o of marks) assert.ok(o.x >= x0 && o.x <= x1, at + ': ' + o.type + ' at ' + o.x);
+  }
+});
+
+test('#1138: the first spike of a row moved on strikes no farther back than it would have where it was aimed', () => {
+  // The target is 70 ahead: the first would have come up at 34, and struck from 20 on
+  for (const dir of [1, -1]) for (const [gap, n] of [[12, 0], [28, 1]]) {
+    const w = pair({ dir, dist: 70 }), { a, e, far } = w;
+    let hits = 0;
+    far.takeHit = () => { hits++; return true; };
+    w.start('spikes'); w.run(0.28); e.setState('hit'); e.dur = 9;
+    w.run(1, over(a), () => { if (!w.struck.length) e.x = a.x + dir * 70; Object.assign(far, { x: a.x + dir * gap, z: 72 }); });
+    assert.equal(hits, n, dir + ' ' + gap); assert.equal(w.struck.length, 1);
+  }
+});
+
+test('#1138: a row moved on warns whom it may hit past its target', () => {
+  const w = pair({ dist: 62 }), { a, e, far } = w;
+  Object.assign(far, { x: a.x + 130, z: 60 }); far.W = far.joints();
+  w.roll.is = 0.05; w.start('spikes');
+  assert.ok(w.run(0.5, () => far.state === 'air'));
 });
 
 test('the cracks run to the target a quarter of the way at a time, from the depth of the caster to its depth', () => {
