@@ -808,14 +808,16 @@ class Fighter extends HittingBody {
   }
 
   // Throws a projectile of the given kind from point H, aimed at the target's body,
-  // turned by offset radians plus a random spread. Returns the shot.
+  // turned by offset radians plus a random spread. The hand is drawn back beside the thrower's own body, where an
+  // enemy behind it may lean in: the shot passes whoever is behind as it leaves (behind, #1149). Returns the shot.
   castShot(H, kind, speed, spread, offset = 0) {
     const t = this.target;
     let a = 0;
     if (t && t.W) { const c = mid(t.W.sh, t.W.hip); a = Math.atan2(c.y - H.y, Math.abs(c.x - H.x) + 1); }
     a = clamp(a + offset + rand(-spread, spread), -1, 1.1);
     const s = { x: H.x, y: H.y, vx: this.facing * Math.cos(a) * speed, vy: Math.sin(a) * speed, z: this.z,
-      owner: this, m: this.move, life: shotLife(Math.cos(a) * speed), col: ELEMENT[kind], kind, dmg: this.move.dmg };
+      owner: this, m: this.move, life: shotLife(Math.cos(a) * speed), col: ELEMENT[kind], kind, dmg: this.move.dmg,
+      behind: fighters.filter(e => (e.x - this.x) * this.facing < 0) };
     shots.push(s);
     return s;
   }

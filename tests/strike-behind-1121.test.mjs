@@ -1,6 +1,7 @@
 // Whom a strike and a clinch may take: a strike with the rear leg hit an enemy behind the kicker, whose foot its
 // first sweep started at, and sent it through the kicker (#1121); a clinch stood a body up in the air that
 // another's blow had launched in the same step (#1122), and left one it held the glow of its last special (#1127).
+// Whom a shot may take as it leaves the hand: one drawn back hit an enemy leaning in from behind (#1149).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadMain } from './load-main.mjs';
@@ -9,7 +10,7 @@ const DT = 1 / 60;
 
 // a, which faces dir with e standing dist in front of it and b standing back behind it, none with a will of its own
 function three({ dir = 1, dist = 50, back = 24 } = {}) {
-  const { game, window } = loadMain({ search: '?count=3&mode=ffa', random: () => 0.9, look: false, expose: 'window.__in = { HAMMER };' });
+  const { game, window } = loadMain({ search: '?count=3&mode=ffa', random: () => 0.9, look: false, expose: 'window.__in = { HAMMER, BOOMERANG };' });
   const [a, e, b] = game.fighters, x = game.worldW / 2;
   Object.assign(a, { x, facing: dir, target: e });
   Object.assign(e, { x: x + dir * dist, facing: -dir, target: a });
@@ -23,7 +24,7 @@ function three({ dir = 1, dist = 50, back = 24 } = {}) {
     }
     return false;
   };
-  return { game, a, e, b, run, HAMMER: window.__in.HAMMER };
+  return { game, a, e, b, run, ...window.__in };
 }
 
 test('a strike hits the one in front of it, not one behind (#1121)', () => {
@@ -54,6 +55,69 @@ test('a strike that turns round hits one behind on the way (#1121)', () => {
     a.st = a.move.wind; a.prevHP = null;
     for (const k of a.move.limb ?? [a.move.hit]) a.W[k] = { ...b.W.hip };
     assert.equal(a.checkHit()?.e, b, id);
+  }
+});
+
+// a throws a shot of move id at e, and its own blows alone count: b's do not stop it. Who was hit by it, in order
+function thrower(id, o) {
+  const w = three(o), { game, a, e, b } = w, hit = [];
+  a.takeHit = () => {};
+  for (const f of [e, b]) {
+    const land = f.takeHit;
+    f.takeHit = function (att, m, ...rest) { if (m.id === id) hit.push(f === e ? 'target' : 'behind'); return land.call(this, att, m, ...rest); };
+  }
+  if (id === 'boomerang') a.held = id;
+  a.startMove(game.MOVE_BY[id] || w.BOOMERANG, true);
+  return { ...w, hit };
+}
+// The moves that throw from a hand drawn back, and the moves of one behind, with when they start, that lean into that hand,
+// or dash by it, as the shot leaves
+const THROWN = { chain: { sidekick: 0.08, flash: 0 }, ice: { sidekick: 0.08, flash: 0 }, shuriken: { sidekick: 0.04, flash: 0 },
+  boomerang: { sidekick: 0.04, flash: 0 }, fireball: { overhand: 0.08, flash: 0.22 } };
+
+test('a shot passes an enemy behind its thrower as it leaves the hand, and goes on to the target (#1149)', () => {
+  for (const id in THROWN) for (const [move, at] of Object.entries(THROWN[id])) for (const back of [8, 16, 24]) for (const dir of [1, -1]) {
+    const { game, b, run, hit } = thrower(id, { dir, dist: 90, back });
+    run(at);
+    b.startMove(game.MOVE_BY[move], true);
+    run(1, () => hit.length);
+    assert.equal(hit[0], 'target', id + ', one ' + back + ' behind in a ' + move + ', facing ' + dir);
+  }
+});
+
+test('a target at the shortest range of each shot is hit, with nobody behind (#1149)', () => {
+  for (const id in THROWN) for (const dir of [1, -1]) {
+    const { game, BOOMERANG } = three(), dist = (game.MOVE_BY[id] || BOOMERANG).range[0];
+    const { run, hit } = thrower(id, { dir, dist, back: 200 });
+    assert.ok(run(1, () => hit.length), id + ', facing ' + dir);
+    assert.equal(hit[0], 'target');
+  }
+});
+
+test('a shot hits one that was behind as it left the hand and has got ahead of it since (#1149)', () => {
+  for (const dir of [1, -1]) {
+    const { game, a, b, run, hit } = thrower('ice', { dir, dist: 400, back: 24 });
+    assert.ok(run(1, () => game.shots.length));
+    b.x = a.x + dir * 200; b.W = b.joints();
+    assert.ok(run(1, () => hit.length));
+    assert.equal(hit[0], 'behind');
+  }
+});
+
+test('a shot takes note of who is behind its thrower, and is clear of them 90 from it (#1149)', () => {
+  // A slow, level shot past b, who is moved to ahead of its thrower as soon as it has left the hand
+  const shot = (back, ahead, dir) => {
+    const { game, a, b } = three({ dir, dist: 400, back });
+    a.startMove(game.MOVE_BY.ice, true); a.target = null;
+    a.castShot({ x: a.x, y: b.W.sh.y + 10 }, 'ice', 120, 0);
+    b.x = a.x + dir * ahead; b.W = b.joints();
+    for (let t = 0; t < 1.5; t += DT) game.updateShots(DT);
+    return b.hp < 100;
+  };
+  for (const dir of [1, -1]) {
+    assert.ok(shot(-0.5, 65, dir), 'one just in front');
+    assert.ok(!shot(0.5, 65, dir), 'one just behind');
+    assert.ok(shot(0.5, 100, dir), 'one just behind, met farther on');
   }
 });
 

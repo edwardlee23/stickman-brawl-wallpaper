@@ -15,6 +15,11 @@ import { glowBlur, glowCore, ink } from './render.js';
 // It bursts on leaving the world anyway
 const shotLife = vx => Math.max(3, (worldW + 40) / Math.max(1, Math.abs(vx)));
 
+// How far from its thrower a shot is clear of whoever was behind as it left the hand, one that dashes past the thrower
+// just then included: from there on it hits them too, or it would fly through one that has got ahead of it, and a
+// boomerang through them all on its way back (#1149)
+const CLEAR = 90;
+
 function updateShots(dt) {
   // The chains still in a hand before any shot moves, and those that hit in it. Two that hit each other's throwers in one step
   // both land, whichever is first in the list, and as both throwers are hit, neither holds the other (#1140)
@@ -40,6 +45,7 @@ function updateShots(dt) {
       }
       if (props.length && (ph = propOnPath(P0, s, s.z))) { s.x = ph.x; s.y = ph.y; }
       hit = firstBody(s, P0, ph || gy !== null);
+      if (Math.abs(s.x - s.owner.x) > CLEAR) s.behind = null;
     }
     // The trail's chance is per second, not per step, so it is as dense at any step (#593)
     if (s.kind === 'fire' && fxRand(0, 1) < (weather === 'rain' ? 0.3 : 0.6) * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
@@ -62,7 +68,7 @@ function firstBody(s, P0, stopped) {
   const R = REACH[SHOT_MOVE[s.kind] || 'blast'];
   let best = null;
   for (const e of fighters) {
-    if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > R.depth || !e.W) continue;
+    if (!isEnemy(s.owner, e) || !e.hittable || Math.abs(e.z - s.z) > R.depth || !e.W || s.behind?.includes(e)) continue;
     const h = hitOnPath(P0, s, e.W, R.pad);
     if (h && !(stopped && h.u === 1) && (!best || h.u < best.u)) best = { e, ...h };
   }
