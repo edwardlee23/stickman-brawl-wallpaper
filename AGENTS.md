@@ -18,7 +18,7 @@ other modules in `wallpaper/` (#620).
 ```bash
 npm ci            # installs nothing today, but keeps CI and local runs alike
 npm run check     # syntax check of every module in wallpaper/, then the tests in tests/
-node scripts/soak.mjs   # the soak test's full matrix (about 32 minutes on a quiet machine, 80 on a busy one)
+node scripts/soak.mjs   # the soak test's full matrix (about 44 minutes on a quiet machine, 70 on a busy one)
 node scripts/mutate.mjs --changed   # which lines of this branch no test would notice breaking
 node scripts/balance.mjs   # who wins: a fair chance for every number, team and main style (about 50 minutes with 4 threads)
 ```
@@ -134,7 +134,8 @@ knockout, item drop or move no longer shows needs another seed or start in the l
 Then run the check: it replays each GIF in the browser, as the recorder does,
 and fails when an event its `shows` field names (the caption's moves, a
 knockout, a knockout replay, a flash or other effect, the item that drops, a
-fighter launched by the click or thrown by the drag, a jump from ledge to ledge) does not happen in the clip. The check covers
+fighter launched by the click or thrown by the drag, a jump from ledge to ledge,
+ledges that drift on the axes named with a fighter on them) does not happen in the clip. The check covers
 only the GIFs. For the stills, `tests/stills-1018.test.mjs` checks what a fight decides (Red ahead in Show
 score, the crown in King, the horns in Boss); look at each one against its caption yourself for the rest.
 

@@ -32,8 +32,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const OUT_DIR = path.join(ROOT, 'docs', 'images');
 // What a shot's shows field can name, for --check: move ids started, fx types drawn, an item
 // kind that drops and is picked up, fighters launched by the clicks or the drag, a knockout, a knockout
-// replay that starts to play, times a fighter goes from one ledge to another
-export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko', 'replay', 'hops'];
+// replay that starts to play, times a fighter goes from one ledge to another, axes a ledge drifts on
+// with a fighter on it
+export const SHOWS = ['moves', 'fx', 'item', 'launched', 'ko', 'replay', 'hops', 'drift'];
 export const fileOf = shot => shot.name + (shot.secs ? '.gif' : '.png');
 
 // Run before main.js: the local clock stopped at that hour, for the Day and night background
@@ -165,8 +166,9 @@ async function startFrame(browser, shot) {
 // function, with [n, events] as its argument, and uses only that and win.
 export function watchClip([n, events], win = window) {
   const sb = win.__stickmanBrawl, at = new Map(events);
-  const moves = new Set(), fx = new Set(), drops = new Set(), pickups = new Set();
-  const oldFx = new WeakSet(), oldItems = new WeakSet(), move = new WeakMap(), held = new WeakMap(), alive = new WeakMap(), stood = new WeakMap();
+  const DRIFT_SEEN = 20;   // How far a ledge goes with somebody on it before it counts as drifting: 7 pixels of the GIF
+  const moves = new Set(), fx = new Set(), drops = new Set(), pickups = new Set(), drift = new Set();
+  const oldFx = new WeakSet(), oldItems = new WeakSet(), move = new WeakMap(), held = new WeakMap(), alive = new WeakMap(), stood = new WeakMap(), ridden = new WeakMap();
   let launched = 0, hops = 0, ko = false, replay = false, playing = false;
   // Notes what changed since the last look; the first look, before the clip, only notes
   const look = clip => {
@@ -182,6 +184,14 @@ export function watchClip([n, events], win = window) {
       const on = f.alt > 0 ? sb.platforms.findIndex(p => Math.abs(p.y - y) < 2 && f.x >= p.x0 - 2 && f.x <= p.x1 + 2) : -1;
       if (clip && on >= 0 && stood.get(f) >= 0 && stood.get(f) !== on) hops++;
       stood.set(f, on);
+      // How far its ledge has gone with somebody on it. Kept by the drift, which a new round deals
+      // anew, so a ledge put back in its place then has not drifted there
+      const p = sb.platforms[on];
+      if (!clip || !p || !p.drift) continue;
+      const { axis } = p.drift, off = axis === 'x' ? p.ox : p.oy, [lo, hi] = ridden.get(p.drift) || [off, off];
+      const way = [Math.min(lo, off), Math.max(hi, off)];
+      ridden.set(p.drift, way);
+      if (way[1] - way[0] >= DRIFT_SEEN) drift.add(axis);
     }
     const play = !!sb.replay && sb.replay.phase === 'play';
     if (clip && play && !playing) replay = true;
@@ -201,7 +211,7 @@ export function watchClip([n, events], win = window) {
     win.__step();
     look(true);
   }
-  return { moves: [...moves], fx: [...fx], drops: [...drops], pickups: [...pickups], launched, ko, replay, hops };
+  return { moves: [...moves], fx: [...fx], drops: [...drops], pickups: [...pickups], launched, ko, replay, hops, drift: [...drift] };
 }
 
 // What shows names that the clip did not show (seen, from watchClip), as messages
@@ -218,6 +228,7 @@ export function shortfall(shows, seen) {
   if (shows.ko && !seen.ko) out.push('no knockout');
   if (shows.replay && !seen.replay) out.push('no replay');
   if (shows.hops !== undefined && !(seen.hops >= shows.hops)) out.push(seen.hops + ' hops from ledge to ledge, not at least ' + shows.hops);
+  for (const axis of shows.drift || []) if (!seen.drift.includes(axis)) out.push('no ledge drifts on ' + axis + ' with a fighter on it');
   return out;
 }
 
