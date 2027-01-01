@@ -35,6 +35,7 @@ import { FLINCH_HELD, HittingBody } from './hits.js';
 import { INIT_PHASE, SPECIAL_RUN } from './specials.js';
 import { takeJoints, stepEase, snapJoints, keepTumble } from './ease.js';
 import { hang } from './drag.js';
+import { cutHere } from './entrance.js';
 
 // ---------- Stickman ----------
 // From pose a to pose b, through via halfway where a move has one
@@ -862,6 +863,8 @@ class Fighter extends HittingBody {
     if (!this.W || this.rag) return;
     this.W = takeJoints(this);
     this.stepFace(0);   // An ease just started sets how it is drawn to face (#883)
+    // One hit in its entrance stays where it is drawn, which the way it now lies or is held would move (#1156)
+    if (this.entrance?.kind && this.ease?.t === 0) cutHere(this);
     this.V = this.viewJoints();
   }
 

@@ -15,6 +15,8 @@ import { FLOOR, placeOn, catchAlt } from './platforms.js';
 import { impact, shatterIce } from './fx.js';
 import { hitOnPath } from './reach.js';
 import { roundOver } from './rounds.js';
+import { keepDrawn } from './entrance.js';
+import { snapJoints } from './ease.js';
 
 const GRAB_R = 24;        // How near to a joint of a body a press takes hold of it: no point of a bone is farther than 17
 const HOLD_SECS = 5;      // The longest hold, in real seconds
@@ -51,11 +53,14 @@ function takeHold(e) {
 // after it looks for someone else (outOfReach in fighter.js)
 function pickUp(f) {
   if (f.state === 'frozen') shatterIce(f.bodyPoint());   // As a hit does (issue #354)
-  const { hip } = f.W, rot = Math.atan2(Math.sin(f.rot), Math.cos(f.rot));   // The short way back upright
+  // In its entrance it is taken where it is drawn, off the place the game has it at: with no ease from there (#1157)
+  const coming = f.entrance && f.V, hip = coming ? keepDrawn(f) : f.W.hip;
+  const rot = Math.atan2(Math.sin(f.rot), Math.cos(f.rot));   // The short way back upright
   f.clearMove();
   f.setState('grabbed');
   f.th = null; f.juggle = 0; f.rot = rot;
   f.vx = f.va = f.vz = 0;
+  if (coming) { f.x = hip.x; snapJoints(f); }
   holdHip(f, hip);
 }
 // Puts f with its hip at hip, inside the walls and never down through its ledge

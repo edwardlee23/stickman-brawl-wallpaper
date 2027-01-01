@@ -89,6 +89,32 @@ export const TITLES = 'const __drawTitle = drawTitle; drawTitle = (...a) => { co
 // A 2D context that takes every call and every property; a gradient it returns takes colour stops
 export const stubContext = () => new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 
+// Canvas c, whose 2D context refuses what a browser's does or passes over in silence: a negative radius throws there, and
+// an alpha outside 0 to 1 is ignored, so that the last one stays (#1157). A rounding error past them is let through: tests draw
+// effects at the very end of their time, where the fight has taken them out
+function strict(c) {
+  const own = c?.getContext;
+  if (typeof own !== 'function') return c;
+  const check = { arc: (x, y, r) => r >= 0, ellipse: (x, y, rx, ry) => rx >= 0 && ry >= 0 };
+  c.getContext = (...a) => {
+    const ctx = own.apply(c, a);
+    return ctx && new Proxy(ctx, {
+      get(o, k) {
+        const fn = Reflect.get(o, k);
+        return !(k in check) || typeof fn !== 'function' ? fn : (...n) => {
+          if (!check[k](...n)) throw new Error('a negative radius: ' + k + '(' + n.join(', ') + ')');
+          return fn.apply(o, n);
+        };
+      },
+      set(o, k, v) {
+        if (k === 'globalAlpha' && !(v >= -1e-9 && v <= 1 + 1e-9)) throw new Error('globalAlpha = ' + v);
+        return Reflect.set(o, k, v);
+      },
+    });
+  };
+  return c;
+}
+
 // The LCG the tests seed Math.random with (issue #161), as a function outside the sandbox
 export function lcg(seed) {
   let s = seed >>> 0;
@@ -113,6 +139,9 @@ export function loadMain({
   seed = 1, random, window: win = {}, document = {}, globals = {}, prelude, patch, expose, properties, stiff, look = true, entrance = false,
 } = {}) {
   const window = { innerWidth: width, innerHeight: height, devicePixelRatio: dpr, addEventListener() {}, ...win };
+  strict(canvas);
+  const make = document.createElement;
+  if (make) document = { ...document, createElement: (...a) => strict(make.apply(document, a)) };
   const context = vm.createContext({
     window, console, performance, URLSearchParams,
     location: { search },

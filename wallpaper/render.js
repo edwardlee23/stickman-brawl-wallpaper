@@ -791,7 +791,8 @@ function fx_flash(o, u) {
 function drawEntrance(f) {
   const e = f.entrance;
   if (!e || f.invis) return;
-  const u = e.t / SECS[e.kind], left = leftOf(e), since = (e.t - FALL) / (SECS[e.kind] - FALL);
+  // No farther than 1: one cut short near its end lasts longer than its kind does (#1157)
+  const u = Math.min(1, e.t / SECS[e.kind]), left = leftOf(e), since = Math.min(1, (e.t - FALL) / (SECS[e.kind] - FALL));
   switch (e.kind) {
     case 'drop': if (since > 0) landingPuff(f, e, since, left, 10, 1); break;
     case 'stomp': if (since > 0) landingPuff(f, e, since, left, 18, 1.7); break;
@@ -894,6 +895,7 @@ function render() {
 function drawScene() {
   setRedraw(false);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1;   // A frame that threw can have left any (#1157)
   ctx.fillStyle = baseFill(); ctx.fillRect(0, 0, SW, SH);
   // Shake only decays in a running step, so a paused redraw (a setting changed) draws without
   // it instead of moving the picture by a new random offset each time (issue #424)

@@ -9,7 +9,7 @@
 // nothing. Its effects are drawn from the plan as well (drawEntrance in render.js), not added to fx, so
 // with the plan nothing of it is left.
 import { cfg } from './config.js';
-import { clamp, ease, easeOut, wrap } from './util.js';
+import { clamp, ease, easeOut, sgn, wrap } from './util.js';
 import { L, P, AIR, CROUCH, RUN, lerpPose, walkPose } from './skeleton.js';
 import { worldW, groundY, maxAlt, fighters } from './world.js';
 import { roomUnder } from './platforms.js';
@@ -32,6 +32,9 @@ const TALL = 105, BESIDE = 45, SLOPE = 2;
 // One cut short is over in this many seconds, or longer where the body has to come so far or turn so
 // much that it would jump: at most these speeds, in units and radians a second
 const CUT_SHORT = 0.08, CUT_SPEED = 1300, CUT_TURN = 12;
+// That way goes on while the body strikes or falls, and the two add up (#1156): hip, head and shoulders are drawn to
+// go no faster than this together, past the body's own speed. 38 in a step, where the soak test's drawn-snap allows 40
+const CUT_MOST = 2280, CUT_TRIES = 8;
 // Of a cartwheel, upside down: arms and legs spread as spokes
 const SPOKES = P({ t: 0, aF: 2.6, eF: 0.1, aB: -2.6, eB: -0.1, lF: 0.6, kF: 0, lB: -0.6, kB: 0 });
 const STRIDE = 17;   // Units run for each radian of the stride
@@ -86,8 +89,13 @@ function wayOf(e, t = e?.t) {
   return { x: from.x * k, y: from.y * k, turn: from.turn * k, alpha: 1 - (1 - from.alpha) * k, pose: from.pose, w: from.w * k };
 }
 // How much of one cut short is left, from 1 to 0; 1 for one that is not. Its effects fade by it
-const leftOf = e => (e.cut ? 1 - (e.t - e.cut.at) / e.cut.secs : 1);
+const leftOf = e => Math.max(0, e.cut?.left ?? 1);
 
+// The way back to its place, all of it still to go, of a body that is off it as from says
+function cutFrom(from) {
+  const turn = wrap(from.turn);
+  return { ...from, turn, left: 1, secs: Math.max(CUT_SHORT, Math.hypot(from.x, from.y) / CUT_SPEED, Math.abs(turn) / CUT_TURN) };
+}
 // Moves f's entrance on by dt. Whatever takes the fighter out of standing and walking (a hit, a strike, a
 // jump, the pointer, ice) cuts it short: from where it is then, the body comes straight to where the game has it
 function stepEntrance(f, dt) {
@@ -98,11 +106,50 @@ function stepEntrance(f, dt) {
   e = e.kind ? { ...e } : plan(f);
   e.t += dt;
   e.room = roomOver(f);
-  if (!e.cut && f.state !== 'idle') {
-    const from = wayOf(e), turn = wrap(from.turn);
-    e.cut = { ...from, turn, at: e.t, secs: Math.max(CUT_SHORT, Math.hypot(from.x, from.y) / CUT_SPEED, Math.abs(turn) / CUT_TURN) };
+  // What goes with it is at the body, which may walk on meanwhile: the dust stays where it landed, the smoke where it was (#1157)
+  const lands = e.kind === 'drop' || e.kind === 'stomp';
+  if (e.kind === 'streaks' || e.kind === 'column' || (lands && e.t - dt < FALL)) { e.x = f.x; e.y = groundY(f.z); }
+  if (e.cut) e.cut = { ...e.cut, left: e.cut.left - dt / e.cut.secs };
+  else if (f.state !== 'idle') e.cut = cutFrom(wayOf(e));
+  f.entrance = e.cut || e.t < SECS[e.kind] ? e : null;
+}
+// Cuts f's entrance short from where f.V has the hip, whatever a hit has just made of the game's body (#1156)
+function cutHere(f) {
+  const e = f.entrance, at = f.V.hip, from = wayOf(e);
+  f.entrance = { ...e, cut: cutFrom(from) };
+  const { hip } = f.viewJoints();
+  f.entrance = { ...e, cut: cutFrom({ ...from, x: from.x + at.x - hip.x, y: from.y + at.y - hip.y }) };
+}
+// Holds back what stepEntrance() took of a way cut short, once the step's joints and offsets are in: as much of it as
+// keeps the drawn body, f.V from the last step, within CUT_MOST. Where the strike alone is quicker than that, the
+// share that moves it least; and where the game has just come to hold the body another way, as in a knockdown, which its
+// ease starts at, it sets out again from where it is drawn. Then ends an entrance that has none left
+function paceCut(f, dt) {
+  const e = f.entrance;
+  if (!e?.cut) return;
+  const to = leftOf(e), V = f.V;
+  if (V && !f.rag && !f.invis) {
+    const was = Math.min(1, e.cut.left + dt / e.cut.secs), most = (CUT_MOST + Math.hypot(f.vx, f.va)) * dt;
+    let least = Infinity, best = e;
+    for (let i = 0; i <= CUT_TRIES && least > most; i++) {
+      f.entrance = { ...e, cut: { ...e.cut, left: to + (was - to) * i / CUT_TRIES } };
+      const J = f.viewJoints(), far = Math.max(...['hip', 'head', 'sh'].map(k => Math.hypot(J[k].x - V[k].x, J[k].y - V[k].y)));
+      if (far < least) { least = far; best = f.entrance; }
+    }
+    f.entrance = best;
+    if (least > most && f.ease?.t === 0) cutHere(f);
   }
-  f.entrance = e.t < (e.cut ? e.cut.at + e.cut.secs : SECS[e.kind]) ? e : null;
+  if (!leftOf(f.entrance)) f.entrance = null;
+}
+// Ends f's entrance with the game's body made the drawn one, where the pointer takes hold of it (#1157): its pose and
+// its turn, seen the way it is drawn to face. Returns where its hip is drawn
+function keepDrawn(f) {
+  const { turn } = wayOf(f.entrance), { hip } = f.V;
+  f.rot += turn * sgn(f.viewFacing());
+  f.pose = f.lookPose();
+  f.entrance = null;
+  f.resetLook();   // Its offsets are in the pose now
+  return hip;
 }
 // Ends every entrance under way, where the world is laid out anew: a resize, or other ledges
 function endEntrances() {
@@ -117,10 +164,10 @@ function endEntrances() {
 function entranceFacing({ entrance: e }) {
   return e && !e.cut && (e.kind === 'run' || e.kind === 'cartwheel') && e.t < SECS[e.kind] * 0.75 ? e.dir : undefined;
 }
-// Pose p of f, as its entrance holds it
+// Pose p of f, as its entrance holds it: changed in place
 function entrancePose(f, p) {
   const { pose, w } = wayOf(f.entrance);
-  if (w) lerpPose(p, pose, w, p);
+  return w ? lerpPose(p, pose, w, p) : p;
 }
 // The drawn joints J of f, moved and turned as its entrance has them. Turned over it goes round on its hands and
 // feet: its lowest joint stays as high as it is without the turn
@@ -137,4 +184,4 @@ function movedJoints(f, J) {
   return W;
 }
 
-export { SECS, FALL, wayOf, leftOf, stepEntrance, endEntrances, entranceFacing, entrancePose, movedJoints };
+export { SECS, FALL, wayOf, leftOf, stepEntrance, paceCut, cutHere, keepDrawn, endEntrances, entranceFacing, entrancePose, movedJoints };
