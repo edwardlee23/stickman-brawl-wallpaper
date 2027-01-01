@@ -104,6 +104,23 @@ test('a shot hits one that was behind as it left the hand and has got ahead of i
   }
 });
 
+test('a shot takes note of who is behind its thrower, and is clear of them 90 from it (#1149)', () => {
+  // A slow, level shot past b, who is moved to ahead of its thrower as soon as it has left the hand
+  const shot = (back, ahead, dir) => {
+    const { game, a, b } = three({ dir, dist: 400, back });
+    a.startMove(game.MOVE_BY.ice, true); a.target = null;
+    a.castShot({ x: a.x, y: b.W.sh.y + 10 }, 'ice', 120, 0);
+    b.x = a.x + dir * ahead; b.W = b.joints();
+    for (let t = 0; t < 1.5; t += DT) game.updateShots(DT);
+    return b.hp < 100;
+  };
+  for (const dir of [1, -1]) {
+    assert.ok(shot(-0.5, 65, dir), 'one just in front');
+    assert.ok(!shot(0.5, 65, dir), 'one just behind');
+    assert.ok(shot(0.5, 100, dir), 'one just behind, met farther on');
+  }
+});
+
 test('a clinch takes no hold of one that another blow launches in the same step, which lands lying (#1122)', () => {
   for (const kd of [1, 0]) {
     const { game, a, e, b, run } = three({ dist: 36, back: 60 });
