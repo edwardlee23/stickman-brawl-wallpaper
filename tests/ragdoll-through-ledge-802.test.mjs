@@ -65,6 +65,63 @@ for (const [w, h, scale] of [[1280, 720, 100], [720, 1280, 100], [720, 1280, 200
   });
 }
 
+// The body of the soak's "8f ledges items all 100% landscape normal teams4 steady signature", seed 3, at
+// step 4494, as it was knocked out: it rises through the ledge over it, hangs there by its arms, and is let
+// go, its back hand the last over the top
+const SEED_3 = {
+  hip: [262.994096, 323.702612, -1.5, -1.25],
+  sh: [264.694491, 289.745159, -2.5, -2.083333],
+  head: [265.344643, 276.761426, -2.5, -2.083333],
+  eB: [280.536622, 295.911754, -2.25, -1.875],
+  hB: [271.536962, 281.489336, -2.25, -1.875],
+  eF: [281.651695, 290.950664, -2.25, -1.875],
+  hF: [271.256716, 277.499106, -2.25, -1.875],
+  kB: [254.836009, 344.134098, -0.875, -0.729167],
+  fB: [242.415305, 362.29246, -0.5, -0.416667],
+  kF: [270.53566, 344.36961, -0.875, -0.729167],
+  fF: [271.630577, 366.342347, -0.5, -0.416667],
+};
+
+test('a body let go by a ledge does not land on it by the hand that leaves its top last (#1141)', () => {
+  const s = stage(1280, 720, 100);
+  const r = s.makeRag(Object.fromEntries(Object.entries(SEED_3).map(([k, [x, y]]) => [k, { x, y }])), 0, 0);
+  for (const [k, [x, y, dx, dy]] of Object.entries(SEED_3)) Object.assign(r.pts[k], { px: x - dx, py: y - dy });
+  assert.deepEqual(hung(s, r, 26.742347, 3), []);
+});
+
+test('a ledge keeps letting a body go while a hand crosses its top, down or up (#1141)', () => {
+  const s = stage(1280, 720, 100), q = s.game.platforms[0], x = (q.x0 + q.x1) / 2;
+  // Hanging by one arm, its hand at y from the top and moving dy a step; free after a step of it
+  const freed = (y, dy) => {
+    const at = { hip: [0, 64], sh: [0, 30], head: [0, 43], eB: [0, 13], hB: [0, y], eF: [0, 47], hF: [0, 64], kB: [0, 86], fB: [0, 108], kF: [0, 86], fF: [0, 108] };
+    const r = s.makeRag(Object.fromEntries(Object.entries(at).map(([k, [dx, h]]) => [k, { x: x + dx, y: q.y + h }])), 0, 0);
+    r.pts.hB.py -= dy;
+    r.free = q;
+    s.stepRag(r, q.y + 300);
+    return r;
+  };
+  const down = freed(-0.5, 3);
+  assert.equal(down.free, q, 'its hand crosses the top on its way down');
+  assert.ok(down.pts.hB.y > q.y - 1, 'its hand landed on the top');
+  assert.equal(freed(0.5, -3).free, q, 'its hand comes up over the top');
+  assert.equal(freed(3, 3).free, null, 'all of it is under the top');
+});
+
+test('a ledge that is gone, or that the whole body is over, lets a body go no longer (#1141)', () => {
+  const s = stage(1280, 720, 100), q = s.game.platforms[0];
+  // A body upright in the middle of the ledge, its hip at y from the top, let go by ledge free, after a step
+  const after = (y, free) => {
+    const at = { hip: 0, sh: -34, head: -47, eB: -17, hB: 0, eF: -17, hF: 0, kB: 22, fB: 44, kF: 22, fF: 44 };
+    const r = s.makeRag(Object.fromEntries(Object.entries(at).map(([k, h]) => [k, { x: (q.x0 + q.x1) / 2, y: q.y + y + h }])), 0, 0);
+    r.free = free;
+    s.stepRag(r, q.y + 300);
+    return r.free;
+  };
+  assert.equal(after(0, q), q, 'half of it is over the top');
+  assert.equal(after(0, { ...q }), null, 'the ledges were laid out anew');
+  assert.equal(after(-60, q), null, 'all of it is over the top');
+});
+
 test('the soak reports a still body with a bone through a ledge that reads fast, and not one draped over its end (#802)', () => {
   const { game, makeRag } = stage(1280, 720, 100), q = game.platforms[0];
   // Lying on the top with one leg down through it at x from the ledge's right end, never stepped

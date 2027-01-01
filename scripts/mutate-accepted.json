@@ -150,6 +150,12 @@
     "reason": "Makes no difference to see: a body draped down to the floor lies on it, and one still coming down is carried a step less."
   },
   {
+    "file": "platforms.js",
+    "line": "if (r.free && (!platforms.includes(r.free) || P.every(o => Math.min(o.sy, o.y) > r.free.y) || P.every(o => o.y <= r.free.y))) r.free = null;",
+    "change": "drop r.free &&",
+    "reason": "Makes no difference: with no ledge letting the body go, the list of ledges does not hold it, and null is set to null again."
+  },
+  {
     "file": "fighter.js",
     "line": "this.starts = 0;                      // States it has started: a hit in a flinch starts another",
     "change": "0 -> 1",
