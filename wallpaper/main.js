@@ -41,7 +41,7 @@ import { weather, weatherT, setWeatherT, weatherPicked, pickWeather } from './we
 import { parseNames, nameOf, gearOf, colorOf, stepTag, render } from './render.js';
 import { bg, loadPicture, repaint, crowd, crowdStep, stepScene, shownTheme } from './background.js';
 import { replay, replayClear, recordReplay, replayRun, between, charging, CLONE_KEYS, GLIDE_KEYS } from './replay.js';
-import { newLeapSteps, LATE } from './specials.js';
+import { newLeapSteps, LATE, keepChains } from './specials.js';
 import { takeHold, dragTo, endDrag, letGo, stepHold, flungHits } from './drag.js';
 
 // A smear frame: through a strike's active time, the band its lead limb sweeps over the last
@@ -163,6 +163,7 @@ function update(dt, real = dt) {
     .filter(o => o.h).sort((a, b) => a.h.order - b.h.order);
   for (const { f, h } of met) f.landHit(h);
   updateShots(dt);
+  keepChains();
   updateItems(dt);
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];

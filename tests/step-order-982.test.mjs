@@ -153,7 +153,7 @@ function duel(first, id, gap, armed) {
 const DUELS = {
   beam: [150, 300], blast: [150, 300], barrage: [20, 30], rising: [15, 30], dive: [100, 200, 300], slam: [40, 80, 120],
   wallrun: [40, 100, 200], fireball: [150, 300], lightning: [150, 300], ice: [150, 300], shuriken: [150, 300], clones: [60, 120, 200],
-  boomerang: [120, 200],
+  boomerang: [120, 200], chain: [90, 120, 200, 260], flash: [60, 120, 200],
 };
 
 test('two who start the same special in one step come out the same, whichever is first in the list (#993)', () => {

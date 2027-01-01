@@ -16,10 +16,13 @@ import { glowBlur, glowCore, ink } from './render.js';
 const shotLife = vx => Math.max(3, (worldW + 40) / Math.max(1, Math.abs(vx)));
 
 function updateShots(dt) {
+  // The chains still in a hand before any shot moves, and those that hit in it. Two that hit each other's throwers in one step
+  // both land, whichever is first in the list, and as both throwers are hit, neither holds the other (#1140)
+  const inHand = new Set(fighters.map(f => f.md?.shot)), landed = [];
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i];
     // A chain is only as long as it is, and flies on for no one once its thrower has let go (#1131)
-    if (s.kind === 'chain' && (s.life <= dt || s.owner.md?.shot !== s)) { shots.splice(i, 1); continue; }
+    if (s.kind === 'chain' && (s.life <= dt || !inHand.has(s))) { shots.splice(i, 1); continue; }
     if (s.kind === 'boomerang') steerBoomerang(s, dt);
     const P0 = { x: s.x, y: s.y };   // Sweep from the last position so a fast blast can't skip a body
     s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
@@ -40,13 +43,17 @@ function updateShots(dt) {
     }
     // The trail's chance is per second, not per step, so it is as dense at any step (#593)
     if (s.kind === 'fire' && fxRand(0, 1) < (weather === 'rain' ? 0.3 : 0.6) * dt * 60) spawnSparks(s.x, s.y, ELEMENT.fire, 1, true, 0.5);
-    if (hit) hitBody(s, hit);
+    if (hit) { hitBody(s, hit); if (s.kind === 'chain') landed.push({ s, e: hit.e }); }
     else if (ph) hitProp(ph.p, !s.kind || s.kind === 'fire' ? 2 : 1, sgn(s.vx));   // A fireball or an energy blast breaks it
     else if (gy !== null) {
       crack(s.x, gy, 'ground', 25);
       if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: gy, dur: 0.7 });
     }
     if (boom || hit || ph || gy !== null) { burst(s); shots.splice(i, 1); }
+  }
+  // One that two reach in the same step is held by neither
+  for (const { s, e } of landed) {
+    if (s.owner.move === s.m && !landed.some(o => o.s !== s && o.e === e)) s.owner.hookOn(e);
   }
 }
 // The enemy the shot s reaches first on its way from P0, as { e, zone, u }, or null; stopped, whether
@@ -71,7 +78,6 @@ function hitBody(s, { e, zone }) {
   else o = e.aloft() || rand(0, 1) < 0.25 ? { dmg, launch: { vx: dir * 280, va: 200 } } : { dmg, hold: true };
   if (s.fan) o.fan = s.fan;
   e.takeHit({ facing: dir, owner: s.owner }, s.m, zone, { x: s.x, y: s.y }, o);
-  if (s.kind === 'chain' && s.owner.move === s.m) s.owner.hookOn(e);
   if (s.kind === 'fire') addFx({ type: 'flame', x: s.x, y: s.y + 10, dur: 0.5 });
 }
 // Whether more shots of fan are still coming at f: one still being fired, or one in flight towards it.
