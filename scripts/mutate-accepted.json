@@ -115,12 +115,6 @@
   },
   {
     "file": "hits.js",
-    "line": "e.alt = Math.max(0, groundY(e.z) - feet); e.rot = th.rot0 + (THROWS.slam.turn - th.rot0) * u;   // One farther off stands on a floor drawn higher",
-    "change": "0 -> 1",
-    "reason": "A body lifted hangs from its hip; its altitude is set again as it is thrown down."
-  },
-  {
-    "file": "hits.js",
     "line": "for (const [k, off] of [['F', 9], ['B', -9]]) armTo(pose, k, (hip.x - sh.x) * fac + off, hip.y + 2 - sh.y);",
     "change": "2 -> 3",
     "reason": "A tuned grip: the hands one lower on the body."
