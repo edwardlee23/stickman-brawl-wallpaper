@@ -330,11 +330,67 @@ test('chain flies on for nobody once its thrower has been hit', () => {
   const { game, a, far, run, start, struck } = pair({ dist: 250 });
   start('chain');
   assert.ok(run(1, () => game.shots.length === 1));
+  const other = { ...game.shots[0], owner: far, kind: 'star', y: 100, vx: 0, vy: 0, life: 9 };   // One shot later, which flies on
+  game.shots.push(other);
   a.takeHit(far, game.MOVE_BY.jab, 'body', a.bodyPoint());
   run(DT);
-  assert.equal(game.shots.length, 0);
+  assert.ok(game.shots.length === 1 && game.shots[0] === other);
   run(1);
   assert.equal(struck.length, 0);
+});
+
+test('the chain is drawn from the hand to the middle of its weight, and then to the one it caught (#1140)', () => {
+  for (const o of SIDES) {
+    const w = pair({ ...o, dist: 240 }), { game, a, e } = w, seen = { fly: 0, held: 0 };
+    w.start('chain');
+    w.run(3, over(a), () => {
+      const [s] = game.shots, at = s ?? (holds(w) && e.bodyPoint());
+      if (!at) return;
+      seen[s ? 'fly' : 'held']++;
+      const [r] = w.fx('chain'), [end] = r.lines;
+      assert.ok(near(end[0], at.x, 1e-9) && near(end[1], at.y, 1e-9), 'its end is ' + Math.hypot(end[0] - at.x, end[1] - at.y).toFixed(1) + ' off');
+      assert.ok(near(r.x, a.V.hF.x, 1e-9) && near(r.y, a.V.hF.y, 1e-9), 'it starts ' + Math.hypot(r.x - a.V.hF.x, r.y - a.V.hF.y).toFixed(1) + ' off the hand');
+    });
+    assert.ok(seen.fly > 8 && seen.held > 15, JSON.stringify(seen));
+  }
+});
+
+test('a chain that is stopped ends where its weight was, and one whose thrower is hit as it throws is never seen (#1140)', () => {
+  const w = pair({ dist: 240 });
+  w.e.setState('block'); w.e.dur = 9;
+  w.start('chain');
+  let s = null;
+  assert.ok(w.run(1, () => s && !w.game.shots.length, () => { s ??= w.game.shots[0]; }));
+  assert.equal(String(w.fx('chain')[0].lines), s.x + ',' + s.y);
+  const q = pair({ dist: 240 }), { a, far, game } = q;
+  // The hit lands later in the very step the chain is thrown, once all have moved
+  far.warnStrike = () => { if (a.md?.shot) a.takeHit(far, game.MOVE_BY.jab, 'body', a.bodyPoint()); };
+  q.start('chain');
+  q.run(1, () => false, () => { assert.equal(q.fx('chain').length, 0); });
+  assert.ok(a.hp < 100 && !game.shots.length);
+});
+
+test('of two chains that reach one body in the same step neither holds it, and both hit (#1140)', () => {
+  const w = pair({ dist: 200 }), { game, a, e, far } = w;
+  Object.assign(far, { x: e.x + 200, z: 60, facing: -1, target: e });
+  w.start('chain'); far.startMove(game.MOVE_BY.chain, true);
+  let held = 0;
+  w.run(2, () => a.state !== 'attack' && far.state !== 'attack', () => { if (a.md?.clasp || far.md?.clasp) held++; });
+  assert.deepEqual(w.struck.map(s => s.dir).sort(), [-1, 1]);
+  assert.equal(w.struck[0].t, w.struck[1].t);
+  assert.equal(held, 0);
+});
+
+test('one whose thrower is hit in the step it lands holds nobody, and the chain that hit the thrower holds it (#1140)', () => {
+  const w = pair({ dist: 180 }), { game, a, e, far } = w;
+  Object.assign(far, { x: a.x - 180, z: 60, facing: 1, target: a });
+  e.setState('hit'); e.dur = 99; far.startMove(game.MOVE_BY.chain, true); w.start('chain');
+  let at = null;
+  const land = a.takeHit;
+  a.takeHit = function (...args) { at = this.time; return land.apply(this, args); };
+  assert.ok(w.run(1, () => far.md?.clasp));
+  assert.deepEqual(w.struck.map(s => s.t), [at]);   // They did land in one step
+  assert.equal(far.md.clasp.e, a); assert.equal(a.md, null);
 });
 
 // ---------- Both holds ----------
@@ -550,6 +606,43 @@ test('flash cuts everyone it passes, in its depth and at its height, and nobody 
   assert.equal(cut(f => { f.z = 76; }), true); assert.equal(cut(f => { f.z = 77; }), false);
   assert.equal(cut(f => { f.alt = 34; f.update = () => {}; }), true); assert.equal(cut(f => { f.alt = 36; f.update = () => {}; }), false);
   assert.equal(cut((f, { a }) => { f.x = a.x - 20; }), false, 'one behind it');
+  assert.equal(cut((f, { a }) => { f.x = a.x + 0.5; f.z = 75; }), true, 'one beside it');
+});
+
+// Gives f a walk at v while it stands free
+function walk(f, v) {
+  const { travel } = f;
+  f.travel = function (dt) { if (this.state === 'idle') { this.vx = v; this.vz = 0; } travel.call(this, dt); };
+}
+test('flash cuts one it passes once, whether that one stands, walks toward it or walks away (#1139)', () => {
+  for (const [dir, by] of [[1, 0.5], [-1, 5]]) for (const v of [0, -110, 110]) {
+    const w = pair({ dir }), { game, a, e, far, struck } = w, x = a.x, cuts = {};
+    walk(e, v * dir); far.update = () => {};
+    for (let dist = 100; dist < 200; dist += by) {
+      for (const f of [a, e]) { f.setState('idle'); Object.assign(f, { z: 60, alt: 0, vx: 0, vz: 0, va: 0, rot: 0, hp: 100, cool: 99, retarget: 99, standoff: 0 }); }
+      a.x = x; e.x = x + dir * dist; struck.length = 0;
+      w.start('flash');
+      for (let t = 0; t < 2 && a.md?.ph !== 'rec'; t += DT) game.update(DT);   // Not run(), which has e choose a move in every step
+      (cuts[struck.length] ??= []).push(dist);
+    }
+    assert.deepEqual(Object.keys(cuts), ['1'], 'walking at ' + v + ': ' + JSON.stringify(cuts));
+  }
+});
+
+test('flash cuts one it met in its last step, and nobody who goes behind it after that or while out of reach (#1139)', () => {
+  // far, past the target, is put where the dash ends just short of it, and then goes behind the dasher
+  const met = set => {
+    const w = pair({ dist: 150 }), { a, far } = w;
+    Object.assign(far, { x: w.e.x + 80, z: 60, dur: 99, state: 'hit' });
+    w.start('flash');
+    assert.ok(w.run(1, () => a.md?.ph === 'beat'));
+    assert.ok(far.x > a.x);
+    set(far, a, w); w.run(1, over(a));
+    return far.hp < 100;
+  };
+  assert.equal(met((f, a) => { f.x = a.x - 3; }), true);
+  assert.equal(met((f, a, w) => { w.run(DT); f.x = a.x - 3; }), false);
+  assert.equal(met((f, a, w) => { f.invis = true; f.x = a.x - 3; w.run(DT); f.invis = false; }), false);
 });
 
 test('flash is stopped by a guard, does not hit one who got away, and ends when its target is gone', () => {
@@ -584,6 +677,13 @@ test('flash at a target that has moved to a wall still ends', () => {
     w.start('flash');
     assert.ok(w.run(1.2, over(w.a)), 'it runs in place at the wall');
   }
+  // Held where it is, it gives up a moment after it should have been there
+  const w = pair(), { a } = w, { x } = a;
+  w.start('flash');
+  assert.ok(w.run(1, () => a.md?.ph === 'dash'));
+  const from = a.st, late = () => a.st - from - (a.md.to - x) / 1100 - 0.05;
+  assert.ok(w.run(1, () => a.md?.ph === 'beat', () => { a.x = x; }));
+  assert.ok(late() >= -1e-9 && late() < DT, late() + ' s late');
 });
 
 // ---------- Props, weather, rules ----------

@@ -504,7 +504,7 @@ function u_clones(f, dt) {
 }
 
 // The chain (#1131): its weight flies as a shot (shots.js), and one it catches is held as a clinch holds (hookOn), so
-// whatever happens to either ends the hold. The chain between them is an effect that falls slack once nobody keeps it up
+// whatever happens to either ends the hold. The chain between them is an effect (keepChains) that falls slack once nobody keeps it up
 function u_chain(f, dt) {
   const md = f.md, m = f.move, t = f.target, R = REACH.chain, c = md.clasp;
   f.vx = approach(f.vx, 0, 700 * dt);
@@ -516,7 +516,6 @@ function u_chain(f, dt) {
     md.ph = 'fly';
     md.shot = f.castShot(f.W.hF, 'chain', m.speed, R.spread);
     md.shot.life = R.far / m.speed;
-    md.rope = addFx({ type: 'chain', x: f.x, y: 0, lines: [], fy: groundY(f.z) - f.alt, dur: 1 });
     sfx('toss', f.x);
     f.warn(R.far, false, false, [shotPath(md.shot)]);
   } else if (md.ph === 'fly') {
@@ -532,16 +531,23 @@ function u_chain(f, dt) {
     else if (md.ph === 'kick' && left < R.stop && f.st - md.t0 >= R.wind + KICK_OUT) {
       f.strike(c.e, 'body', c.e.bodyPoint(), { dmg: m.kick, launch: { vx: f.facing * 460, va: 320 }, big: true });
       md.clasp = null; md.ph = 'rec'; md.t0 = f.st;
-      return;   // The chain is let go
     } else f.keepClasp(dt);
   } else {
     if (f.st - md.t0 > 0.12) lerpPose(f.pose, GUARD, Math.min(1, dt * 10), f.pose);
     if (f.st - md.t0 > 0.35) f.endMove();
-    return;
   }
-  const a = f.W.hF, b = md.clasp ? md.clasp.e.bodyPoint() : md.shot;
-  Object.assign(md.rope, { x: a.x, y: a.y, lines: [[b.x, b.y]] });
-  keepFx(md.rope);
+}
+// Keeps up each chain that is not let go, from the thrower's hand as it is drawn to the weight, or to the one it holds. At the
+// end of the step, once all three are where the step leaves them: put there in u_chain, it ended a step's flight short of the weight (#1140)
+function keepChains() {
+  for (const f of fighters) {
+    const md = f.md;
+    if (f.move?.type !== 'chain' || md.ph === 'cast' || md.ph === 'rec') continue;
+    const a = (f.V || f.W).hF, b = md.clasp ? md.clasp.e.bodyPoint() : md.shot;
+    md.rope ??= addFx({ type: 'chain', fy: groundY(f.z) - f.alt });
+    Object.assign(md.rope, { x: a.x, y: a.y, lines: [[b.x, b.y]] });
+    keepFx(md.rope);
+  }
 }
 const KICK_OUT = 0.07;   // Seconds after its wind-up that the kick at the end of a chain is stretched out
 // Pulls e along its surface to where it stops in front of f, through a crate or a barrel in the way, which breaks. How far it has to go
@@ -553,7 +559,8 @@ function reelIn(f, e, dt) {
   return Math.abs(to);
 }
 
-// The dash through (#1131): whom it passes stands there untouched, until the cuts land behind its back
+// The dash through (#1131): whom it passes stands there untouched, until the cuts land behind its back. Passed is who was
+// in front of the dasher in the last step (md.ahead) and is behind it in this one, whichever of the two moved (#1139)
 function u_flash(f, dt) {
   const md = f.md, t = f.target, R = REACH.flash, ledge = f.standingLedge();
   if (md.ph === 'crouch') {
@@ -564,10 +571,17 @@ function u_flash(f, dt) {
       if (!t || !t.alive) { f.endMove(); return; }
       const to = placeOn(surfaceOf(f), t.x + f.facing * R.past);
       // It is over in time, reached or not: a body leaning into a wall is held off it (headInWalls)
-      Object.assign(md, { ph: 'dash', dir: f.facing, to, ends: f.st + Math.abs(to - f.x) / f.move.speed + 0.05, cut: [] });
+      Object.assign(md, { ph: 'dash', dir: f.facing, to, ends: f.st + Math.abs(to - f.x) / f.move.speed + 0.05, ahead: [], cut: new Map() });
       f.trailOn = true; sfx('whiff', f.x, 1.5);
       f.warn(Math.abs(md.to - f.x));
     }
+  }
+  if (md.ahead) {
+    const behind = e => (e.x - f.x) * md.dir < 0;
+    for (const e of md.ahead) {
+      if (behind(e) && isEnemy(f, e) && e.hittable && Math.abs(e.z - f.z) <= R.depth && inBand(R, e.alt - f.alt)) md.cut.set(e, e.x);
+    }
+    md.ahead = md.ph === 'dash' ? fighters.filter(e => !behind(e)) : [];   // The beat's first step looks back on the dash's last
   }
   if (md.ph === 'dash') {
     lerpPose(f.pose, DASH, Math.min(1, dt * 30), f.pose);
@@ -575,19 +589,13 @@ function u_flash(f, dt) {
     const step = Math.min(f.move.speed * dt, Math.max(0, (md.to - f.x) * md.dir)), y = groundY(f.z) - f.alt - 12;
     const hit = props.length && propOnPath({ x: f.x, y }, { x: f.x + md.dir * (step + 10), y }, f.z);
     if (hit) hitProp(hit.p, 2, md.dir);
-    else {
-      for (const e of fighters) {
-        const d = (e.x - f.x) * md.dir;
-        if (d >= 0 && d < step && isEnemy(f, e) && e.hittable && Math.abs(e.z - f.z) <= R.depth && inBand(R, e.alt - f.alt)) md.cut.push({ e, x: e.x });
-      }
-      f.vx = md.dir * step / dt;
-    }
+    else f.vx = md.dir * step / dt;
     if (hit || step < 1 || f.st >= md.ends) { f.vx = 0; f.trailOn = false; md.ph = 'beat'; md.t0 = f.st; }
   } else if (md.ph === 'beat') {
     f.vx = 0;
     lerpPose(f.pose, CUT, Math.min(1, dt * 25), f.pose);
     if (f.st - md.t0 >= R.beat) {
-      for (const { e, x } of md.cut) {
+      for (const [e, x] of md.cut) {
         // One that got well away since is not there to be hit
         if (!e.hittable || Math.abs(e.x - x) > R.past) continue;
         const p = e.bodyPoint();
@@ -1156,4 +1164,4 @@ const SPECIAL_RUN = {
 // not free to choose, so whom they find does not go by who in the list had moved (update(), main.js)
 const LATE = new Set(['beam', 'barrage', 'rising', 'dive', 'slam', 'wallrun', 'lightning', 'clones', 'shield', 'whirlwind', 'spikes', 'chain', 'flash']);
 
-export { INIT_PHASE, SPECIAL_RUN, LATE, wallrunFits, wallrunReady, newLeapSteps, homeDepth };
+export { INIT_PHASE, SPECIAL_RUN, LATE, keepChains, wallrunFits, wallrunReady, newLeapSteps, homeDepth };
