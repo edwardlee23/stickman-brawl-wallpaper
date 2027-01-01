@@ -274,7 +274,8 @@ function ragBoneThrough(A, B, q) {
 // bone more than 3 in, is held there as well, and is let go the same way (#828). Called once a step.
 function ragFree(r) {
   const P = Object.values(r.pts);
-  if (r.free && (!platforms.includes(r.free) || P.every(o => o.y > r.free.y) || P.every(o => o.y <= r.free.y))) r.free = null;
+  // Under it from the step's start: one that only crosses the top in this step would land on it after all (#1141)
+  if (r.free && (!platforms.includes(r.free) || P.every(o => Math.min(o.sy, o.y) > r.free.y) || P.every(o => o.y <= r.free.y))) r.free = null;
   r.stuck = null;
   let x = 0, y = 0, vy = 0;
   for (const o of P) { x += o.x / P.length; y += o.y / P.length; vy += (o.y - o.py) / P.length; }
