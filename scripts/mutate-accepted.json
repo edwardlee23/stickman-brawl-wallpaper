@@ -54,6 +54,12 @@
     "reason": "A unit of height, in a body launched off the floor, which nobody sees."
   },
   {
+    "file": "entrance.js",
+    "line": "const roomOver = f => Math.max(0, Math.min(maxAlt(f.z), roomUnder(groundY(f.z), f.x, BESIDE, SLOPE) - TALL));",
+    "change": "0 -> 1",
+    "reason": "A body that walks under a ledge as it drops is drawn 1 over the floor for the rest of the fall, which nobody can see."
+  },
+  {
     "file": "fighter.js",
     "line": "this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;",
     "change": "remove this.swept = false",
@@ -214,6 +220,24 @@
     "line": "const drift = air ? 0 : Math.min(R.drift, Math.abs(t.x - me.x) * R.carry) * rise;",
     "change": "0 -> 1",
     "reason": "Too small to see: a dive from the air modelled 1 px farther on."
+  },
+  {
+    "file": "render.js",
+    "line": "ctx.fillStyle = lineInk(0.3); ctx.globalAlpha = 0.3 * (1 - u) * left;",
+    "change": "0.3 -> 0.375",
+    "reason": "Makes no difference in lineInk(0.3) but for a Line color that stands 3:1 at one of two alphas so near: the dust is as readable with either. In the alpha drawn, the entrance pins notice it."
+  },
+  {
+    "file": "render.js",
+    "line": "ctx.globalAlpha = 0.12 * k * f.shown; ctx.fillStyle = lineInk(0.12);",
+    "change": "0.12 -> 0.15",
+    "reason": "Makes no difference in lineInk(0.12) but for a Line color that stands 3:1 at one of two alphas so near: the shadow is as readable with either. In the alpha drawn, other tests notice it."
+  },
+  {
+    "file": "render.js",
+    "line": "ctx.globalAlpha = 0.25 * f.shown; ctx.fillStyle = lineInk(0.25); ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);",
+    "change": "0.25 -> 0.3125",
+    "reason": "Makes no difference in lineInk(0.25) but for a Line color that stands 3:1 at one of two alphas so near: the bar is as readable with either. In the alpha drawn, entrance-1147.test.mjs notices it."
   },
   {
     "file": "specials.js",

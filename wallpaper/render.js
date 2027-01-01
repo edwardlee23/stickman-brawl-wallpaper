@@ -19,6 +19,7 @@ import { props, PROP_DARK, drawProp } from './props.js';
 import { weather, drawWeather } from './weather.js';
 import { bg, bgHash, drawRand, shownTheme, drawBackground, backdropInside, dropBackground } from './background.js';
 import { replay, renderReplay, drawReplayTag } from './replay.js';
+import { SECS, FALL, wayOf, leftOf } from './entrance.js';
 import { bannerSpot, asOne, drawTitle } from './letters.js';
 import { paused } from './main.js';
 
@@ -235,7 +236,7 @@ function drawNameTags(list) {
     // whose head may swing toward a wall. In place it never fades, not even where a wall pushes it over
     // the bar in a narrow world
     const off = Math.max(bx - x - w, x - bx - 26, bar - y, y - tall - bar - 2.5);
-    ctx.globalAlpha = 0.85 * f.alpha * (from % 1 || f.state === 'getup' ? clamp(off / 2, 0, 1) : 1); ctx.fillStyle = colorOf(f);
+    ctx.globalAlpha = 0.85 * f.shown * (from % 1 || f.state === 'getup' ? clamp(off / 2, 0, 1) : 1); ctx.fillStyle = colorOf(f);
     ctx.fillText(name, x, y);
   }
   ctx.globalAlpha = 1;
@@ -483,7 +484,7 @@ function drawFighter(f) {
   const J = f.V || f.W;
   if (!J || f.invis) return;
   const col = colorOf(f), heft = f.boss ? BOSS_LINE : 1;
-  for (const tr of f.trail) drawWhole(tr.p, tr.life * 0.3 * f.alpha, (g, a) => drawSkeleton(tr.p, col, a, 2 * heft, false, g), IMAGE_REACH);
+  for (const tr of f.trail) drawWhole(tr.p, tr.life * 0.3 * f.shown, (g, a) => drawSkeleton(tr.p, col, a, 2 * heft, false, g), IMAGE_REACH);
   // Speed lines streaming behind a dashing fighter; their places come from bgHash and the
   // fighter's clock, so a paused redraw draws the same lines
   if (f.dash > 0 && Math.abs(f.vx) > 300 && !cfg.reduceMotion) {
@@ -492,7 +493,7 @@ function drawFighter(f) {
     for (let i = 0; i < 5; i++) {
       const h = bgHash(f.id * 97 + k * 7 + i), y = top + (bot - top) * (i + 0.2 + h * 0.6) / 5;
       const x = f.x + back * (10 + h * 8), len = 25 + bgHash(f.id * 53 + k * 5 + i) * 35;
-      ctx.globalAlpha = (0.2 + h * 0.25) * f.alpha;
+      ctx.globalAlpha = (0.2 + h * 0.25) * f.shown;
       path({ x, y }, { x: x + back * len, y });
     }
     ctx.globalAlpha = 1;
@@ -501,7 +502,7 @@ function drawFighter(f) {
   if (f.smear.length > 1) {
     const s = f.smear, a = s[0], b = s[s.length - 1];
     if (Math.hypot(b.ex - a.ex, b.ey - a.ey) > 8) {
-      ctx.globalAlpha = 0.35 * f.alpha; ctx.fillStyle = col;
+      ctx.globalAlpha = 0.35 * f.shown; ctx.fillStyle = col;
       ctx.beginPath();
       for (const p of s) ctx.lineTo(p.ex, p.ey);
       for (let i = s.length - 1; i >= 0; i--) ctx.lineTo(s[i].rx, s[i].ry);
@@ -525,7 +526,7 @@ function drawFighter(f) {
       }, f.held ? HELD_REACH : BODY_REACH);
     }
   }
-  const base = (f.alive ? 1 : 0.5) * f.alpha;
+  const base = (f.alive ? 1 : 0.5) * f.shown;
   const frozen = f.state === 'frozen';
   drawWhole(J, base, (g, a) => {
     drawSkeleton(J, f.flash > 0 ? ink('#ffffff') : frozen ? ink(ELEMENT.ice) : col, a, 3.2 * heft, true, g);
@@ -784,6 +785,77 @@ function fx_flash(o, u) {
   ctx.fillRect(-50, -50, worldW + 100, worldH + 100);
 }
 
+// ---------- Entrances (issue #1147) ----------
+// What goes with the entrance f makes (entrance.js), behind its body: all of it from the plan, its time and
+// drawRand, so a paused redraw draws the same and nothing of it is left once the plan is gone
+function drawEntrance(f) {
+  const e = f.entrance;
+  if (!e || f.invis) return;
+  const u = e.t / SECS[e.kind], left = leftOf(e), since = (e.t - FALL) / (SECS[e.kind] - FALL);
+  switch (e.kind) {
+    case 'drop': if (since > 0) landingPuff(f, e, since, left, 10, 1); break;
+    case 'stomp': if (since > 0) landingPuff(f, e, since, left, 18, 1.7); break;
+    case 'run': if (!e.cut) runImages(f, e, u); break;
+    case 'streaks': streaks(f, e, u, left); break;
+    case 'column': column(f, e, u, left); break;
+    case 'smoke': smokePuff(f, e, u, left); break;
+  }
+  ctx.globalAlpha = 1;
+}
+// Flat puffs of dust that drift out to both sides of where it landed
+function landingPuff(f, e, u, left, n, size) {
+  ctx.fillStyle = lineInk(0.3); ctx.globalAlpha = 0.3 * (1 - u) * left;
+  for (let i = 0; i < n; i++) {
+    const s = f.id * 131 + i * 17, out = (i % 2 ? 1 : -1) * drawRand(s, 8, 38) * size * easeOut(u), r = drawRand(s + 0.1, 3, 6.5) * size;
+    ctx.beginPath(); ctx.ellipse(e.x + out, e.y - drawRand(s + 0.2, 1, 8) * size * u, r * (0.7 + u), r * (0.4 + u * 0.5), 0, 0, Math.PI * 2); ctx.fill();
+  }
+}
+// The body where it was a moment before: as it slows down, its images catch up with it
+function runImages(f, e, u) {
+  const J = f.V;
+  for (let i = 4; i > 0; i--) {
+    const was = e.t - i * 0.045;
+    if (was < 0) continue;   // Not there yet
+    const K = {}, dx = wayOf(e, was).x - wayOf(e).x;
+    for (const k of JOINTS) K[k] = { x: J[k].x + dx, y: J[k].y };
+    drawWhole(K, (0.5 - i * 0.09) * (1 - u), (g, a) => drawSkeleton(K, colorOf(f), a, 2 * (f.boss ? BOSS_LINE : 1), false, g), IMAGE_REACH);
+  }
+}
+// Lines that shoot in from both sides and end in the body
+function streaks(f, e, u, left) {
+  ctx.strokeStyle = colorOf(f); ctx.lineCap = 'round';
+  for (let i = 0; i < 12; i++) {
+    const s = f.id * 211 + i * 19, v = clamp(u * 1.5 - drawRand(s, 0, 0.5), 0, 1), side = i % 2 ? 1 : -1;
+    const y = e.y - 4 - 84 * (i + 0.5) / 12, reach = drawRand(s + 0.1, 70, 130);
+    ctx.globalAlpha = 0.75 * Math.sin(Math.PI * v) * left; ctx.lineWidth = drawRand(s + 0.2, 1, 2.4);
+    path({ x: e.x + side * reach * (1 - v), y }, { x: e.x + side * reach * (1 - v) ** 3, y });
+  }
+  ctx.lineCap = 'butt';
+}
+// A column of light, or of frost for every other caster, that narrows to nothing, with motes that rise in
+// the one and flakes that sink in the other
+function column(f, e, u, left) {
+  const frost = f.id % 2, col = frost ? ELEMENT.ice : '#ffd873', a = Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.08)) * left;
+  const w = 24 * Math.min(1, u * 5) * (1 - u * u) + 1, h = 150;
+  ctx.fillStyle = ink(col);
+  for (const k of [1, 0.55]) { ctx.globalAlpha = 0.24 * a; ctx.fillRect(e.x - w * k, e.y - h, 2 * w * k, h); }
+  ctx.globalAlpha = 0.45 * a; ctx.beginPath(); ctx.ellipse(e.x, e.y, w * 1.4, w * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 10; i++) {
+    const s = f.id * 173 + i * 23, v = (drawRand(s, 0, 1) + u * 0.9) % 1, r = drawRand(s + 0.1, 1.2, 2.4);
+    ctx.globalAlpha = Math.sin(Math.PI * v) * a;
+    ctx.fillRect(e.x + drawRand(s + 0.2, -22, 22) - r, e.y - 100 * (frost ? 1 - v : v) - r, 2 * r, 2 * r);
+  }
+}
+// A cloud of smoke where it stood hidden, as a smoke escape leaves one (fx_puff)
+function smokePuff(f, e, u, left) {
+  const x = e.x - e.dir * e.far;
+  ctx.fillStyle = ink(SMOKE, 0.55); ctx.globalAlpha = Math.min(1, u * 8) * (1 - u) * left;
+  for (let i = 0; i < 14; i++) {
+    const s = f.id * 149 + i * 29;
+    ctx.beginPath(); ctx.arc(x + drawRand(s, -15, 15) * (1 + u), e.y - 42 + drawRand(s + 0.1, -32, 32) * (1 + u * 0.5) - u * 10, drawRand(s + 0.2, 11, 19) * (0.7 + u * 0.7), 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 // Each type's function, and the layer drawScene() draws it in: 0 on the ground, under the fighters; 1 over
 // them; 2 the speed lines; 3 the flash, over everything. Those that flash or flicker over the
 // full screen (flicker) are hidden by Reduce motion
@@ -855,10 +927,10 @@ function drawScene() {
     // A thrown body's is that of its flying hip, less the 14 a launched hip is drawn above f.alt,
     // since f.alt is already its landing altitude (issue #353)
     const h = J ? groundY(f.z) - 1.5 - Math.max(...Object.values(J).map(o => o.y))
-      : f.state === 'thrown' ? Math.max(f.alt, groundY(f.z) - 14 - f.th.hy) : f.alt;
+      : f.state === 'thrown' ? Math.max(f.alt, groundY(f.z) - 14 - f.th.hy) : f.alt - wayOf(f.entrance).y;   // As high as it is drawn, dropping in (#1147)
     const k = 1 - Math.min(0.7, Math.max(0, h - s) / 300);
     // Fades with the fighter, as its health bar and crown do (issue #218)
-    ctx.globalAlpha = 0.12 * k * f.alpha; ctx.fillStyle = lineInk(0.12);
+    ctx.globalAlpha = 0.12 * k * f.shown; ctx.fillStyle = lineInk(0.12);
     ctx.beginPath(); ctx.ellipse(hip, groundY(f.z) - s, 14 * k, 2.5 * k, 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -876,7 +948,7 @@ function drawScene() {
   let pi = 0;
   for (const { f, band } of bodies) {
     while (pi < band) drawProp(ps[pi++]);
-    drawFighter(f); drawHeld(f);
+    drawEntrance(f); drawFighter(f); drawHeld(f);
   }
   while (pi < ps.length) drawProp(ps[pi++]);
 
@@ -903,8 +975,8 @@ function drawScene() {
       const hy = hpBarY(f);
       // Kept inside the side walls, so a fighter lying at one shows all its fill (issue #352)
       const bx = hpBarX(f);
-      ctx.globalAlpha = 0.25 * f.alpha; ctx.fillStyle = lineInk(0.25); ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);
-      ctx.globalAlpha = 0.9 * f.alpha; ctx.fillStyle = colorOf(f); ctx.fillRect(bx, hy - HP_BAR_UP, 26 * clamp(f.hp / f.maxHp, 0, 1), 2.5);
+      ctx.globalAlpha = 0.25 * f.shown; ctx.fillStyle = lineInk(0.25); ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);
+      ctx.globalAlpha = 0.9 * f.shown; ctx.fillStyle = colorOf(f); ctx.fillRect(bx, hy - HP_BAR_UP, 26 * clamp(f.hp / f.maxHp, 0, 1), 2.5);
     }
   }
   drawNameTags(list);

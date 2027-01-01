@@ -5,6 +5,7 @@ import { KEYS, TAUNTS, FLAIR, clonePose, fk } from './skeleton.js';
 import { BREATH } from './world.js';
 import { bgHash } from './background.js';
 import { eased } from './ease.js';
+import { wayOf, stepEntrance, entranceFacing, entrancePose, movedJoints } from './entrance.js';
 
 // The drawn body is the game pose plus a damped offset per pose key (livelier motion, layer 1):
 // the offset is kicked by the pose's acceleration times g and springs back at w rad/s with
@@ -37,6 +38,7 @@ class DrawnBody {
   }
   // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is, but for its turn.
   stepLook(dt) {
+    stepEntrance(this, dt);
     if (this.state === 'frozen' || this.rag) { this.resetLook(); this.stepFace(dt); this.stepGear(dt); return; }
     // A taunt eases in while the fighter stands waiting for its target to get up, and out once
     // it moves; each one is picked from the fighter and how many it has made, not fightRand.
@@ -96,6 +98,7 @@ class DrawnBody {
     const p = {};
     for (const k of KEYS) p[k] = this.pose[k] + this.look.d[k];
     this.addFlair(p);
+    entrancePose(this, p);
     return p;
   }
   // Turns the drawn body toward the way the game's body faces, over TURN_VIEW seconds and through
@@ -112,6 +115,7 @@ class DrawnBody {
       this.face = clamp(this.drawn.fac + approach(e.ahead, 0, e.t * 2 / TURN_VIEW), -1, 1);
       return;
     }
+    want = entranceFacing(this) ?? want;
     if (this.invis || this.face === null) { this.face = want; return; }
     const m = this.state === 'attack' ? this.move : null;
     const left = m && !m.type && this.st < m.wind + m.act ? m.wind - this.st : Infinity;
@@ -152,8 +156,11 @@ class DrawnBody {
       J[k] = { x: P.x + qx * s, y: P.y + qy * s };
     }
     // An eased hip keeps its distance from the game's, held as the game holds it
-    return eased(this, this.place(J, this.ease ? this.drawFacing() : this.viewFacing()), this.lookPose(), this.viewFacing());
+    const V = eased(this, this.place(J, this.ease ? this.drawFacing() : this.viewFacing()), this.lookPose(), this.viewFacing());
+    return movedJoints(this, V);
   }
+  // How faded it is drawn, with all that goes with it: by its move, and by the entrance it makes (#1147)
+  get shown() { return this.alpha * wayOf(this.entrance).alpha; }
 }
 
 export { LOOK, LAG, TURN_VIEW, DrawnBody };

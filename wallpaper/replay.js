@@ -56,7 +56,7 @@ function startReplay() {
 }
 // The fields of a fighter that drawing reads as they are; the rest are copied below
 const SNAP_KEYS = ['id', 'team', 'hue', 'x', 'z', 'alt', 'state', 'invis', 'alpha', 'dash', 'vx', 'time', 'aura', 'move',
-  'flash', 'king', 'boss', 'facing', 'spin', 'gear', 'tag', 'st', 'ghost', 'hp', 'maxHp'];
+  'flash', 'king', 'boss', 'facing', 'spin', 'gear', 'tag', 'st', 'ghost', 'hp', 'maxHp', 'entrance'];
 // A copy of what drawing a fighter reads, as a Fighter, so its methods and getters still work
 function snapFighter(f) {
   const s = Object.create(Fighter.prototype);
@@ -143,7 +143,7 @@ function lerpSnap(a, b, u) {
   for (const k in a.V) V[k] = b.V[k] ? { x: a.V[k].x + (b.V[k].x - a.V[k].x) * u, y: a.V[k].y + (b.V[k].y - a.V[k].y) * u } : a.V[k];
   s.V = s.W = V;
   if (a.rag) s.rag = { pts: V };
-  for (const k of ['x', 'z', 'alt', 'gear', 'tag']) s[k] = between(a[k], b[k], u);
+  for (const k of ['x', 'z', 'alt', 'gear', 'tag', 'entrance']) s[k] = between(a[k], b[k], u);
   s.th = between(a.th, b.th, u);   // The path of a throw, which its shadow follows (#851)
   if (charging(a) && charging(b)) for (const k of ['st', 'time']) s[k] = between(a[k], b[k], u);   // (#900)
   if (a.md && b.md) {

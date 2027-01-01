@@ -483,7 +483,7 @@ function drawItems() {
 }
 // What a fighter holds, at its holder's fade, or as a shadow clone of it holds it: at alpha, on g, which
 // is moved and mirrored as the clone is (issue #1037)
-function drawHeld(f, alpha = f.alpha, g = ctx) {
+function drawHeld(f, alpha = f.shown, g = ctx) {
   const J = f.V || f.W;
   if (!f.held || !J || !f.alive || f.invis) return;
   g.globalAlpha = alpha; g.lineCap = 'round';

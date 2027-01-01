@@ -7,6 +7,7 @@ import { DEBRIS_G } from './fx.js';
 import { items } from './items.js';
 import { props } from './props.js';
 import { lineInk } from './render.js';
+import { endEntrances } from './entrance.js';
 
 // ---------- Surfaces ----------
 // What a point stands on, and where that surface ends (issue #627). The floor and each floating
@@ -32,6 +33,7 @@ const FLOOR = { floor: true };   // The floor, as a surface
 const isFloor = s => !s || s.floor;
 let platforms = [];
 function layoutPlatforms() {
+  endEntrances();   // Else one that drops in could come down through a ledge laid out under it (#1147)
   const old = platforms;
   platforms = [];
   // A body at rest simulates again, so it falls if its platform moved or went away

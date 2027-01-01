@@ -32,7 +32,7 @@ after every step: no body lying on air or past a ledge's end, no move walking
 off a ledge, no joint sunk into a surface, no crack on air or past its ledge (#989), no chip, log, flame or dust left where a ledge was (#961), no body off screen, no jump or flinch moving a body
 farther than its speed explains, no fighter stuck (on a moving ledge, measured
 along the ledge), no body inside a prop (#625), no lying body turned head for feet in one step
-(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out too (#962), no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), no fighter dragged by the pointer faster or longer than a hold allows (#1063), no body left hanging in the air by a thrower or a whirlwind that let go (#1131), the round's weather the Weather setting's, every position, speed and joint
+(#790), nor one landing from a tumble (#817), no change of state moving a body's hip, head or shoulders at once (#846), nor those of the body as it is drawn, knocked out (#962) or making its entrance (#1147) too, no knocked-out body held with a bone through a ledge (#802), no shot coming down through a ledge's top (#820), no fighter dragged by the pointer faster or longer than a hold allows (#1063), no body left hanging in the air by a thrower or a whirlwind that let go (#1131), the round's weather the Weather setting's, every position, speed and joint
 of a fighter and every number of an item, prop, shot and effect finite (#757, #791).
 `npm run check` runs a fast subset (`tests/soak.test.mjs`, one seed, a minute
 each); the nightly workflow
@@ -278,6 +278,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/walls.js` | What keeps a fighter's body inside the side walls and on its ledge, which `hits.js` extends (#1084). |
 | `wallpaper/ease.js` | The one ease of the game's joints: from how the last step left a body into any state, turn, landing or ledge that would move it at once (#846). |
 | `wallpaper/motion.js` | The drawn body: the spring, lag, breath and taunts over the game pose, and the drawn turn from one facing to the other (#815). |
+| `wallpaper/entrance.js` | The entrance each fighter makes as a round starts (#1147): where it is drawn until it is over, never where the game has it. |
 | `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the throw of a held item (boomerang, bomb) is in `items.js`. |
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
 | `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; the items (staff, boomerang, heart, bomb, hammer), one entry of `ITEMS` each; crates and barrels; rain and snow. |

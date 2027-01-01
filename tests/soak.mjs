@@ -247,7 +247,7 @@ export function caseName(c) {
   ].join(' ');
 }
 
-export function load(c, seed, patch, look = false) {
+export function load(c, seed, patch, look = false) {   // look: with the drawn bodies, and the entrances they make (#1147)
   const listeners = {};
   const [width, height] = SIZES[c.size];
   const properties = {
@@ -260,10 +260,11 @@ export function load(c, seed, patch, look = false) {
   if (c.moving) properties.movingplatforms = { value: true };
   if (c.signature) properties.signaturestyles = { value: true };
   if (c.drag) properties.dragthrow = { value: true };
+  if (look) properties.reducemotion = { value: false };   // Only a fade with it on, and it changes what is drawn alone
   const { game, window, context } = loadMain({
     search: '?count=' + c.count + '&mode=' + c.mode + '&seed=' + seed,   // The seed deals the signature styles (#741)
     width, height, seed, expose: EXPOSE, properties, patch,
-    look,   // Only the drawn-snap rule reads the drawn pose, and the fight runs a third faster without (#637)
+    entrance: look, look,   // Only the drawn-snap rule reads the drawn pose, and the fight runs a third faster without (#637)
     window: { addEventListener: (t, f) => (listeners[t] ||= []).push(f) },
   });
   const resize = (w, h) => { window.innerWidth = w; window.innerHeight = h; for (const f of listeners.resize || []) f(); };
