@@ -220,3 +220,21 @@ test('a limb is bent to where it is stopped the way it bends already, or as its 
     }
   }
 });
+
+test('on its way back from the contact no limb goes the long way round (#1187)', () => {
+  const loaded = start(), { game, IN } = loaded, keys = Object.keys(IN.GUARD);
+  let landed = 0;
+  for (const m of strikes(game)) for (const way of [1, -1]) for (const share of [0.15, 0.3, 0.5, 0.7, 0.9, 1.1]) {
+    const [a, b] = stage(loaded, m, way * (8 + Math.abs(IN.fk(m.A)[m.hit].x) * share));
+    a.facing = way; b.facing = -way; a.face = null; IN.snapJoints(a);
+    if (!land(game, a, b) || a.move !== m) continue;
+    landed++;
+    for (const k of keys) assert.ok(Math.abs(a.contact.pose[k] - m.A[k]) <= Math.PI, m.id + ' at ' + share + ' has ' + k + ' at ' + a.contact.pose[k].toFixed(2) + ', for ' + m.A[k].toFixed(2));
+    // Nor does a hand or a foot fly about
+    for (let was = a.V; a.contact; was = a.V) {
+      game.update(DT);
+      for (const k of ['hF', 'hB', 'fF', 'fB']) assert.ok(far(a.V[k], was[k]) < 20, m.id + ' at ' + share + ' moves ' + k + ' ' + far(a.V[k], was[k]).toFixed(1));
+    }
+  }
+  assert.ok(landed > 200, 'strikes landed: ' + landed);
+});

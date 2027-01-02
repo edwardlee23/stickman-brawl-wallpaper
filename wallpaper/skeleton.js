@@ -1,5 +1,5 @@
 // Skeleton: the joints, the poses and forward kinematics (issue #620)
-import { clamp } from './util.js';
+import { clamp, wrap } from './util.js';
 
 // ---------- Skeleton ----------
 const L = { torso: 34, neck: 5, head: 8, uarm: 17, farm: 17, thigh: 22, shin: 22 };
@@ -84,11 +84,12 @@ function armTo(p, k, x, y) {
   p['e' + k] = bend; p['a' + k] = Math.atan2(x, y) - bend / 2;
 }
 // Bends the limb of pose p with the keys a and b, an arm or a leg, the way it is bent already (an arm or a leg held
-// straight: as an elbow or a knee does), so that its end is at x, y from where it hangs, or as near as it reaches
+// straight: as an elbow or a knee does), so that its end is at x, y from where it hangs, or as near as it reaches.
+// It gets there the short way round, as the angles of an inverted body may be past half a turn (#1187)
 function limbTo(p, a, b, x, y) {
   const arm = a[0] === 'a', way = Math.abs(p[b]) > 0.2 ? Math.sign(p[b]) : arm ? 1 : -1;
   const bend = way * 2 * Math.acos(Math.min(1, Math.hypot(x, y) / (arm ? L.uarm + L.farm : L.thigh + L.shin)));
-  p[b] = bend; p[a] = Math.atan2(x, y) - bend / 2;
+  p[b] = bend; p[a] += wrap(Math.atan2(x, y) - bend / 2 - p[a]);
 }
 // Forward kinematics: returns joints in local coordinates, with the lowest of the feet, knees, hands and hip on
 // the ground (y = 0). Only an inverted body or one bent to the floor has a hand lowest (Capoeira, #877), and
