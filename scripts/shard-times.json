@@ -216,6 +216,7 @@
   "tests/magic-ninjutsu-1131.test.mjs": 19.3,
   "tests/magic.test.mjs": 0.3,
   "tests/main-loop-pins-682.test.mjs": 0.3,
+  "tests/mark-contact-1182.test.mjs": 13,
   "tests/met-strike-order-965.test.mjs": 0.2,
   "tests/modules-620.test.mjs": 0.2,
   "tests/modules-667.test.mjs": 0.6,

@@ -166,7 +166,7 @@ function update(dt, real = dt) {
   flungHits();
   const met = fighters.flatMap(f => [...f.struck.splice(0), f.checkHit()].map(h => ({ f, h })))
     .filter(o => o.h).sort((a, b) => a.h.order - b.h.order);
-  for (const { f, h } of met) f.landHit(h);
+  for (const { f, h } of met) f.landHit(h, met.some(o => o.h.e === f));
   for (const { f, h } of met) {
     f.showContact(h);
     // The smear goes on to where the limb is drawn now
