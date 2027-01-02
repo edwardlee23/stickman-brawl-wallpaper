@@ -140,9 +140,11 @@ function setFreezeGap(v) { freezeGap = v; }
 // fight runs at least FREEZE_GAP times as long before a new one can start, so with many
 // fighters hit stops take at most a small share of the time and Speed is still honored.
 // A hit inside a hit stop (a knockout on the same blow, say) may still lengthen it.
-const FREEZE_GAP = 12;
+// A knockout, the biggest moment of a fight, does not wait for the gap of a plain hit (issue #1163),
+// only for KO_GAP s of fight after the stop of another knockout: the gap that one left says how long ago it was.
+const FREEZE_GAP = 12, KO_STOP = 0.16, KO_GAP = 0.5;
 function hitStop(t) {
-  if (freeze <= 0 && freezeGap > 0) return;
+  if (freeze <= 0 && freezeGap > (t < KO_STOP ? 0 : KO_STOP * FREEZE_GAP - KO_GAP)) return;
   freeze = Math.max(freeze, t);
   freezeGap = Math.max(freezeGap, freeze * FREEZE_GAP);
 }
@@ -225,6 +227,6 @@ export {
   ctx, SW, SH, dpr, S, worldW, worldH, floorTop, DEPTH, G, groundY, FIG_TOP, maxAlt, redraw,
   setRedraw, resize, TEAM_COLOR, TEAM_NAME, LANDED, HIT_STATES, SOLID, LYING,
   SUB_STATES, isEnemy, fighters, setFighters, sparks, fx, shots, shake, freeze, freezeGap, SHAKE_MOST, setShake, setFreeze,
-  setFreezeGap, hitStop, victoryOf, BREATH, lastKO, setSlowmoT, setSlowmoOn, setLastKO, view,
+  setFreezeGap, KO_STOP, hitStop, victoryOf, BREATH, lastKO, setSlowmoT, setSlowmoOn, setLastKO, view,
   setView, worldAt, startSlowmo, slowmoRate, headRoom, slowmoZoom, slowmoView, stats
 };

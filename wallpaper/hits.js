@@ -9,7 +9,7 @@ import { clamp, ease, sgn, wrap, rand, pick } from './util.js';
 import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOUBLED, DRAGGED, DOWN, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
-  worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, hitStop, stats
+  worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, KO_STOP, hitStop, stats
 } from './world.js';
 import { isFloor, surfaceOf, surfaceUnder, topY, span, fits, placeOn, ceilingOver, inLedge } from './platforms.js';
 import {
@@ -557,7 +557,7 @@ class HittingBody extends WalledBody {
     impact(H.x, H.y, big);
     if (this.hp <= 0) {
       const v = Lv || { vx: dir * 520, va: 380 };
-      hitStop(0.16); setShake(Math.max(shake, 12));
+      hitStop(KO_STOP); setShake(Math.max(shake, 12));
       addFx({ type: 'focus', x: H.x, y: H.y, dur: 0.4 });
       this.ko(v.vx * 1.4, -v.va * 1.3 - 150);
       return;
