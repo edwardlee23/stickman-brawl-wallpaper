@@ -17,7 +17,7 @@ import {
   BELT_THROW, reelSlide, dust
 } from './fx.js';
 import { sfx } from './sound.js';
-import { segDist, hitOnPath, REACH, reachOf, inBand, meetsFall } from './reach.js';
+import { segDist, hitOnPath, struckAt, REACH, reachOf, inBand, meetsFall } from './reach.js';
 import { favored } from './ai.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
@@ -174,7 +174,7 @@ class HittingBody extends WalledBody {
     }
     this.hitDone = true;
     const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;
-    const got = e.takeHit(this, m, zone, H, { dir: this.sideOf(e) });
+    const way = this.sideOf(e), got = e.takeHit(this, m, zone, struckAt(H, e.W, zone, way), { dir: way });
     if (own && e.state === 'hit') clasp.starts = e.starts;   // Its own knee does not break its hold, unless it is met by a substitution
     if (got === 'sub' || !LANDED.has(e.state)) return;
     this.combo++;
