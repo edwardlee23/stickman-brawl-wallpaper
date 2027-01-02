@@ -318,13 +318,14 @@ async function coverage(jobs) {
   if (!todo.length) return map;
   console.log('coverage: running ' + todo.length + ' of ' + files.length + ' test files');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mutate-'));
-  try {
-    await pool(jobs, todo, async ([f, key]) => {
-      const to = path.join(dir, key);
-      const r = await runFile(f, { MUTATE_COVER: to }, Infinity, ['--import', HOOKS]);
-      map[f] = r.ok && fs.existsSync(to) ? { key, seconds: r.seconds, ran: JSON.parse(fs.readFileSync(to, 'utf8')) } : { failed: true };
-    });
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // As the process ends, however it does: an interrupt calls process.exit(), which skips a finally (#1174). The tests
+  // still running are killed first, and Windows may hold a file of theirs for a moment
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  await pool(jobs, todo, async ([f, key]) => {
+    const to = path.join(dir, key);
+    const r = await runFile(f, { MUTATE_COVER: to }, Infinity, ['--import', HOOKS]);
+    map[f] = r.ok && fs.existsSync(to) ? { key, seconds: r.seconds, ran: JSON.parse(fs.readFileSync(to, 'utf8')) } : { failed: true };
+  });
   fs.mkdirSync(path.dirname(CACHE), { recursive: true });
   fs.writeFileSync(CACHE, JSON.stringify(Object.fromEntries(Object.entries(map).filter(([, v]) => !v.failed))));
   return map;

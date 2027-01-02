@@ -263,7 +263,7 @@ before(() => {
   put('tests/low.test.mjs', testOf('low', 'assert.ok(game.low(39)); assert.ok(!game.low(40));'));
   git('init', '-q'); git('add', '.'); git('commit', '-q', '-m', 'a'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
 });
-after(() => fs.rmSync(dir, { recursive: true, force: true }));
+after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20 }));   // Windows may hold what a test just killed had open
 
 test('--changed names a rule no test looks at, and not once one does; wallpaper/ is left as it was', () => {
   assert.equal(run('--changed').code, 0, 'nothing changed');
@@ -390,4 +390,20 @@ test('a run killed while a mutant runs leaves wallpaper/ as it was', async () =>
   await closed;
   assert.deepEqual(wallpaper(), was);
   await new Promise(r => setTimeout(r, 1200));   // The test's own process ends by itself before the folder goes
+});
+
+test('an interrupt leaves nothing in the temp folder (#1174)', () => {
+  const temp = join(dir, 'node_modules', 'temp'), mark = join(temp, 'mark');
+  fs.mkdirSync(temp, { recursive: true });
+  // While it is run for its coverage, the test leaves a mark and stays busy until the mark goes, as it may outlive the run
+  put('tests/low.test.mjs', testOf('low', `(await import('node:fs')).writeFileSync(process.env.MARK, ''); const { existsSync } = await import('node:fs'); for (const t = Date.now(); existsSync(process.env.MARK) && Date.now() - t < 60000;);`)
+    .replace('() => {', 'async () => {'));
+  // The signal comes from inside: on Windows one from another process ends it with no handler run
+  const interrupt = "import fs from 'node:fs'; setInterval(() => { if (!fs.existsSync(process.env.MARK)) return; console.log('there: ' + fs.readdirSync(process.env.TEMP)); process.emit('SIGINT'); }, 20);";
+  const r = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(interrupt), join(dir, 'scripts/mutate.mjs'), '--id', 'main.js:2:22:number'],
+    { encoding: 'utf8', env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, MARK: mark } });
+  fs.rmSync(mark, { force: true });
+  assert.equal(r.status, 130, r.stdout + r.stderr);
+  assert.match(r.stdout, /there: .*mutate-/, 'the coverage was not under way');
+  assert.deepEqual(fs.readdirSync(temp).filter(f => f.startsWith('mutate-')), []);
 });
