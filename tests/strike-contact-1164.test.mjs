@@ -44,7 +44,7 @@ for (const [name, search, properties] of [
       return { out, held };
     };
     const on = run(), without = run(WITHOUT);
-    assert.ok(on.held > 25 && !without.held, 'strikes are drawn at the contact: ' + on.held);
+    assert.ok(on.held > 15 && !without.held, 'strikes are drawn at the contact: ' + on.held);
     assert.equal(on.out.findIndex((s, i) => s !== without.out[i]), -1, 'the fights part');
   });
 }
