@@ -49,14 +49,15 @@ import { takeHold, dragTo, endDrag, letGo, stepHold, flungHits } from './drag.js
 // SMEAR_AGE seconds is drawn as a faded fill (drawFighter), so a fast kick reads as a blur of motion
 const SMEAR_AGE = 0.07;   // Seconds of the sweep a smear covers
 const SMEAR_ROOT = { hF: 'eF', hB: 'eB', eF: 'sh', eB: 'sh', fF: 'kF', fB: 'kB', kF: 'hip', kB: 'hip' };
-function updSmear(f) {
+function updSmear(f, landed) {
   const m = f.move, D = f.V || f.W;
   const on = f.state === 'attack' && m && !m.type && SMEAR_ROOT[m.hit] && !f.rag && D &&
     f.st >= m.wind && f.st < m.wind + m.act;
   if (!on) { f.smear.length = 0; return; }
   const e = D[m.hit], r = D[SMEAR_ROOT[m.hit]];
-  // A step that took no time adds nothing, so the list only ever holds SMEAR_AGE seconds
-  if (f.smear.length && f.time <= f.smear[f.smear.length - 1].t) return;
+  // A step that took no time adds nothing, so the list only ever holds SMEAR_AGE seconds. A strike that has landed
+  // is drawn farther on in the same step (#1164), and its smear goes on to there
+  if (!landed && f.smear.length && f.time <= f.smear[f.smear.length - 1].t) return;
   f.smear.push({ t: f.time, ex: e.x, ey: e.y, rx: r.x, ry: r.y });
   while (f.time - f.smear[0].t > SMEAR_AGE) f.smear.shift();
 }
@@ -164,6 +165,11 @@ function update(dt, real = dt) {
   const met = fighters.flatMap(f => [...f.struck.splice(0), f.checkHit()].map(h => ({ f, h })))
     .filter(o => o.h).sort((a, b) => a.h.order - b.h.order);
   for (const { f, h } of met) f.landHit(h);
+  for (const { f, h } of met) {
+    f.showContact(h);
+    // The smear goes on to where the limb is drawn now
+    if (f.contact?.left === 1) { f.V = f.viewJoints(); updSmear(f, true); }
+  }
   updateShots(dt);
   keepChains();
   updateItems(dt);

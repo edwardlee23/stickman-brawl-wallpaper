@@ -18,6 +18,7 @@ import {
 } from './fx.js';
 import { sfx } from './sound.js';
 import { segDist, hitOnPath, struckAt, REACH, reachOf, inBand, meetsFall } from './reach.js';
+import { stoppedAt } from './contact.js';
 import { favored } from './ai.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
@@ -180,6 +181,16 @@ class HittingBody extends WalledBody {
     this.combo++;
     // Only a target still reeling on its feet can be caught by the next strike
     if (this.move && e.state === 'hit' && this.combo < COMBO_MAX && COMBO_NEXT[(m.bare || m).id] && (m.hop || !this.aloft()) && rand(0, 1) < COMBO_CHANCE) this.chain = e;
+  }
+
+  // Has the body that struck e with m drawn at the contact (contact.js). Called once every hit of the step has
+  // landed: one that was hit itself, or whose strike met another, is in no strike any more. What strikes along its
+  // whole length, a tool or a limb, reaches past the body it hits. One still on the glide of an entrance cut short is
+  // drawn elsewhere than it strikes, and the two ways together would be a jump
+  showContact({ m, e }) {
+    if (this.entrance || this.move !== m || m.type || m.grab || !this.hitDone || e.move?.type === 'substitute') return;
+    const J = this.place(fk(m.A)), whole = m.limb || toolPoints(this.W, m);
+    this.contact = { pose: whole ? clonePose(m.A) : stoppedAt(m.A, m.hit, J, e.V || e.W, this.drawFacing()), left: 1 };
   }
 
   // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole
