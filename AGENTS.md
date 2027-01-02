@@ -51,7 +51,7 @@ no test executes. The change is made in memory by `tests/load-main.mjs`: nothing
 writes to `wallpaper/`. Run `--changed` before opening a pull request that changes
 the modules. It is no required check, since a survivor needs judgment: add a test, or, for
 a change that makes no difference or is not worth a test, an entry with its
-reason in `scripts/mutate-accepted.json`. The first run executes every
+reason in `scripts/mutate-accepted.json` (with `nth` where its line and change fit more than one, #1173). The first run executes every
 test file once to learn what each executes, and keeps that in `node_modules/.cache/`.
 A changed test file costs only its own run; a change to any other file git does not ignore
 (`wallpaper/`, a script, a README, but not the accepted list) empties the cache, since a

@@ -3,7 +3,8 @@
     "file": "background.js",
     "line": "return SCENES.map(s => [draw(0, 1), s]).sort((a, b) => a[0] - b[0]).map(p => p[1]);",
     "change": "1 -> 2",
-    "reason": "Makes no difference in draw(0, 1): the numbers are only compared with each other. In p[1], the seed's scenes test notices it."
+    "nth": 1,
+    "reason": "Makes no difference: the numbers are only compared with each other."
   },
   {
     "file": "background.js",
@@ -15,18 +16,42 @@
     "file": "background.js",
     "line": "const r = head.r * dpr + 2, box = Math.ceil(2 * r);",
     "change": "2 -> 3",
+    "nth": 1,
+    "reason": "Makes no difference: what is around the head in its tile is clipped away, so a pixel more of it only makes the tile larger."
+  },
+  {
+    "file": "background.js",
+    "line": "const r = head.r * dpr + 2, box = Math.ceil(2 * r);",
+    "change": "2 -> 3",
+    "nth": 2,
     "reason": "Makes no difference: what is around the head in its tile is clipped away, so a pixel more of it only makes the tile larger."
   },
   {
     "file": "background.js",
     "line": "if (tw <= 0 || th <= 0) return;   // Past the right or the bottom edge",
     "change": "0 -> 1",
+    "nth": 1,
+    "reason": "Makes no difference: a tile one pixel wide or high starts at the last one of the canvas, and a head whose box starts there does not reach it."
+  },
+  {
+    "file": "background.js",
+    "line": "if (tw <= 0 || th <= 0) return;   // Past the right or the bottom edge",
+    "change": "0 -> 1",
+    "nth": 2,
     "reason": "Makes no difference: a tile one pixel wide or high starts at the last one of the canvas, and a head whose box starts there does not reach it."
   },
   {
     "file": "background.js",
     "line": "const pixelSized = ({ canvas }, w, h) => view.z === 1 && Math.abs(canvas.width - w * dpr) < 1e-6 && Math.abs(canvas.height - h * dpr) < 1e-6;",
     "change": "1e-6 -> 0.00000125",
+    "nth": 1,
+    "reason": "Makes no difference: the difference is either a rounding error far under it or a part of a pixel far over it."
+  },
+  {
+    "file": "background.js",
+    "line": "const pixelSized = ({ canvas }, w, h) => view.z === 1 && Math.abs(canvas.width - w * dpr) < 1e-6 && Math.abs(canvas.height - h * dpr) < 1e-6;",
+    "change": "1e-6 -> 0.00000125",
+    "nth": 2,
     "reason": "Makes no difference: the difference is either a rounding error far under it or a part of a pixel far over it."
   },
   {
@@ -81,25 +106,43 @@
     "file": "fighter.js",
     "line": "dust(this.x, groundY(this.z) - this.alt, 4);",
     "change": "remove dust(this.x, groundY(this.z) - this.alt, 4)",
+    "nth": 2,
     "reason": "A puff of dust under a jump: decoration."
   },
   {
     "file": "fighter.js",
     "line": "dust(this.x, groundY(this.z) - this.alt, 4);",
     "change": "4 -> 5",
+    "nth": 1,
+    "reason": "One speck of dust more under a landing: decoration."
+  },
+  {
+    "file": "fighter.js",
+    "line": "dust(this.x, groundY(this.z) - this.alt, 4);",
+    "change": "4 -> 5",
+    "nth": 2,
     "reason": "One speck of dust more under a jump: decoration."
   },
   {
     "file": "fighter.js",
     "line": "slip(vx = 0, va = 0) {",
     "change": "0 -> 1",
+    "nth": 1,
     "reason": "A speed of 1 a second, which nobody sees, in a body let go of."
   },
   {
     "file": "fighter.js",
     "line": "this.vx = 0; this.va = 0; this.setState('down'); this.downDur = secs;",
     "change": "0 -> 1",
+    "nth": 1,
     "reason": "A speed of 1 a second, which the slide of a lying body stops in its next step."
+  },
+  {
+    "file": "fighter.js",
+    "line": "this.vx = 0; this.va = 0; this.setState('down'); this.downDur = secs;",
+    "change": "0 -> 1",
+    "nth": 2,
+    "reason": "It lands once more in its next step: one more puff of dust, decoration."
   },
   {
     "file": "fighter.js",
@@ -159,6 +202,7 @@
     "file": "hits.js",
     "line": "return d >= n.range[0] + (n.grab ? 0 : span * 0.5) && d <= n.range[1] - span * 0.1;",
     "change": "0 -> 1",
+    "nth": 2,
     "reason": "A hold follows on from 1 farther in."
   },
   {
@@ -171,6 +215,14 @@
     "file": "platforms.js",
     "line": "if (base > 0) { const [a, b] = span(surfaceUnder(x, z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }",
     "change": "0 -> 1",
+    "nth": 1,
+    "reason": "Makes no difference: no ledge is as low as 1 above the floor, and a body over the short ledge is higher than that, so it neither lands on 1 nor is held up by it. Below the ledge the floor catches it."
+  },
+  {
+    "file": "platforms.js",
+    "line": "if (base > 0) { const [a, b] = span(surfaceUnder(x, z, feet)); if (b - a < -fk(DOWN).hip.y) return 0; }",
+    "change": "0 -> 1",
+    "nth": 2,
     "reason": "Makes no difference: no ledge is as low as 1 above the floor, and a body over the short ledge is higher than that, so it neither lands on 1 nor is held up by it. Below the ledge the floor catches it."
   },
   {
@@ -219,7 +271,8 @@
     "file": "reach.js",
     "line": "const u = a.y === b.y ? 0 : clamp((y - a.y) / (b.y - a.y), 0, 1);",
     "change": "0 -> 1",
-    "reason": "Makes no difference in a.y === b.y ? 0: on a level bone it picks one end or the other, and both ends are looked at anyway. In clamp's bound, the hip's case of tests/hit-side-1166.test.mjs notices it."
+    "nth": 1,
+    "reason": "Makes no difference: on a level bone it picks one end or the other, and both ends are looked at anyway."
   },
   {
     "file": "reach.js",
@@ -243,19 +296,22 @@
     "file": "render.js",
     "line": "ctx.fillStyle = lineInk(0.3); ctx.globalAlpha = 0.3 * (1 - u) * left;",
     "change": "0.3 -> 0.375",
-    "reason": "Makes no difference in lineInk(0.3) but for a Line color that stands 3:1 at one of two alphas so near: the dust is as readable with either. In the alpha drawn, the entrance pins notice it."
+    "nth": 1,
+    "reason": "Makes no difference but for a Line color that stands 3:1 at one of two alphas so near: the dust is as readable with either."
   },
   {
     "file": "render.js",
     "line": "ctx.globalAlpha = 0.12 * k * f.shown; ctx.fillStyle = lineInk(0.12);",
     "change": "0.12 -> 0.15",
-    "reason": "Makes no difference in lineInk(0.12) but for a Line color that stands 3:1 at one of two alphas so near: the shadow is as readable with either. In the alpha drawn, other tests notice it."
+    "nth": 2,
+    "reason": "Makes no difference but for a Line color that stands 3:1 at one of two alphas so near: the shadow is as readable with either."
   },
   {
     "file": "render.js",
     "line": "ctx.globalAlpha = 0.25 * f.shown; ctx.fillStyle = lineInk(0.25); ctx.fillRect(bx, hy - HP_BAR_UP, 26, 2.5);",
     "change": "0.25 -> 0.3125",
-    "reason": "Makes no difference in lineInk(0.25) but for a Line color that stands 3:1 at one of two alphas so near: the bar is as readable with either. In the alpha drawn, entrance-1147.test.mjs notices it."
+    "nth": 2,
+    "reason": "Makes no difference but for a Line color that stands 3:1 at one of two alphas so near: the bar is as readable with either."
   },
   {
     "file": "specials.js",
@@ -303,7 +359,8 @@
     "file": "rounds.js",
     "line": "const z = rand(0, DEPTH), hue = (i * 360 / n + 30) % 360;",
     "change": "360 -> 450",
-    "reason": "Makes no difference: the hue only goes into hsl(), which takes 367 as 7. The 360 the fighters share out is pinned in tuning.test.mjs."
+    "nth": 2,
+    "reason": "Makes no difference: the hue only goes into hsl(), which takes 367 as 7."
   },
   {
     "file": "rounds.js",
@@ -339,6 +396,21 @@
     "file": "skeleton.js",
     "line": "const DIVE = P({ t: -0.35, lF: 1.0, kF: 0, lB: -0.4, kB: -1.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.5 });",
     "change": "0.5 -> 0.625",
+    "nth": 1,
+    "reason": "How far an arm bends in a dive, chosen by eye: the dive strikes with its foot."
+  },
+  {
+    "file": "skeleton.js",
+    "line": "const DIVE = P({ t: -0.35, lF: 1.0, kF: 0, lB: -0.4, kB: -1.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.5 });",
+    "change": "0.5 -> 0.625",
+    "nth": 2,
+    "reason": "How far an arm bends in a dive, chosen by eye: the dive strikes with its foot."
+  },
+  {
+    "file": "skeleton.js",
+    "line": "const DIVE = P({ t: -0.35, lF: 1.0, kF: 0, lB: -0.4, kB: -1.6, aF: -0.5, eF: 0.5, aB: -0.9, eB: 0.5 });",
+    "change": "0.5 -> 0.625",
+    "nth": 3,
     "reason": "How far an arm bends in a dive, chosen by eye: the dive strikes with its foot."
   },
   {
@@ -357,6 +429,14 @@
     "file": "motion.js",
     "line": "if (r > max) { o.x *= max / r; o.y *= max / r; o.vx *= 0.5; o.vy *= 0.5; }",
     "change": "0.5 -> 0.625",
+    "nth": 1,
+    "reason": "How much speed a lagging head or hand keeps at the end of its reach, chosen by eye; only drawing reads it."
+  },
+  {
+    "file": "motion.js",
+    "line": "if (r > max) { o.x *= max / r; o.y *= max / r; o.vx *= 0.5; o.vy *= 0.5; }",
+    "change": "0.5 -> 0.625",
+    "nth": 2,
     "reason": "How much speed a lagging head or hand keeps at the end of its reach, chosen by eye; only drawing reads it."
   },
   {
@@ -399,6 +479,7 @@
     "file": "items.js",
     "line": "if (f.state === 'attack' && f.move && toolOf(f.move)) f.move = withStaff(f, f.move);",
     "change": "&& -> ||",
+    "nth": 1,
     "reason": "Makes no difference: with nothing held any more, withStaff hands a bare move, or none, back as it is."
   },
   {
@@ -453,6 +534,7 @@
     "file": "hits.js",
     "line": "dist >= n.range[0] && dist + reelSlide(90, n.wind + n.act * 0.5) + 10 + (n.lean || 0) <= n.range[1]);",
     "change": "0 -> 1",
+    "nth": 2,
     "reason": "One pixel of the 10 kept clear of the far end."
   },
   {
@@ -561,7 +643,8 @@
     "file": "moves.js",
     "line": "{ id: 'flyingknee', style: 'muaythai', hit: 'kF', hop: 340, near: 68, far: 92, wind: 0.3, act: 0.14, rec: 0.36, dmg: 12, push: 60, lunge: 56, kd: 0.35, up: 1, w: 1,",
     "change": "1 -> 2",
-    "reason": "A flag: takeHit() asks only whether it is there. The other 1 of the line, its weight, is in the sum that boxing-muaythai-1117.test.mjs checks."
+    "nth": 1,
+    "reason": "A flag: takeHit() asks only whether it is there."
   },
   {
     "file": "hits.js",
@@ -609,6 +692,7 @@
     "file": "fighter.js",
     "line": "const u = clamp((this.st / this.dur - FLINCH_HELD) / (1 - FLINCH_HELD), 0, 1);",
     "change": "1 -> 2",
+    "nth": 2,
     "reason": "Makes no difference: the flinch ends in the step its share reaches 1."
   },
   {

@@ -212,6 +212,7 @@ test('a body held up is let go when its thrower is struck, and a thrower whose b
   run(DT);
   assert.equal(e.state, 'launched');
   assert.equal(e.th, null);
+  assert.deepEqual([e.trailOn, e.juggle, game.stats.launches], [false, 0, 0], 'let go of, it counts as launched');
   assert.ok(Math.hypot(e.W.hip.x - hip.x, e.W.hip.y - hip.y) < 12, 'it jumped as it was let go');
   assert.ok(Math.hypot(e.W.head.x - head.x, e.W.head.y - head.y) < 25, 'it turned as it was let go');
   assert.ok(run(3, () => e.state === 'down'), 'it never came down');
