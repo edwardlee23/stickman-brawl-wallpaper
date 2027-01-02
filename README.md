@@ -106,7 +106,12 @@ that as few fighters as possible share one, and a fighter keeps its style from
 round to round. When a style is turned off, the fighters who had it get another.
 In teams, each team gets as even a share of the styles as the numbers allow, and
 who plays with whom is drawn anew each round. With only one style on, or none,
-it changes nothing.
+it changes nothing. Each main style also has a stance of its own, so you can
+tell a fighter's style before it strikes: Sumo squats wide with its arms spread,
+Boxing keeps both fists at the chin, Taekwondo bounces side on, Muay Thai stands
+tall with high hands, Judo and Wrestling reach forward, one upright and one bent
+low, Capoeira sways over a leg stretched far back, Ninjutsu crouches with one
+hand behind, Specials holds an open hand out in front, and Magic raises one.
 Below, each fighter is named after its main style.
 
 ![Four fighters named after their main styles, each fighting in its own](docs/images/signature-styles.gif)
@@ -146,7 +151,9 @@ wallpaper is loaded again, for example after a restart of the computer.
 free-for-all, in the win text (`ANN WINS!`). Names are cut to 12 characters,
 and an empty entry keeps `#n`. "Head gear (headbands, masks, caps, topknots)"
 gives each fighter a headband, ninja mask, cap or topknot, the same one every
-round. Both are off by default.
+round. With "Signature styles" on, it goes with the main style: a topknot for
+Sumo and Judo, a mask for Ninjutsu and Wrestling, a cap for Capoeira and Magic,
+and a headband for the others. Both are off by default.
 
 ![Fighters named Ann, Bo, Cy and Dee, wearing head gear](docs/images/names-headgear.png)
 
