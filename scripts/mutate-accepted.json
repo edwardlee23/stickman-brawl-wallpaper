@@ -271,7 +271,8 @@
     "file": "reach.js",
     "line": "const u = a.y === b.y ? 0 : clamp((y - a.y) / (b.y - a.y), 0, 1);",
     "change": "0 -> 1",
-    "reason": "Makes no difference in a.y === b.y ? 0: on a level bone it picks one end or the other, and both ends are looked at anyway. In clamp's bound, the hip's case of tests/hit-side-1166.test.mjs notices it."
+    "nth": 1,
+    "reason": "Makes no difference: on a level bone it picks one end or the other, and both ends are looked at anyway."
   },
   {
     "file": "reach.js",
