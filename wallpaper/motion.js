@@ -5,6 +5,7 @@ import { L, KEYS, GUARD, TAUNTS, FLAIR, clonePose, armTo, fk } from './skeleton.
 import { BREATH } from './world.js';
 import { bgHash } from './background.js';
 import { eased } from './ease.js';
+import { stepContact, contactPose } from './contact.js';
 import { wayOf, stepEntrance, entranceFacing, entrancePose, movedJoints } from './entrance.js';
 
 // The drawn body is the game pose plus a damped offset per pose key (livelier motion, layer 1):
@@ -83,7 +84,7 @@ class DrawnBody {
   }
   // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is, but for its turn.
   stepLook(dt) {
-    stepEntrance(this, dt);
+    stepEntrance(this, dt); stepContact(this, dt);
     if (this.state === 'frozen' || this.rag) { this.resetLook(); this.stepFace(dt); this.stepGear(dt); return; }
     // A taunt eases in while the fighter stands waiting for its target to get up, and out once
     // it moves; each one is picked from the fighter and how many it has made, not fightRand.
@@ -143,7 +144,7 @@ class DrawnBody {
     const p = {};
     for (const k of KEYS) p[k] = this.pose[k] + this.look.d[k];
     this.addFlair(p);
-    return entrancePose(this, this.addStance(p));
+    return entrancePose(this, contactPose(this, this.addStance(p)));
   }
   // Takes up the stance of its main style while it stands or walks with someone to fight, and leaves it for
   // whatever else it does. A new main style waits for the old one's stance to be left
@@ -221,6 +222,9 @@ class DrawnBody {
     }
     // An eased hip keeps its distance from the game's, held as the game holds it
     const V = eased(this, this.place(J, this.ease ? this.drawFacing() : this.viewFacing()), this.lookPose(), this.viewFacing());
+    // The game's body is moved in from a wall by its own pose, which has yet to lean as far as the contact's (#1164)
+    const lean = this.contact && !this.rag ? this.wallLean(V) : 0;
+    if (lean) for (const k in V) V[k].x += lean;
     return movedJoints(this, V);
   }
   // How faded it is drawn, with all that goes with it: by its move, and by the entrance it makes (#1147)

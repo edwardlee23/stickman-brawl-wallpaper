@@ -44,7 +44,8 @@ test('a strike started with the taunt fully on draws its limb within 2 px of the
       let t = 0;
       while (!a.hitDone && a.state === 'attack' && t < 2) { game.update(DT); t += DT; }
       assert.ok(a.hitDone, m.id + ': never landed');
-      const d = dist(a.V[m.hit], a.W[m.hit]);
+      a.contact = null;   // The body under the contact pose that the hit stop holds (#1164)
+      const d = dist(a.viewJoints()[m.hit], a.W[m.hit]);
       if (d > 2) far.push(m.id + ' taunt ' + k + ': ' + d.toFixed(2) + ' px');
     }
   }

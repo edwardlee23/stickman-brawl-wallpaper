@@ -10,6 +10,7 @@ import { clamp, sgn, wrap } from './util.js';
 import { L, KEYS, TUMBLE, clonePose, lerpPose, turnedPose, fk } from './skeleton.js';
 import { worldW, groundY, LYING } from './world.js';
 import { isFloor, ledges, ledgeOf, surfaceUnder, span } from './platforms.js';
+import { contactPose } from './contact.js';
 import { entrancePose } from './entrance.js';
 
 // Seconds an ease takes into a state: down, a landing from a tumble onto the side it lies on (#630), and
@@ -57,10 +58,10 @@ function jumped(f, J, was, c, over) {
 
 // The joints of f, whose own are J in pose, with the share v of ease e still to go: its hip keeps its
 // distance from J's, so the body goes on at its own speed meanwhile. face is the way the drawn body is
-// seen to face, which follows the ease where that turns it (stepFace()); an entrance under way holds its pose, the one
-// the ease set out from too. Sets in at how it is held
+// seen to face, which follows the ease where that turns it (stepFace()); an entrance under way and a strike's contact hold
+// their pose, the one the ease set out from too. Sets in at how it is held
 function shape(f, J, pose, e, v, face, at = {}) {
-  const P = lerpPose(pose, face === undefined ? e.pose : entrancePose(f, f.addStance(clonePose(e.pose), e.over ? -1 : 1)), v, {}), K = fk(P), now = f.drawFacing();
+  const P = lerpPose(pose, face === undefined ? e.pose : entrancePose(f, contactPose(f, f.addStance(clonePose(e.pose), e.over ? -1 : 1))), v, {}), K = fk(P), now = f.drawFacing();
   const a = f.rot + e.a * v, c = Math.cos(a), s = Math.sin(a), fac = face ?? now + (e.fac - now) * v;
   // Inside the walls: a body flying at one stops there while the rest of the distance is still to go
   const hx = clamp(J.hip.x + e.x * v, 0, worldW), hy = J.hip.y + e.y * v, S = {};
@@ -105,7 +106,7 @@ function startEase(f, J, was) {
   // Every key of a pose is an angle, so the same body seen facing the other way has each one, and its
   // turn, the other way (#803)
   const over = fac * now < 0 && (LYING.has(f.state) || Math.abs(wrap(a)) > TILT);
-  if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; }
+  if (over) { a = -a; fac = -fac; for (const k of KEYS) pose[k] = -pose[k]; if (f.contact) f.contact.pose = mirrored(f.contact.pose); }
   // The short way round for the torso, whose pose turns it as well: a handstand is a turn of the pose alone
   // (t near 2.75 in moves.js). By the turn alone, one that landed on its side swung 250 degrees round, legs
   // down through the ledge, which held its hip up until the last step dropped it, head and all (#984).
@@ -157,16 +158,19 @@ function stepEase(f, dt) {
 }
 // The next joints of f are its own at once
 function snapJoints(f) {
-  f.ease = f.drawn = null;
+  f.ease = f.drawn = f.contact = null;
 }
+// Pose p as the same body seen facing the other way has it: every key is an angle
+const mirrored = p => Object.fromEntries(KEYS.map(k => [k, -p[k]]));
 // Has f face the other way, seen as the same body as before: every key of a pose is an angle, so each one and the turn
 // are the other way too (#803). So is what is kept of how it was drawn, or it would be seen to turn round
 function turnOver(f) {
-  const over = p => Object.fromEntries(KEYS.map(k => [k, -p[k]])), e = f.ease, d = f.drawn;
-  f.facing = -f.facing; f.rot = -f.rot; f.pose = over(f.pose);
+  const e = f.ease, d = f.drawn;
+  f.facing = -f.facing; f.rot = -f.rot; f.pose = mirrored(f.pose);
+  if (f.contact) f.contact.pose = mirrored(f.contact.pose);
   if (f.face) f.face = -f.face;
-  if (e) f.ease = { ...e, a: -e.a, fac: -e.fac, ahead: -e.ahead, pose: over(e.pose) };
-  if (d) f.drawn = { ...d, a: -d.a, fac: -d.fac, facing: -d.facing, pose: over(d.pose) };
+  if (e) f.ease = { ...e, a: -e.a, fac: -e.fac, ahead: -e.ahead, pose: mirrored(e.pose) };
+  if (d) f.drawn = { ...d, a: -d.a, fac: -d.fac, facing: -d.facing, pose: mirrored(d.pose) };
 }
 // For a launch (Fighter.tumbleOn), which holds a body by its hip: called before it, returns what to call after it. A
 // turned body keeps its turn, and tumbles about where its hip was (#819), as one in the air does (#850). One tipped

@@ -364,6 +364,7 @@
   "tests/stills-1018.test.mjs": 1.4,
   "tests/stopped-ledge-resize-756.test.mjs": 14.2,
   "tests/strike-behind-1121.test.mjs": 5.5,
+  "tests/strike-contact-1164.test.mjs": 30,
   "tests/strike-ledge-end.test.mjs": 1.5,
   "tests/style-fallback-ledge.test.mjs": 0.3,
   "tests/styles-off-reactions.test.mjs": 2.3,

@@ -81,7 +81,8 @@ test('a strike\'s impact is drawn within 4 px', () => {
 
 test('every strike is drawn within 4 px on the frame it lands, at mid-range', () => {
   // Real strikes land before the nominal wind + act * 0.5, while the limb moves fastest, so this
-  // runs each move at a target in reach and reads the frame the hit registers (#463)
+  // runs each move at a target in reach and reads the frame the hit registers (#463), under the
+  // contact pose that the hit stop holds (#1164)
   const far = [];
   for (const m of loadMain().game.MOVES.filter(m => m.hit && m.range)) {
     const { game } = loadMain({ random: lcg(1) });
@@ -94,7 +95,9 @@ test('every strike is drawn within 4 px on the frame it lands, at mid-range', ()
     let t = 0;
     while (!a.hitDone && a.state === 'attack' && t < 2) { game.update(DT); t += DT; }
     assert.ok(a.hitDone, m.id + ': never landed');
-    const d = dist(a.V[m.hit], a.W[m.hit]);
+    assert.ok(a.contact, m.id + ': not drawn at its contact');
+    a.contact = null;
+    const d = dist(a.viewJoints()[m.hit], a.W[m.hit]);
     if (d > 4) far.push(m.id + ' ' + d.toFixed(2) + ' px');
   }
   assert.deepEqual(far, [], 'drawn this far from the hit as it lands');

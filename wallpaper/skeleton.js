@@ -83,6 +83,13 @@ function armTo(p, k, x, y) {
   const bend = 2 * Math.acos(Math.min(1, Math.hypot(x, y) / (L.uarm + L.farm)));   // Both halves are as long
   p['e' + k] = bend; p['a' + k] = Math.atan2(x, y) - bend / 2;
 }
+// Bends the limb of pose p with the keys a and b, an arm or a leg, the way it is bent already (an arm or a leg held
+// straight: as an elbow or a knee does), so that its end is at x, y from where it hangs, or as near as it reaches
+function limbTo(p, a, b, x, y) {
+  const arm = a[0] === 'a', way = Math.abs(p[b]) > 0.2 ? Math.sign(p[b]) : arm ? 1 : -1;
+  const bend = way * 2 * Math.acos(Math.min(1, Math.hypot(x, y) / (arm ? L.uarm + L.farm : L.thigh + L.shin)));
+  p[b] = bend; p[a] = Math.atan2(x, y) - bend / 2;
+}
 // Forward kinematics: returns joints in local coordinates, with the lowest of the feet, knees, hands and hip on
 // the ground (y = 0). Only an inverted body or one bent to the floor has a hand lowest (Capoeira, #877), and
 // only one that sits or lies has its hip lowest (#1092).
@@ -121,5 +128,5 @@ function walkPose(p, phase, sp) {
 export {
   L, LEAN_REACH, KEYS, JOINTS, GUARD, P, clonePose, lerpPose, FLINCH, DOUBLED, BLOCK, DOWN, SWEPT, CROUCH, VICTORY,
   VICTORIES, TAUNTS, FLAIR, AIR, TUMBLE, SPLAT, turnedPose, LAID, HANG, CHARGE, FIRE, RISE, DIVE, SLAM_UP, SLAM_DN, FLYKICK,
-  RUN, CALL, FLING, SEAL, HAUL, DRAGGED, POUND, SPRING, DASH, CUT, WARD, armTo, fk, WALK, walkPose
+  RUN, CALL, FLING, SEAL, HAUL, DRAGGED, POUND, SPRING, DASH, CUT, WARD, armTo, limbTo, fk, WALK, walkPose
 };
