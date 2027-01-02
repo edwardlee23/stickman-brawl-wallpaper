@@ -65,6 +65,7 @@
   "tests/cosmetic-random-587.test.mjs": 1.8,
   "tests/crack-on-surface-989.test.mjs": 0.2,
   "tests/crowd-push-964.test.mjs": 1.5,
+  "tests/crowd-wait-1170.test.mjs": 22.3,
   "tests/dash-stops-1065.test.mjs": 0.2,
   "tests/debris-surfaces-500.test.mjs": 0.2,
   "tests/description-link.test.mjs": 0.1,

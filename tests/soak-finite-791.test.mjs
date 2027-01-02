@@ -13,7 +13,8 @@ const HEAD = 'function update(dt, real = dt) {\n';
 
 // Each put into the fight at step 300, resting, standing or in flight, with its x at NaN
 const THINGS = {
-  'an item': "spawnItem('heart', 300, 50, 0).x = NaN;",
+  // High over every head: in reach, a hurt fighter would take a heart at NaN in that very step
+  'an item': "spawnItem('heart', 300, 50, 900).x = NaN;",
   'a prop': 'props[0].x = NaN;',
   'a shot': "shots.push({ x: NaN, y: 100, vx: 1, vy: 0, z: 50, owner: fighters[0], m: MOVE_BY.fireball, life: 3, col: '#fff', kind: 'fire', dmg: 1 });",
   'an effect': "addFx({ type: 'ring', x: NaN, y: 100, r0: 4, r1: 30, dur: 1, w: 2 });",

@@ -102,6 +102,10 @@ const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
 // the floor (#1168). Found by simulation: at 3, a tenth of the gaps between two hits were still over 2.5 s
 const PRESS_PACE = 4;
 const pace = () => (lastTwo ? PRESS_PACE : 1);
+// From this many fighters left, the fight is a crowd (#1170): a target and the one at it hold SPOT to each side of
+// the target, one that waits or rests keeps out of ROOM of the others, and one that has waited PATIENCE seconds
+// picks another target, or goes in when there is none. Fewer fighters have room enough as they are
+const CROWD = 7, SPOT = 50, ROOM = 110, PATIENCE = 2.5;
 // A body is on its back once its shoulders are within this of the surface under it: a thrower that kicks its
 // legs up has them 22 over it (#1100), and no move that keeps its feet brings them below 31
 const LAID_SH = 25;
@@ -136,6 +140,7 @@ class Fighter extends HittingBody {
     this.reachT = 0;                      // Seconds the queued move has been out of reach
     this.seek = null;                     // The height a wall run leaps from, as it is looked for (seekLeap)
     this.standoff = 0; this.standoffD = 0; this.circle = 1;   // Spacing: seconds left, distance held, way round in depth
+    this.waited = 0;                      // Seconds it has held off from its target in a crowd (waitsTurn)
     this.V = null; this.resetLook(); this.face = this.gear = null;   // The drawn joints, and the offsets they are drawn with
     this.entrance = {};                   // How it comes on as the round starts, drawn only (entrance.js)
   }
@@ -384,7 +389,11 @@ class Fighter extends HittingBody {
     this.juggle = 0; this.dashed = false; this.dj = false;
     this.retarget -= dt; this.cool -= dt * musicTempo() * (this.boss ? BOSS_PACE : 1) * pace();
     let t = this.target;
-    if (outOfReach(t) || this.retarget <= 0) { t = this.target = pickTarget(this); this.retarget = rand(1.2, 3); }
+    if (outOfReach(t) || this.retarget <= 0) {
+      const last = t;
+      t = this.target = pickTarget(this, this.waited >= PATIENCE ? 300 : undefined); this.retarget = rand(1.2, 3);
+      if (t !== last) this.waited = 0;
+    }
     // A sidestep in depth (#416) slows to a stop in about a third of a second
     if (this.evade > 0) { this.evade -= dt; this.vx = approach(this.vx, 0, 500 * dt); this.vz = approach(this.vz, 0, 700 * dt); }
     if (this.dash > 0) {
@@ -423,7 +432,8 @@ class Fighter extends HittingBody {
       }
       if (this.standoff > 0 && (!t.hittable || m.type || m.grab)) this.standoff = 0;
       let dir;
-      const waits = this.waitsTurn(t);
+      const crowded = this.inCrowd(t), waits = this.waitsTurn(t);
+      if (crowded && waits && (this.waited += dt) >= PATIENCE) this.retarget = 0;
       if (!t.hittable) dir = dist < 60 ? -1 : dist > 90 ? 1 : 0;
       else if (waits) dir = dist < RAID_RING - 15 ? -1 : dist > RAID_RING + this.id * 6 ? 1 : Math.sin(this.time * 2.3 + this.id) * 0.35;
       else if (this.standoff > 0) {
@@ -434,6 +444,8 @@ class Fighter extends HittingBody {
       else if (dist > m.range[1] - 2) dir = 1;
       else if (dist < m.range[0] + 2) dir = -1;
       else dir = Math.sin(this.time * 2.3 + this.id) * 0.35;   // Footwork shuffle
+      // In a crowd, one with nothing to strike yet steps to where it has room, not through the others (#1170)
+      if (crowded && (waits || this.cool > 0 || !t.hittable)) dir = this.wayClear() * this.facing || dir;
       // Replace a queued move that cannot be reached: backed against a wall there is no room
       // to back off into, and a target that keeps its distance is never caught.
       // While the target cannot be hit, footwork keeps clear of it whatever the move, so neither counts.
@@ -484,7 +496,9 @@ class Fighter extends HittingBody {
         return;
       }
       // In reach from here (#626), and close to the target's depth, so a step in depth does not take it out
-      if (this.cool <= 0 && this.standoff <= 0 && !waits && t.hittable && Math.abs(dz) < 9 && inReach(this, m, t)) {
+      // In a crowd, a special that reaches from the ring needs no turn
+      const turn = !waits || (crowded && m.type && dist > RAID_RING - 20);
+      if (this.cool <= 0 && this.standoff <= 0 && turn && t.hittable && Math.abs(dz) < 9 && inReach(this, m, t)) {
         // Walking to an item turns the fighter away; every move starts facing the target
         if (dist > 1) this.facing = sgn(dx);
         this.startMove(m);
@@ -501,11 +515,37 @@ class Fighter extends HittingBody {
 
   // In a Boss round the others go in a few at a time and the rest hold off in a ring round the boss,
   // as in a film: all fifteen at once would beat any boss down in one pile (issue #936)
+  // In a crowd it waits likewise while another stands at its target, nearer than it does, whomever that one
+  // fights: most knots were of fighters with targets elsewhere (#1170)
   waitsTurn(t) {
+    if (this.inCrowd(t)) {
+      if (this.waited >= PATIENCE) return false;
+      const near = Math.min(SPOT, Math.abs(t.x - this.x));
+      return fighters.some(o => o !== this && o !== t && o.inWay(t) && Math.abs(o.x - t.x) < near);
+    }
     if (!t.boss) return false;
     let n = 0;
     for (const o of fighters) if (o !== this && !o.boss && o.state === 'attack' && ++n >= RAID_AT_ONCE) return true;
     return false;
+  }
+  // Whether the fight for target t is one in a crowd. Boss and King keep their own rules: everyone goes for the one
+  inCrowd(t) {
+    if (t.boss || t.king || this.boss || this.king) return false;
+    let n = 0;
+    for (const o of fighters) if (o.alive && o.state !== 'wait') n++;
+    return n >= CROWD;
+  }
+  // On its feet or in the air at f's height, so that the two would stand on one spot
+  inWay(f) { return this.alive && this.state !== 'down' && this.state !== 'wait' && Math.abs(this.alt - f.alt) < 60; }
+  // The way to where fewer stand around it, and how briskly (-1 to 1), or 0 where it has room: each one within
+  // ROOM pushes it off, the nearer the more
+  wayClear() {
+    let push = 0;
+    for (const o of fighters) {
+      const d = o.x - this.x;
+      if (o !== this && Math.abs(d) < ROOM && o.inWay(this)) push -= sgn(d) * (1 - Math.abs(d) / ROOM);
+    }
+    return Math.abs(push) > 0.15 ? clamp(push * 2, -1, 1) : 0;
   }
 
   // The end of a standoff: a short dash that stops in the middle of move m's reach, from dist
@@ -602,7 +642,7 @@ class Fighter extends HittingBody {
       if (this.rushing && this.target) this.vz = rushDepth(this.vz, this.target.z - this.z);
     }
     if (this.move) this.clearMove();
-    this.setState('attack'); this.move = m; this.nextMove = null; this.reachT = 0;
+    this.setState('attack'); this.move = m; this.nextMove = null; this.reachT = 0; this.waited = 0;
     this.hitDone = false; this.prevHP = null; this.from = clonePose(this.pose);
     this.md = { ph: INIT_PHASE[m.type], next: 0.05, fired: 0, wait: 0, turn: 0, warns: !m.type && !surprise };
     stats.att[m.id] = (stats.att[m.id] || 0) + 1;

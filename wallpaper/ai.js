@@ -30,7 +30,9 @@ function favored(f, moves) {
   return own.length ? own : moves;
 }
 
-function pickTarget(me) {
+// stay: what its present target's score gets on top: a little less, so that it keeps to one it has, or much more
+// when it has waited there for too long (#1170)
+function pickTarget(me, stay = -20) {
   const forced = ruleTarget(me); if (forced !== undefined) return forced;
   let best = null, bs = Infinity;
   for (const e of fighters) {
@@ -39,7 +41,7 @@ function pickTarget(me) {
     let crowd = 0;
     for (const o of fighters) if (o !== me && o.alive && o.target === e) crowd++;
     const s = crowd * 30 + Math.abs(e.x - me.x) + Math.abs(e.z - me.z) * 2 + (e.hittable ? 0 : 80) +
-      (e === me.target ? -20 : 0) + rand(0, 40);
+      (e === me.target ? stay : 0) + rand(0, 40);
     if (s < bs) { bs = s; best = e; }
   }
   return best;
