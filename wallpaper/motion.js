@@ -1,7 +1,7 @@
 // The drawn body (livelier motion; its turns, #815): what is added to a fighter's game pose on its
 // way to the screen. Drawing only: the fight reads the game's own joints
 import { clamp, approach, ease } from './util.js';
-import { KEYS, TAUNTS, FLAIR, clonePose, fk } from './skeleton.js';
+import { L, KEYS, GUARD, TAUNTS, FLAIR, clonePose, armTo, fk } from './skeleton.js';
 import { BREATH } from './world.js';
 import { bgHash } from './background.js';
 import { eased } from './ease.js';
@@ -25,6 +25,50 @@ const LEAD_LIMB = { hF: ['aF', 'eF'], hB: ['aB', 'eB'], eF: ['aF'], eB: ['aB'], 
 // Seconds the drawn body takes to turn round, from facing one way to facing the other (#815)
 const TURN_VIEW = 0.1;
 
+// How a fighter of each main style stands and waits (#1167): what it does to GUARD, which the game keeps. At time
+// t, hip: the hip's height; feet: how far behind and ahead of it the back and the front foot stand; lean: the torso's;
+// back, front: each hand, ahead of the shoulder and below it. Both feet stay where they are on the floor while the
+// body moves over them; lift takes the front one off it. squat turns the back knee out behind, as in a squat seen from ahead
+const wave = (t, secs) => Math.sin(t * Math.PI * 2 / secs);
+const STANCES = {
+  // Both fists at the chin, weaving
+  boxing(t) { const s = wave(t, 1.1); return { hip: 36 - Math.abs(s) * 2, feet: [-13 - s * 2, 14 - s * 2], lean: 0.24 + s * 0.05, back: [11, -3], front: [14, -6] }; },
+  // Tall, hands high, the front foot tapping
+  muaythai(t) { const s = Math.max(0, wave(t, 0.9)); return { hip: 42.5, feet: [-5, 9], lean: -0.06, back: [13, -17], front: [20, -19], lift: 3 + s * 7 }; },
+  // Side on and bouncing on long legs, the front arm low
+  taekwondo(t) { const s = Math.abs(wave(t, 0.8)); return { hip: 36 + s * 3, feet: [-20, 17], lean: -0.3, back: [16, -4], front: [22, 23] }; },
+  // Nearly upright, both hands out for the jacket
+  judo(t) { const s = wave(t, 1.7); return { hip: 38, feet: [-12 - s, 13 - s], lean: 0.16, back: [28 + s, 9], front: [30, -12 + s] }; },
+  // Bent double, hands at the height of the knees
+  wrestling(t) { const s = wave(t, 1.4); return { hip: 31 + s, feet: [-19, 15], lean: 0.95, back: [15, 22 + s * 2], front: [25, 15 - s * 2] }; },
+  // A wide squat, arms spread
+  sumo(t) { const s = wave(t, 2.4); return { hip: 27 + s, feet: [-25, 25], lean: 0.14, back: [-30, 13 - s * 2], front: [30, 13 + s * 2], squat: true }; },
+  // Swaying low over a leg stretched far behind, one arm across the face
+  capoeira(t) { const s = wave(t, 1.8); return { hip: 26 - s * 2, feet: [-32 - s * 3, 14 - s * 3], lean: 0.52 + s * 0.1, back: [14, -6], front: [-16 - s * 8, 23] }; },
+  // One hand held open in front, the other behind
+  super(t) { const s = wave(t, 2); return { hip: 38, feet: [-19, 17], lean: -0.05, back: [-8, 20], front: [33, 1 + s] }; },
+  // Upright with a hand raised, as if a flame stood on it
+  magic(t) { const s = wave(t, 2.6); return { hip: 43.5, feet: [-4, 4], lean: -0.08, back: [-4, 31], front: [15, -28 + s * 2] }; },
+  // Crouched, one hand near the floor and one drawn back
+  ninjutsu(t) { const s = wave(t, 2.2); return { hip: 22 + s, feet: [-15, 20], lean: 0.62, back: [-31, -11 - s], front: [18, 24] }; },
+};
+// A stance is taken up at this rate a second, and left in STANCE_OUT seconds, or sooner for a strike: that is drawn
+// where the fight has it. A taunt takes its place at the taunt's own pace. It goes as the fighter runs, from
+// STANCE_WALK to STANCE_RUN in px/s: a walk keeps it, a dash does not
+const STANCE_IN = 9, STANCE_OUT = 0.1, TAUNT_IN = 0.25, STANCE_WALK = 120, STANCE_RUN = 250;
+// Bends leg k ('F' or 'B') of pose p so that its foot is x ahead of the hip and y below it, which it must reach, the
+// knee to the front or, out, behind
+function legTo(p, k, x, y, out) {
+  const bend = 2 * Math.acos(Math.hypot(x, y) / (L.thigh + L.shin)) * (out ? -1 : 1);   // Both halves are as long
+  p['k' + k] = -bend; p['l' + k] = Math.atan2(x, y) + bend / 2;
+}
+function stancePose(style, t) {
+  const { hip, feet, lean, back, front, lift = 0, squat } = STANCES[style](t), p = { t: lean };
+  legTo(p, 'B', feet[0], hip, squat); legTo(p, 'F', feet[1], hip - lift);
+  armTo(p, 'B', ...back); armTo(p, 'F', ...front);
+  return p;
+}
+
 // What Fighter extends: the drawn pose and joints of a body
 class DrawnBody {
   // Puts the drawn pose back on the game pose, at rest, with no lag. Not its facing: a turn cut short by
@@ -35,6 +79,7 @@ class DrawnBody {
     for (const k in LAG_PARENT) lag[k] = { x: 0, y: 0, vx: 0, vy: 0 };
     this.look = { d, v, p0: clonePose(this.pose), v0, lag, par: null, bvx: this.vx, bva: this.va, carry: 0 };
     this.flair = { w: 0, k: 0, n: this.flair ? this.flair.n : 0 };   // A taunt's weight, kind and count
+    this.stance ??= { of: null, w: 0, t: this.id };   // The style it stands in, how far, and its own clock: ice stops it
   }
   // Moves the spring offset and the lag on by dt. A frozen or ragdoll body is drawn as it is, but for its turn.
   stepLook(dt) {
@@ -52,7 +97,7 @@ class DrawnBody {
     look.carry += dt;
     if (look.carry < LOOK_STEP) return;
     dt = look.carry; look.carry = 0;
-    this.stepFace(dt); this.stepGear(dt);
+    this.stepFace(dt); this.stepGear(dt); this.stepStance(dt);
     const { d, v, p0, v0 } = look, { w, z, g, amax } = LOOK;
     const n = Math.ceil(dt / LOOK_STEP), h = dt / n;
     // The point a strike lands with leads it, so it is drawn where it hits: until the strike is
@@ -98,7 +143,26 @@ class DrawnBody {
     const p = {};
     for (const k of KEYS) p[k] = this.pose[k] + this.look.d[k];
     this.addFlair(p);
-    entrancePose(this, p);
+    return entrancePose(this, this.addStance(p));
+  }
+  // Takes up the stance of its main style while it stands or walks with someone to fight, and leaves it for
+  // whatever else it does. A new main style waits for the old one's stance to be left
+  stepStance(dt) {
+    const s = this.stance, m = this.state === 'attack' && !this.move.type ? this.move : null, taunts = this.taunting();
+    if (!s.w) s.of = this.main;
+    s.t += dt;
+    const stands = this.state === 'idle' && this.target && !taunts && s.of && s.of === this.main;
+    const want = stands ? clamp((STANCE_RUN - Math.abs(this.vx)) / (STANCE_RUN - STANCE_WALK), 0, 1) : 0;
+    const left = m ? m.wind - this.st : Infinity;
+    if (want > s.w) s.w += (want - s.w) * (1 - Math.exp(-STANCE_IN * dt));
+    else s.w = left > 0 ? approach(s.w, want, dt * Math.max(1 / (taunts ? TAUNT_IN : STANCE_OUT), s.w / left)) : 0;
+  }
+  // Adds k of what its stance does to GUARD to pose p, in place: a step, a breath or a flinch goes on in it
+  addStance(p, k = 1) {
+    const { of, w, t } = this.stance;
+    if (!w) return p;
+    const S = stancePose(of, t);
+    for (const key of KEYS) p[key] += (S[key] - GUARD[key]) * w * k;
     return p;
   }
   // Turns the drawn body toward the way the game's body faces, over TURN_VIEW seconds and through

@@ -241,9 +241,13 @@ function drawNameTags(list) {
   }
   ctx.globalAlpha = 1;
 }
-// Chosen by index, so a fighter keeps the same gear every round
+// Chosen by its main style (#1167), or by index without one, so a fighter keeps the same gear every round
 const GEAR = ['headband', 'mask', 'cap', 'topknot'];
-const gearOf = f => GEAR[f.id % GEAR.length];
+const STYLE_GEAR = {
+  boxing: 'headband', muaythai: 'headband', taekwondo: 'headband', super: 'headband', sumo: 'topknot', judo: 'topknot',
+  ninjutsu: 'mask', wrestling: 'mask', capoeira: 'cap', magic: 'cap'
+};
+const gearOf = f => STYLE_GEAR[f.main] ?? GEAR[f.id % GEAR.length];
 // fac is the way the face looks: the body's, or a mirrored shadow clone's (issue #590)
 function drawHeadgear(f, J, col, alpha, fac = f.viewGear(), g = ctx) {
   const h = J.head, r = L.head;

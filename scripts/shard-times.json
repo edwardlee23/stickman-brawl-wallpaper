@@ -355,6 +355,7 @@
   "tests/stale-notes-684.test.mjs": 0.1,
   "tests/standoff-height.test.mjs": 0.1,
   "tests/standoff-rush.test.mjs": 0.3,
+  "tests/stances-1167.test.mjs": 14,
   "tests/start-places-998.test.mjs": 2.1,
   "tests/state-table-2.test.mjs": 33.4,
   "tests/state-table.test.mjs": 11.5,

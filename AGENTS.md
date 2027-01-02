@@ -277,7 +277,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/hits.js` | A fighter's hits and holds, which the Fighter class extends (#1084): what its strikes and throws meet, combos, clashes and parries, and what a hit does to the one it lands on. |
 | `wallpaper/walls.js` | What keeps a fighter's body inside the side walls and on its ledge, which `hits.js` extends (#1084). |
 | `wallpaper/ease.js` | The one ease of the game's joints: from how the last step left a body into any state, turn, landing or ledge that would move it at once (#846). |
-| `wallpaper/motion.js` | The drawn body: the spring, lag, breath and taunts over the game pose, and the drawn turn from one facing to the other (#815). |
+| `wallpaper/motion.js` | The drawn body: the spring, lag, breath, taunts and the stance of a main style (#1167) over the game pose, and the drawn turn from one facing to the other (#815). |
 | `wallpaper/entrance.js` | The entrance each fighter makes as a round starts (#1147): where it is drawn until it is over, never where the game has it. |
 | `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the throw of a held item (boomerang, bomb) is in `items.js`. |
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |

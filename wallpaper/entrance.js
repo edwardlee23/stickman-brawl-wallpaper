@@ -144,9 +144,12 @@ function paceCut(f, dt) {
 // Ends f's entrance with the game's body made the drawn one, where the pointer takes hold of it (#1157): its pose and
 // its turn, seen the way it is drawn to face. Returns where its hip is drawn
 function keepDrawn(f) {
-  const { turn } = wayOf(f.entrance), { hip } = f.V;
+  const { turn, w } = wayOf(f.entrance), { hip } = f.V, s = f.stance, stood = s.w;
   f.rot += turn * sgn(f.viewFacing());
+  // Without its stance, which the game never has (#1167): what the entrance left of it stays drawn over the pose
+  s.w = 0;
   f.pose = f.lookPose();
+  s.w = stood * (1 - w);
   f.entrance = null;
   f.resetLook();   // Its offsets are in the pose now
   return hip;

@@ -60,7 +60,7 @@ function jumped(f, J, was, c, over) {
 // seen to face, which follows the ease where that turns it (stepFace()); an entrance under way holds its pose, the one
 // the ease set out from too. Sets in at how it is held
 function shape(f, J, pose, e, v, face, at = {}) {
-  const P = lerpPose(pose, face === undefined ? e.pose : entrancePose(f, clonePose(e.pose)), v, {}), K = fk(P), now = f.drawFacing();
+  const P = lerpPose(pose, face === undefined ? e.pose : entrancePose(f, f.addStance(clonePose(e.pose), e.over ? -1 : 1)), v, {}), K = fk(P), now = f.drawFacing();
   const a = f.rot + e.a * v, c = Math.cos(a), s = Math.sin(a), fac = face ?? now + (e.fac - now) * v;
   // Inside the walls: a body flying at one stops there while the rest of the distance is still to go
   const hx = clamp(J.hip.x + e.x * v, 0, worldW), hy = J.hip.y + e.y * v, S = {};
