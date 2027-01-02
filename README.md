@@ -16,7 +16,8 @@ straight on into the next, in combos of two or three strikes. Two strikes that
 meet in mid-air knock both fighters back, and a block made in time turns a
 strike aside and hits straight back. Fighters also circle and hold each other
 at arm's length before rushing in. A knockout turns
-the loser into a ragdoll, and a new round starts when one side is left. Each
+the loser into a ragdoll, and a new round starts when one side is left. The last
+two of a bigger round go at each other harder until it is decided. Each
 fighter makes an entrance as a round starts (a drop from above, a run, a
 cartwheel, a column of light, a puff of smoke), and only fades in with "Reduce
 flashing and screen shake" on, as it is by default.

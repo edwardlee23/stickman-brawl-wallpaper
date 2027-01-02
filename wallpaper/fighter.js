@@ -27,7 +27,7 @@ import { RAG_H, makeRag, drawFrom, stepRag } from './ragdoll.js';
 import { segDist, WARN_PAD, reachOf, inBand, reachable, inReach, afterDash, rushDepth, passBy } from './reach.js';
 import { pickTarget, letAct, altSeen, pickMove, favored } from './ai.js';
 import { musicDelay, musicTempo } from './music.js';
-import { roundOver } from './rounds.js';
+import { roundOver, lastTwo } from './rounds.js';
 import { shotLife } from './shots.js';
 import { toolOf, martialOn, withStaff, staffForms, seekItem } from './items.js';
 import { avoidProps } from './props.js';
@@ -98,6 +98,10 @@ const STATE_ENTER = {
 // How much sooner than others a boss strikes again; how many of the others go for it at once, and how far off
 // the rest wait
 const BOSS_PACE = 2, RAID_AT_ONCE = 2, RAID_RING = 110;
+// How many times as fast the last two of a round go through their waits: between moves, in a standoff and on
+// the floor (#1168). Found by simulation: at 3, a tenth of the gaps between two hits were still over 2.5 s
+const PRESS_PACE = 4;
+const pace = () => (lastTwo ? PRESS_PACE : 1);
 // A body is on its back once its shoulders are within this of the surface under it: a thrower that kicks its
 // legs up has them 22 over it (#1100), and no move that keeps its feet brings them below 31
 const LAID_SH = 25;
@@ -253,7 +257,7 @@ class Fighter extends HittingBody {
         break;
       }
       case 'down':
-        if (this.st >= this.downDur) this.setState('getup');
+        if (this.st >= this.downDur / pace()) this.setState('getup');
         break;
       case 'frozen':
         // Held in its pose inside the ice; it still falls if frozen in the air
@@ -378,7 +382,7 @@ class Fighter extends HittingBody {
     // Back on its feet by any path (getup, a thaw, a hold hit, a special's landing): the
     // juggle count and the air dash and double jump start over
     this.juggle = 0; this.dashed = false; this.dj = false;
-    this.retarget -= dt; this.cool -= dt * musicTempo() * (this.boss ? BOSS_PACE : 1);
+    this.retarget -= dt; this.cool -= dt * musicTempo() * (this.boss ? BOSS_PACE : 1) * pace();
     let t = this.target;
     if (outOfReach(t) || this.retarget <= 0) { t = this.target = pickTarget(this); this.retarget = rand(1.2, 3); }
     // A sidestep in depth (#416) slows to a stop in about a third of a second
@@ -401,7 +405,7 @@ class Fighter extends HittingBody {
         this.aura = 0.6;
       }
     } else {
-      if (!this.nextMove) this.nextMove = pickMove(this, t);
+      if (!this.nextMove) this.nextMove = pickMove(this, t, lastTwo ? Math.abs(t.x - this.x) : undefined);   // The last two: one that reaches from here (#1168)
       this.nextMove = withStaff(this, this.nextMove);
       const m = this.nextMove, dx = t.x - this.x, dist = Math.abs(dx), dz = t.z - this.z;
       if (dist > 1) this.facing = sgn(dx);
@@ -424,7 +428,7 @@ class Fighter extends HittingBody {
       else if (waits) dir = dist < RAID_RING - 15 ? -1 : dist > RAID_RING + this.id * 6 ? 1 : Math.sin(this.time * 2.3 + this.id) * 0.35;
       else if (this.standoff > 0) {
         dir = dist < this.standoffD - 8 ? -1 : dist > this.standoffD + 8 ? 1 : Math.sin(this.time * 2.3 + this.id) * 0.35;
-        this.standoff -= dt;
+        this.standoff -= dt * pace();
         if (this.standoff <= 0) this.rush(m, dist);
       }
       else if (dist > m.range[1] - 2) dir = 1;
@@ -458,6 +462,8 @@ class Fighter extends HittingBody {
           if ((this.z - t.z) * this.circle > STANDOFF_DZ || this.z + this.circle * 6 < 0 || this.z + this.circle * 6 > DEPTH) this.circle = -this.circle;
           this.vz = approach(this.vz, this.circle * 40, 300 * dt);
         } else this.vz = approach(this.vz, clamp(dz * 4, -45, 45), 300 * dt);
+        // The last two do not walk in: ready to strike, they rush (#1168)
+        if (lastTwo && dir > 0 && this.cool <= 0 && this.standoff <= 0 && t.hittable && dist > m.range[1] + 15 && reachable(this, m, t)) this.rush(m, dist);
         // Dash when far away
         if (dir > 0 && dist > 200 && rand(0, 1) < dt * 0.9) {
           this.vx = this.facing * 520; this.dash = 0.22; this.trailOn = true; this.rushing = false;
@@ -470,9 +476,9 @@ class Fighter extends HittingBody {
       // A dodge's back-step stops at its ledge's ends: a ledge end is a wall too (#418, #688)
       if (this.evade > 0) this.keepOnLedge(this.standingLedge(), dt);
       if (this.evade <= 0 && this.dash <= 0 && this.chaseSurface(t, dt)) return;
-      // Jump at random; jump more often when the opponent is airborne. Its height is seen from
+      // Jump at random, the last two only after one over them (#1168); jump more often when the opponent is airborne. Its height is seen from
       // this depth, so a target on the same ledge is level whatever its depth (#386)
-      if (rand(0, 1) < dt * (altSeen(this, t) - this.alt > 60 ? 1.2 : 0.22)) {
+      if (rand(0, 1) < dt * (altSeen(this, t) - this.alt > 60 ? 1.2 : lastTwo ? 0 : 0.22)) {
         this.va = rand(480, 640); this.alt += 1; this.vx = this.facing * rand(100, 260);
         this.setState('air'); this.cool = rand(0.1, 0.35);
         return;

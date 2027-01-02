@@ -19,6 +19,7 @@ import { pickScene } from './background.js';
 
 let roundNo = 0;   // Rounds started, which seeds each round's fightRand with SEED
 let roundOver = false, roundTimer = 0, roundWinner = null;   // null: a draw
+let lastTwo = false;   // Two are left of a round that began with more, and press each other (pressing)
 let roundTime = 0;   // Real seconds since the round or bout started or a hit last took health (issue #744)
 function setRoundTime(v) { roundTime = v; }
 
@@ -212,7 +213,7 @@ function newRound(decided = false) {
   setFighters([]); sparks.length = 0; fx.length = 0; shots.length = 0;
   clearItems();
   resetDrift();
-  roundOver = false; roundTime = 0; setShake(0); setFreeze(0); setFreezeGap(0);
+  roundOver = false; lastTwo = false; roundTime = 0; setShake(0); setFreeze(0); setFreezeGap(0);
   setSlowmoT(-1); setSlowmoOn(null); setLastKO(null);
   replayClear();
   const n = clamp(Math.round(cfg.count), 2, 16);
@@ -251,6 +252,14 @@ function inBout() {
   const on = fighters.filter(f => f.alive && !ladderQueue.includes(f));   // Those waiting at the sides are not in it
   return on.some(f => f.hp > 0) ? on : [];
 }
+// The last two of a round that began with more press each other until it is over (issue #1168): with fewer to
+// fight, a round was at its quietest where it is decided. Every wait of theirs runs PRESS_PACE times as fast
+// (fighter.js), and both alike, so it favors neither. First both hold their next move back for FACE_OFF of
+// such a wait, half a second, as they turn to each other. Not under King and Boss, whose health is tuned for
+// the fight as it is (#1088), nor under Ladder and Tournament, where every bout is a duel. In teams those
+// rules play as Normal does
+const FACE_OFF = 2;
+const pressing = (bout, sides) => bout.length === 2 && sides.size === 2 && fighters.length > 2 && (teamCount() > 0 || rule === 'normal' || rule === 'survival');
 function winSound() { sfx('win', worldW / 2); }
 // real: the real time that has passed, which the win banner counts down, like the slow-motion
 // finish, so it shows for 4.5 s at any Speed (issue #472), and the round time-out counts up, so
@@ -269,6 +278,10 @@ function checkRound(dt, real = dt) {
   // Tournament: only the two in the match count; the fighters waiting at the sides are not in it
   const bout = inBout();
   const sides = new Set(bout.map(f => (onSides() ? f.team : f.id)));
+  if (!lastTwo && pressing(bout, sides)) {
+    lastTwo = true;
+    for (const f of bout) f.cool = Math.max(f.cool, FACE_OFF);
+  }
   if (sides.size <= 1) {
     roundOver = true; roundTimer = 4.5; stats.rounds++;
     let w = bout.find(f => f.hp > 0) ?? null;
@@ -557,7 +570,7 @@ function drawHorns(J, alpha, g) {
 }
 
 export {
-  roundOver, roundTimer, roundTime, setRoundTime, score, fitFont, drawScore, newRound, winnerText,
+  roundOver, lastTwo, roundTimer, roundTime, setRoundTime, score, fitFont, drawScore, newRound, winnerText,
   winnerColor, winSound, checkRound, dealStyles, ladderQueue, tourney, bracketBox, drawBracket, layoutWaiting,
   ruleTarget, roundRulesStep, drawCrown, drawHorns, onSides
 };
