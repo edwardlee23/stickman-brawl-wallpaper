@@ -55,7 +55,7 @@ function startReplay() {
   replay.at = { x: p.x, y: p.y }; replay.id = f.id; replay.phase = 'tail'; replay.tail = REPLAY_TAIL;
 }
 // The fields of a fighter that drawing reads as they are; the rest are copied below
-const SNAP_KEYS = ['id', 'team', 'hue', 'x', 'z', 'alt', 'state', 'invis', 'alpha', 'dash', 'vx', 'time', 'aura', 'move',
+const SNAP_KEYS = ['id', 'main', 'team', 'hue', 'x', 'z', 'alt', 'state', 'invis', 'alpha', 'dash', 'vx', 'time', 'aura', 'move',
   'flash', 'king', 'boss', 'facing', 'spin', 'gear', 'tag', 'st', 'ghost', 'hp', 'maxHp', 'entrance'];
 // A copy of what drawing a fighter reads, as a Fighter, so its methods and getters still work
 function snapFighter(f) {
