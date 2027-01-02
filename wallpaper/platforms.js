@@ -596,7 +596,7 @@ function chipRests(o, b, on) {
 
 export {
   WALL, FLOOR, isFloor, layoutPlatforms, relandThrows, settleFx, platformAt, ledgeOf, surfaceOf, surfaceUnder, topY,
-  platformAlt, catchAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, roomUnder, inLedge, firstHitDown, ledgeBetween,
+  TOP_H, UNDER_H, platformAlt, catchAlt, inAir, span, fits, placeOn, stopAtEnds, atWall, ceilingOver, roomUnder, inLedge, firstHitDown, ledgeBetween,
   chipLand, ragPlatform, ragOnLedge, ragCorners, ragFree, crackRoom, drawPlatforms, ledges, pickDrifts,
   resetDrift, driftReach, jumpAt, driftSetting, driftKeep, ledgeSnap, ledgePut, driftLedges
 };

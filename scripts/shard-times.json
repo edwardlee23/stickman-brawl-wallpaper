@@ -138,6 +138,7 @@
   "tests/held-item-depth.test.mjs": 0.2,
   "tests/hidden-page-pause-621.test.mjs": 0.2,
   "tests/hit-frozen-hip.test.mjs": 0.1,
+  "tests/hit-shake-1165.test.mjs": 18,
   "tests/hit-side-1166.test.mjs": 7,
   "tests/hit-tumbling-floor.test.mjs": 0.1,
   "tests/hit-wallrun-climb-631.test.mjs": 0.2,

@@ -29,6 +29,7 @@ import {
   roundRulesStep, dealStyles
 } from './rounds.js';
 import { takeJoints } from './ease.js';
+import { shaken } from './contact.js';
 import { paceCut } from './entrance.js';
 import { updateShots } from './shots.js';
 import {
@@ -113,6 +114,7 @@ function keepApart() {
 }
 function update(dt, real = dt) {
   newLeapSteps();
+  for (const f of fighters) f.jolt = 0;
   if (weather) setWeatherT(weatherT + dt);
   driftLedges(dt);   // Moving platforms (#625): nothing drifts with the setting off
   roundRulesStep();
@@ -199,6 +201,7 @@ function update(dt, real = dt) {
 // real is capped at 0.2 s, so 300% needs at most 36 steps.
 const STEP = 1 / 60;
 let paused = false, last = performance.now(), next = 0, acc = 0;
+let stop = 0;   // The seconds of hit stop the last step left, of which freeze is what is still to go
 // The fight is held (paused) while Wallpaper Engine pauses the wallpaper (setPaused) or while
 // the page is hidden, as a browser tab in the background is: nothing is stepped or drawn and
 // sound is suspended. Chrome also stops a hidden page's frames, but not every browser does
@@ -249,10 +252,15 @@ function renderBetween(u) {
     // Something other than a step (a resize, a knockout between frames) set the drawn joints
     if (f.V !== f.V1 && f.V !== f.Vd) { f.V1 = f.V; f.V0 = null; }
     const A = f.V0, B = f.V1;
-    if (u >= 1 - 1e-9 || !A || !B || !A.hip || Math.hypot(B.hip.x - A.hip.x, B.hip.y - A.hip.y) > LERP_JUMP) { f.V = B; continue; }
-    const D = {};
-    for (const k in B) D[k] = A[k] ? { x: A[k].x + (B[k].x - A[k].x) * u, y: A[k].y + (B[k].y - A[k].y) * u } : B[k];
-    f.V = f.Vd = D;
+    let D = B;
+    if (!(u >= 1 - 1e-9 || !A || !B || !A.hip || Math.hypot(B.hip.x - A.hip.x, B.hip.y - A.hip.y) > LERP_JUMP)) {
+      D = {};
+      for (const k in B) D[k] = A[k] ? { x: A[k].x + (B[k].x - A[k].x) * u, y: A[k].y + (B[k].y - A[k].y) * u } : B[k];
+    }
+    // Whoever was hit shakes (#1165). A click can lengthen a stop, which is then the full shake again, never more
+    if (D && f.jolt && freeze > 0 && stop > 0) D = shaken(f, D, Math.min(1, freeze / stop), Math.max(0, stop - freeze));
+    f.V = D;
+    if (D !== B) f.Vd = D;
   }
   // Rain and snow fall on the way too, so they do not jump a whole step at a time (#676)
   const wtNow = weatherT;
@@ -325,6 +333,7 @@ function frame(now) {
     takeBefore();
     const dt = STEP;
     update(dt, 0);
+    stop = freeze;
     setFreezeGap(freezeGap - dt);
     acc -= dt;
     pose();   // A round that timed out started the next one in this step: a replay records it standing (#823)

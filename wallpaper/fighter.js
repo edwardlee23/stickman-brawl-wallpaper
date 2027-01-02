@@ -124,6 +124,7 @@ class Fighter extends HittingBody {
     this.th = null; this.swept = false; this.flinch = FLINCH; this.rag = null; this.hipH = 44; this.W = null; this.downDur = 1; this.koPending = false;
     this.ease = null; this.drawn = null;  // The ease of its joints under way, and how the last step left it (ease.js)
     this.contact = null;                  // The pose its strike landed in, drawn only (contact.js)
+    this.jolt = 0;                        // How hard a hit of this step shakes it while its hit stop lasts, drawn only
     this.aura = 0; this.alpha = 1; this.invis = false; this.ghost = false;
     this.trail = []; this.trailOn = false; this.trailT = 0;
     this.smear = [];   // Where a strike's lead limb was over its last SMEAR_AGE seconds (updSmear)

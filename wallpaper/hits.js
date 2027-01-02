@@ -18,7 +18,7 @@ import {
 } from './fx.js';
 import { sfx } from './sound.js';
 import { segDist, hitOnPath, struckAt, REACH, reachOf, inBand, meetsFall } from './reach.js';
-import { stoppedAt } from './contact.js';
+import { JOLT_MOST, joltOf, stoppedAt } from './contact.js';
 import { favored } from './ai.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
@@ -541,6 +541,7 @@ class HittingBody extends WalledBody {
     }
     const dmg = (o.dmg ?? m.dmg) * (zone === 'head' ? 1.35 : zone === 'leg' ? 0.8 : 1) * rand(0.85, 1.15) * 0.85;
     this.loseHp(dmg, src); this.flash = 0.1;
+    this.jolt = this.hp > 0 ? joltOf(dmg) : JOLT_MOST;
     // Any hit shatters the ice; another ice shard does not freeze again, so nobody is frozen in a loop
     const wasFrozen = this.state === 'frozen';
     if (wasFrozen) shatterIce(H);

@@ -279,7 +279,7 @@ and `docs/images/` recorded again must come out byte for byte the same.
 | `wallpaper/ease.js` | The one ease of the game's joints: from how the last step left a body into any state, turn, landing or ledge that would move it at once (#846). |
 | `wallpaper/motion.js` | The drawn body: the spring, lag, breath, taunts and the stance of a main style (#1167) over the game pose, and the drawn turn from one facing to the other (#815). |
 | `wallpaper/entrance.js` | The entrance each fighter makes as a round starts (#1147): where it is drawn until it is over, never where the game has it. |
-| `wallpaper/contact.js` | The pose a strike is drawn in from the step it lands on, through its hit stop, and its way back (#1164). |
+| `wallpaper/contact.js` | The pose a strike is drawn in from the step it lands on, through its hit stop, and its way back (#1164); the shake of whoever is hit, which lasts as long as the stop (#1165). |
 | `wallpaper/specials.js` | The specials (beams, blasts, dives, teleports, ninjutsu, spells): one function per type, in the table `updAttack` runs them from; the throw of a held item (boomerang, bomb) is in `items.js`. |
 | `wallpaper/rounds.js` | Round state, score board, round rules, tournament, the deal of the signature styles. |
 | `wallpaper/shots.js`, `items.js`, `props.js`, `weather.js` | Projectiles; the items (staff, boomerang, heart, bomb, hammer), one entry of `ITEMS` each; crates and barrels; rain and snow. |

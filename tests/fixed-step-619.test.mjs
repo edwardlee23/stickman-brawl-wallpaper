@@ -95,7 +95,7 @@ test('at 240 Hz the bodies are drawn between the last two steps, moving on frame
     next(t += 1000 / 240);
     for (const f of game.fighters) {
       const A = f.V0, B = f.V1, D = f.V;
-      if (!A || !B || !D || D === B) continue;
+      if (!A || !B || !D || D === B || f.jolt) continue;   // One just hit shakes on top of it (#1165)
       for (const k of ['hip', 'head', 'hF']) {
         for (const c of ['x', 'y']) {
           const lo = Math.min(A[k][c], B[k][c]) - 1e-9, hi = Math.max(A[k][c], B[k][c]) + 1e-9;
