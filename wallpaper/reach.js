@@ -52,6 +52,21 @@ function hitOnPath(P0, P1, J, pad = 0) {
   }
   return null;
 }
+// Where a strike that drives its target toward dir shows, its point being at H as it hits zone of the body with
+// joints J: where it is, or, as it has often gone through the body by the end of that step, on the side of the zone it
+// came from, at its own height or the nearest the zone has (#1166). For effects alone
+function struckAt(H, J, zone, dir) {
+  const shapes = HIT_SHAPES.filter(s => s[0] === zone).map(([, a, b, r]) => [J[a], J[b ?? a], r]);
+  const y = clamp(H.y, Math.min(...shapes.map(([a, b, r]) => Math.min(a.y, b.y) - r)), Math.max(...shapes.map(([a, b, r]) => Math.max(a.y, b.y) + r)));
+  let x = H.x * dir;
+  for (const [a, b, r] of shapes) {
+    const u = a.y === b.y ? 0 : clamp((y - a.y) / (b.y - a.y), 0, 1);
+    for (const c of [a, b, { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }]) {
+      if (Math.abs(y - c.y) <= r) x = Math.min(x, c.x * dir - Math.sqrt(r * r - (y - c.y) ** 2));
+    }
+  }
+  return { x: x * dir, y };
+}
 // The distance between the segments a-b and c-d: 0 where they cross
 function segSegDist(a, b, c, d) {
   const cr = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
@@ -506,6 +521,6 @@ function bombFits(me, t, R) {
 }
 
 export {
-  segDist, lineEnd, shotPath, hitTest, hitOnPath, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
+  segDist, lineEnd, shotPath, hitTest, hitOnPath, struckAt, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
   reachable, inReach, afterDash, rushDepth, aheadX, heightOver, blastOn, passBy, meetsFall
 };
