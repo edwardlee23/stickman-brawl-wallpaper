@@ -17,7 +17,7 @@ import {
   BELT_THROW, reelSlide, dust
 } from './fx.js';
 import { sfx } from './sound.js';
-import { segDist, hitOnPath, struckAt, REACH, reachOf, inBand, meetsFall } from './reach.js';
+import { segDist, hitOnPath, struckAt, burstAt, REACH, reachOf, inBand, meetsFall } from './reach.js';
 import { JOLT_MOST, joltOf, stoppedAt } from './contact.js';
 import { favored } from './ai.js';
 import { roundOver, setRoundTime } from './rounds.js';
@@ -76,6 +76,8 @@ const COMBO_CHANCE = 0.7;   // Chance that a strike which lands leads on to the 
 const STANDING = new Set(['idle', 'attack', 'block', 'hit']);   // The states a clinch takes hold of a body in
 const ASTRIDE = 8;          // One less than this behind counts as in front: it all but stands in the one that takes or strikes it
 const BUMP = 16;   // How near two who leap at each other come before they clash: as near as two on their feet stand
+// The joint each one a strike hits with hangs from
+const HANGS_FROM = { head: 'sh', hF: 'eF', hB: 'eB', eF: 'sh', eB: 'sh', fF: 'kF', fB: 'kB', kF: 'hip', kB: 'hip' };
 // The share of plain hits a boss takes on its feet without a flinch (issue #936)
 const BOSS_POISE = 0.8;
 
@@ -153,8 +155,8 @@ class HittingBody extends WalledBody {
   // Lands what checkHit() or a special (strike()) found. The clashes come first, as strikes that meet land
   // on nobody, then the hits a substitution waits for, as whoever slips away strikes nobody, then the other
   // hits, and then the throws of those no strike has shaken off (order). A strike lands even when its thrower
-  // was hit in this step: the two trade blows
-  landHit({ m, e, zone, H, E, order, o, dir }) {
+  // was hit in this step: the two trade blows (traded), and neither is drawn at its contact
+  landHit({ m, e, zone, H, E, order, o, dir }, traded = false) {
     // Away from there by a substitution
     if (!e.hittable || this.move?.type === 'substitute') return;
     if (m.type) {
@@ -175,7 +177,8 @@ class HittingBody extends WalledBody {
     }
     this.hitDone = true;
     const clasp = m.again && this.md?.clasp, own = clasp && clasp.e === e && clasp.starts === e.starts;
-    const way = this.sideOf(e), got = e.takeHit(this, m, zone, struckAt(H, e.W, zone, way), { dir: way });
+    const way = this.sideOf(e), at = struckAt(H, e.W, zone, way), held = !traded && !this.entrance && !toolPoints(this.W, m);
+    const got = e.takeHit(this, m, zone, at, { dir: way, burst: held ? this.contactPoint(m, e) : at });
     if (own && e.state === 'hit') clasp.starts = e.starts;   // Its own knee does not break its hold, unless it is met by a substitution
     if (got === 'sub' || !LANDED.has(e.state)) return;
     this.combo++;
@@ -189,8 +192,18 @@ class HittingBody extends WalledBody {
   // drawn elsewhere than it strikes, and the two ways together would be a jump
   showContact({ m, e }) {
     if (this.entrance || this.move !== m || m.type || m.grab || !this.hitDone || e.move?.type === 'substitute') return;
-    const J = this.place(fk(m.A)), whole = m.limb || toolPoints(this.W, m);
-    this.contact = { pose: whole ? clonePose(m.A) : stoppedAt(m.A, m.hit, J, e.V || e.W, this.drawFacing()), left: 1 };
+    this.contact = { pose: this.contactWith(m, e), left: 1 };
+  }
+  // The pose it is drawn in at the contact of strike m with e
+  contactWith(m, e) {
+    return m.limb || toolPoints(this.W, m) ? clonePose(m.A) : stoppedAt(m.A, m.hit, this.place(fk(m.A)), e.V || e.W, this.drawFacing());
+  }
+  // Where strike m is seen to meet e: on the near side of e's drawn body, at the fist or foot as it is about to be drawn (#1182)
+  contactPoint(m, e) {
+    const J = this.place(fk(this.contactWith(m, e)), this.viewFacing()), lean = this.wallLean(J);
+    const limb = [];
+    for (let k = m.hit; k; k = HANGS_FROM[k]) limb.unshift({ x: J[k].x + lean, y: J[k].y });
+    return burstAt(limb, e.V || e.W);
   }
 
   // The points strike m hits with: its fist, foot, elbow or knee. A tool strikes with its whole
@@ -506,10 +519,11 @@ class HittingBody extends WalledBody {
   loseHp(n, by) { this.hp -= n * by.might; this.hurtBy = by; setRoundTime(0); }
 
   // att is the attacker, or a stand-in with its facing: { facing, owner } for a projectile, a clone or a shockwave.
-  // The hit drives this fighter the way att faces, or the way o.dir says.
+  // The hit drives this fighter the way att faces, or the way o.dir says. Its burst comes up at H, or at o.burst; what a
+  // guard or a substitution meets, always at H.
   // Returns 'sub' when a readied substitution took the hit instead.
   takeHit(att, m, zone, H, o = {}) {
-    const dir = o.dir ?? att.facing, src = att.owner || att;
+    const dir = o.dir ?? att.facing, src = att.owner || att, B = o.burst ?? H;
     if (this.subFrom === src && src.alive && !this.invis && SUB_STATES.has(this.state)) {
       spawnSparks(H.x, H.y, '#ffe28a', 6); sfx('hit', H.x);
       this.substitute(src);
@@ -548,7 +562,7 @@ class HittingBody extends WalledBody {
     // A boss on its feet takes most hits without so much as a flinch, or a crowd would never let it strike (#936)
     else if (this.boss && this.hp > 0 && (this.state === 'idle' || this.state === 'attack') && !this.aloft() && rand(0, 1) < BOSS_POISE) {
       stats.hits[m.id] = (stats.hits[m.id] || 0) + 1;
-      impact(H.x, H.y, false);
+      impact(B.x, B.y, false);
       return;
     }
     this.rot = this.turn;
@@ -566,11 +580,11 @@ class HittingBody extends WalledBody {
       Lv = { vx: dir * ((m.push || 30) * 4 + 200), va: m.down ? -400 : m.up ? 620 : m.ring ? RING_VA : 200 + rand(0, 240) };
     }
     const big = o.big || (Lv && Math.hypot(Lv.vx, Lv.va) > 650);
-    impact(H.x, H.y, big);
+    impact(B.x, B.y, big);
     if (this.hp <= 0) {
       const v = Lv || { vx: dir * 520, va: 380 };
       hitStop(KO_STOP); setShake(Math.max(shake, 12));
-      addFx({ type: 'focus', x: H.x, y: H.y, dur: 0.4 });
+      addFx({ type: 'focus', x: B.x, y: B.y, dur: 0.4 });
       this.ko(v.vx * 1.4, -v.va * 1.3 - 150);
       return;
     }

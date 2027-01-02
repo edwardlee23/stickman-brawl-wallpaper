@@ -67,6 +67,24 @@ function struckAt(H, J, zone, dir) {
   }
   return { x: x * dir, y };
 }
+// Where a limb drawn through the joints of limb, from where it hangs to its end, goes into the body with joints J (#1182):
+// looked for from the end back, a unit at a time, so the part nearest to the end is the one; the end itself where the
+// limb meets no part. One that ends in the body is followed no farther back than the head, the thickest part, is
+// round: a shin that comes down along another goes in far above the heel. For effects alone
+function burstAt(limb, J) {
+  const end = limb[limb.length - 1], line = [];
+  limb.slice(1).forEach((b, j) => {
+    const a = limb[j], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+    for (let i = 0; i < n; i++) line.push({ x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n });
+  });
+  line.push(end);
+  const inside = p => HIT_SHAPES.some(s => shapeDist(p.x, p.y, J, s) < s[3]);
+  let i = line.length - 1;
+  while (i >= 0 && !inside(line[i])) i--;
+  if (i < 0) return end;
+  for (let back = i === line.length - 1 ? L.head + 3 : Infinity; i > 0 && back > 0 && inside(line[i]); back--) i--;
+  return line[i];
+}
 // The distance between the segments a-b and c-d: 0 where they cross
 function segSegDist(a, b, c, d) {
   const cr = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
@@ -521,6 +539,6 @@ function bombFits(me, t, R) {
 }
 
 export {
-  segDist, lineEnd, shotPath, hitTest, hitOnPath, struckAt, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
+  segDist, lineEnd, shotPath, hitTest, hitOnPath, struckAt, burstAt, WARN_PAD, SHOT_MOVE, REACH, fkOf, poseJoint, reachOf, inBand,
   reachable, inReach, afterDash, rushDepth, aheadX, heightOver, blastOn, passBy, meetsFall
 };
