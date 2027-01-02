@@ -25,7 +25,10 @@
 // has ..."), which says nothing about behavior: such a failure does not count, and the next file runs.
 //
 // scripts/mutate-accepted.json lists survivors that need no test, each with its reason:
-//   { "file": "reach.js", "line": "<the line, trimmed>", "change": "<as printed>", "reason": "..." }
+//   { "file": "reach.js", "line": "<the line, trimmed>", "change": "<as printed>", "nth": 2, "reason": "..." }
+// An entry accepts one mutant. Where its line and change fit several (two numbers alike in a line, or the
+// line twice in the file), nth says which, counted from 1 in the file's order; without it the entry accepts
+// none of them and the run says so. Two that are both accepted have an entry each (#1173).
 //
 // Exits 0 when the tests notice every mutant, 1 when one survives or no test executes its place, and
 // 2 on bad arguments or when it cannot run. With --report, as the weekly workflow runs it, what the tests
@@ -208,11 +211,19 @@ export function mutants(file, text) {
 const flat = s => s.replace(/\s+/g, ' ').trim();
 export const change = m => m.op === 'remove' || m.op === 'negate' ? m.op + ' ' + flat(m.old) : m.op === 'sign' ? 'turn ' + flat(m.old) : m.op.startsWith('drop') ? 'drop ' + flat(m.old) : m.old + ' -> ' + m.new;
 
-// The mutants the accepted list does not name, and the entries that name none
+// The mutants the accepted list does not name; the entries that name none (stale); and those that fit several
+// and do not say which (unclear), as { entry, ids }
 export function applyAccepted(all, accepted) {
-  for (const e of accepted) if (!e.file || !e.line || !e.change || !e.reason) throw new Error('mutate-accepted.json: an entry needs file, line, change and reason: ' + JSON.stringify(e));
-  const names = (e, m) => e.file === m.file && e.line === m.code && e.change === change(m);
-  return { left: all.filter(m => !accepted.some(e => names(e, m))), stale: accepted.filter(e => !all.some(m => names(e, m))) };
+  const taken = new Set(), stale = [], unclear = [];
+  for (const e of accepted) {
+    if (!e.file || !e.line || !e.change || !e.reason) throw new Error('mutate-accepted.json: an entry needs file, line, change and reason: ' + JSON.stringify(e));
+    if (e.nth !== undefined && !(Number.isInteger(e.nth) && e.nth > 0)) throw new Error('mutate-accepted.json: nth is a whole number from 1: ' + JSON.stringify(e));
+    const fits = all.filter(m => e.file === m.file && e.line === m.code && e.change === change(m));
+    if (fits.length > 1 && !e.nth) { unclear.push({ entry: e, ids: fits.map(m => m.id) }); continue; }
+    const m = fits[(e.nth ?? 1) - 1];
+    if (m) taken.add(m); else stale.push(e);
+  }
+  return { left: all.filter(m => !taken.has(m)), stale, unclear };
 }
 
 // n of the list, drawn by seed, in the list's order
@@ -370,8 +381,9 @@ async function main() {
   const opt = parseArgs(process.argv.slice(2)), t0 = performance.now();
   if (opt.file && !modules.some(m => m.name === opt.file)) throw new Error('no module ' + JSON.stringify(opt.file) + ' in wallpaper/');
   const all = modules.flatMap(m => mutants(m.name, m.text));
-  const { left, stale } = applyAccepted(all, JSON.parse(read('scripts/mutate-accepted.json')));
+  const { left, stale, unclear } = applyAccepted(all, JSON.parse(read('scripts/mutate-accepted.json')));
   for (const e of stale) console.log('accepted, but gone: ' + e.file + ': ' + e.line + '  [' + e.change + ']; take the entry out of scripts/mutate-accepted.json');
+  for (const { entry: e, ids } of unclear) console.log('accepted, but unclear: ' + e.file + ': ' + e.line + '  [' + e.change + '] fits ' + ids.join(' ') + '; say which with "nth"');
   const lines = opt.changed ? changedLines() : null;
   const wanted = m => (!opt.id || m.id === opt.id) && (!opt.file || m.file === opt.file) &&
     (!opt.lines || (m.line >= opt.lines[0] && m.line <= opt.lines[1])) && (!lines || !!lines.get(m.file)?.has(m.line));

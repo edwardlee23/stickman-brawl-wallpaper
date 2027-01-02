@@ -183,6 +183,23 @@ test('the accepted list takes out what it names, reports an entry that names not
   assert.throws(() => applyAccepted(all, [{ ...entry, reason: '' }]), /reason/);
 });
 
+test('an accepted entry takes out one mutant: of several alike in its line, the one nth names, and none without it (#1173)', () => {
+  // Two alike in one line, and the same line again
+  const all = mutants('a.js', 'f(0, x, 0);\nf(0, x, 0);').filter(m => m.op === 'number'), ids = all.map(m => m.id);
+  const entry = { file: 'a.js', line: 'f(0, x, 0);', change: '0 -> 1', reason: 'no difference' };
+  const taken = (...list) => { const { left } = applyAccepted(all, list); return ids.filter(id => !left.some(m => m.id === id)); };
+  assert.equal(ids.length, 4);
+  assert.deepEqual(taken({ ...entry, nth: 2 }), [ids[1]]);
+  assert.deepEqual(taken({ ...entry, nth: 1 }, { ...entry, nth: 4 }), [ids[0], ids[3]]);
+  const r = applyAccepted(all, [entry]);
+  assert.equal(r.left.length, 4, 'an entry that fits several accepts none');
+  assert.deepEqual(r.unclear, [{ entry, ids }]);
+  assert.deepEqual(r.stale, []);
+  const past = { ...entry, nth: 5 };
+  assert.deepEqual(applyAccepted(all, [past, { ...entry, nth: 1 }]).stale, [past]);
+  for (const nth of [0, -1, 1.5, '2', null]) assert.throws(() => applyAccepted(all, [{ ...entry, nth }]), /nth/, JSON.stringify(nth));
+});
+
 test('a sample is the same for the same seed, and another for another', () => {
   const list = Array.from({ length: 500 }, (_, i) => i), s = sample(list, 20, 1);
   assert.equal(new Set(s).size, 20);
@@ -283,6 +300,13 @@ test('a test that fails because its patch no longer fits does not count as notic
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /1 mutants: 1 noticed.*1 more accepted/);
   assert.match(r.out, /accepted, but gone: main\.js: gone\(\);/);
+  // One that fits two mutants is refused by name, and the mutants stay in the run
+  put('wallpaper/main.js', MAIN.replace('n < 40;', 'n < 40 && n < 40;'));
+  put('scripts/mutate-accepted.json', JSON.stringify([{ file: 'main.js', line: 'const low = n => n < 40 && n < 40;', change: '40 -> 50', reason: 'a test' }]));
+  r = run('--file', 'main.js', '--lines', '2', '--list');
+  assert.match(r.out, /accepted, but unclear: main\.js: const low = .* fits main\.js:2:22:number main\.js:2:32:number; say which with "nth"/);
+  assert.equal(r.out.match(/^main\.js:2:\d+:number /gm).length, 2, r.out);
+  put('wallpaper/main.js', MAIN);
 });
 
 test('--report adds what the tests let through to a file and exits 0; with nothing tested it exits 2 (#970)', () => {
