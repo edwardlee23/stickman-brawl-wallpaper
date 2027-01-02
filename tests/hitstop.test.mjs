@@ -52,3 +52,72 @@ for (const [t, fps] of [[0.035, 60], [0.09, 60], [0.035, 30], [0.07, 144]]) {
     assert.ok(Math.abs(p - t) <= 0.002, `paused ${p.toFixed(4)} s instead of ${t} s`);
   });
 }
+
+// A fight in which nobody attacks, run frame by frame at 60 fps (issue #1163): run() runs it for secs
+// seconds of real time and returns how much game time it paused in them, and ko() knocks the last
+// fighter still up out with a jab
+function still(search) {
+  const { game, frame, hitStop, upd, acc } = load(search);
+  let now = 0;
+  const run = secs => {
+    const u0 = upd(), a0 = acc(), n = Math.round(secs * 60);
+    for (let i = 0; i < n; i++) { hold(game); frame(now += 1000 / 60); }
+    return n / 60 + a0 - acc() - (upd() - u0);
+  };
+  const ko = () => {
+    const [a] = game.fighters, e = game.fighters.findLast(f => f.alive);
+    e.takeHit(a, game.MOVE_BY.jab, 'body', e.bodyPoint(), { dmg: 1e9 });
+    assert.ok(!e.alive, 'the jab knocked it out');
+  };
+  run(1 / 60);
+  return { game, run, ko, hitStop };
+}
+const near = (got, want, what) => assert.ok(Math.abs(got - want) <= 0.002, `${what} paused ${got.toFixed(4)} s instead of ${want} s`);
+
+test('a knockout pauses the fight for 0.16 s in the gap of an earlier hit, where a plain hit does not', () => {
+  for (const before of [0.035, 0.09]) {
+    const { run, ko, hitStop } = still('?count=6&mode=ffa');
+    hitStop(before);
+    near(run(0.2), before, 'the earlier hit');
+    hitStop(0.09);
+    near(run(0.1), 0, 'a plain hit in the gap');
+    ko();
+    near(run(0.3), 0.16, 'the knockout');
+    hitStop(0.09);
+    near(run(0.3), 0, 'a plain hit in the gap of the knockout');
+  }
+});
+
+test('a bigger hit inside a running hit stop lengthens it', () => {
+  const { run, hitStop } = still('?count=2&mode=ffa');
+  hitStop(0.035); hitStop(0.09);
+  near(run(0.2), 0.09, 'the two');
+});
+
+test('knockouts close together do not add up to a long freeze', () => {
+  // Half a second of fight between two of their stops
+  for (const [gap, want] of [[0.45, 0], [0.55, 0.16]]) {
+    const { run, ko } = still('?count=6&mode=ffa');
+    ko(); near(run(0.16 + gap), 0.16, 'the first knockout');
+    ko(); near(run(0.3), want, `a knockout ${gap} s after it`);
+  }
+  const { run, ko } = still('?count=16&mode=ffa');
+  // One every 0.05 s of fight, none while it is paused, as no step is taken then
+  let frozen = 0;
+  for (let i = 0; i < 14; i++) {
+    ko();
+    for (let fought = 0; fought < 0.045;) { const p = run(1 / 60); frozen += p; fought += 1 / 60 - p; }
+  }
+  assert.ok(frozen <= 0.33, `14 knockouts in 0.7 s of fight paused ${frozen.toFixed(2)} s`);
+});
+
+test('under Slow-motion finish the knockout that ends a round has no hit stop in the gap either (#495)', () => {
+  // At a quarter of the speed 0.3 s of real time hold 0.075 s of game time: what is not spent is the slow motion's
+  for (const [slow, want] of [[false, 0.16], [true, 0.225]]) {
+    const { game, run, ko, hitStop } = still('?count=2&mode=ffa');
+    game.cfg.slowmo = slow;
+    hitStop(0.035); run(0.1);
+    ko(); game.checkRound(0, 0);   // The round is judged in the step of the knockout
+    near(run(0.3), want, `slow motion ${slow}`);
+  }
+});
