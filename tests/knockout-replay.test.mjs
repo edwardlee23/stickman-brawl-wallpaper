@@ -240,3 +240,35 @@ test('the knockout replay is off by default (#624)', () => {
   const project = JSON.parse(readFileSync(new URL('../wallpaper/project.json', import.meta.url), 'utf8'));
   assert.equal(project.general.properties.knockoutreplay.value, false);
 });
+
+test('a body in the replay is drawn from its record alone, head gear of its main style included (#1186)', () => {
+  const SNAP = 'function snapFighter(f) {\n', DONE = '  return s;\n}\n// Copies of the things in a list';
+  for (const a of [SNAP, DONE]) assert.ok(source.includes(a), 'main.js no longer has ' + JSON.stringify(a));
+  // Notes each field drawing reads that a fighter has and its record does not
+  const probe = '  for (const k of Object.keys(f)) if (!(k in s)) Object.defineProperty(s, k, { get() { if (window.__drawing) window.__lacks.add(k); } });\n';
+  let next = null, t = 0, gears = [];
+  const { window, game } = loadMain({
+    search: '?count=8&mode=ffa&seed=1', seed: 1, patch: (src) => src.replace(DONE, () => probe + DONE),
+    window: { __lacks: new Set(), __gear: (id, kind) => gears.push(id + ' ' + kind) },
+    globals: { performance: { now: () => t }, requestAnimationFrame: (cb) => { next = cb; } },
+    properties: Object.fromEntries(['signaturestyles', 'headgear', 'knockoutreplay', 'platforms', 'items', 'props'].map((k) => [k, { value: true }])),
+    expose: 'const gear = drawHeadgear; drawHeadgear = (f, ...a) => { window.__gear(f.id, gearOf(f)); gear(f, ...a); };'
+      + 'const replayed = renderReplay; renderReplay = () => { window.__drawing = true; replayed(); window.__drawing = false; };',
+  });
+  const wearing = (f) => f.id + ' ' + game.gearOf(f), wrong = new Set();
+  let frames = 0;
+  for (let i = 0; i < 60 * 60 && (!frames || game.replay.phase === 'play'); i++) {
+    if (i === 300) for (const f of game.fighters) f.hp = 1;   // Soon over
+    const own = new Set(game.fighters.map(wearing));
+    gears = [];
+    next(t += FRAME);
+    if (game.replay.phase !== 'play') continue;
+    frames++;
+    assert.ok(gears.length, 'gear is drawn');
+    for (const g of gears) if (!own.has(g)) wrong.add(g);
+  }
+  assert.ok(frames > 200, 'a replay of ' + frames + ' frames');
+  assert.ok(game.fighters.some((f) => game.gearOf(f) !== game.gearOf({ id: f.id })), 'a main style decides the gear of some');
+  assert.deepEqual([...wrong], [], 'gear in the replay that is not worn in the fight');
+  assert.deepEqual([...window.__lacks], [], 'fields the replay draws by and does not record');
+});
