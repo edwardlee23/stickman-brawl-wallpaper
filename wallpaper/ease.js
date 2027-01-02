@@ -172,6 +172,12 @@ function turnOver(f) {
   if (e) f.ease = { ...e, a: -e.a, fac: -e.fac, ahead: -e.ahead, pose: mirrored(e.pose) };
   if (d) f.drawn = { ...d, a: -d.a, fac: -d.fac, facing: -d.facing, pose: mirrored(d.pose) };
 }
+// Has f's pose lean less by lean, which its turn takes on, and so the one of a strike's contact: with that left as it
+// was the body was drawn to lean twice (#1192)
+function tipInto(f, lean) {
+  f.pose = turnedPose(f.pose, lean);
+  if (f.contact) f.contact.pose = turnedPose(f.contact.pose, lean);
+}
 // For a launch (Fighter.tumbleOn), which holds a body by its hip: called before it, returns what to call after it. A
 // turned body keeps its turn, and tumbles about where its hip was (#819), as one in the air does (#850). One tipped
 // over by its pose has that lean made its turn, or it would stand up into the tumble's own pose, and it spins on
@@ -182,7 +188,7 @@ function keepTumble(f) {
   return () => {
     if (!hip) { f.rot = 0; return; }   // One not drawn yet
     const lean = tipped && !rot ? f.pose.t - TUMBLE.t : 0;
-    f.rot = rot + lean; f.pose = turnedPose(f.pose, lean);
+    f.rot = rot + lean; tipInto(f, lean);
     if (tipped) f.rotV = sgn(tilt) * Math.abs(f.rotV);
     f.x = hip.x;
     f.alt = Math.max(base, groundY(f.z) - 14 - hip.y);   // A body lying on a ledge stays over it
@@ -190,4 +196,4 @@ function keepTumble(f) {
   };
 }
 
-export { EASE_ELSE, eased, takeJoints, stepEase, snapJoints, turnOver, keepTumble };
+export { EASE_ELSE, eased, takeJoints, stepEase, snapJoints, turnOver, tipInto, keepTumble };

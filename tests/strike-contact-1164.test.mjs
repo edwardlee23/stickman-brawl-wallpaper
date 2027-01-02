@@ -220,3 +220,30 @@ test('a limb is bent to where it is stopped the way it bends already, or as its 
     }
   }
 });
+
+test('a flying strike that is hit or caught while it is drawn at the contact goes on from there with no jump (#1192)', () => {
+  const loaded = start(), { game } = loaded, caught = game.MOVE_BY.suplex;
+  const flying = strikes(game).filter((m) => m.hop);
+  assert.ok(flying.length >= 5 && caught, flying.length + ' flying strikes');
+  const ends = {
+    launched: (a) => a.blow(-200 * a.facing, 250),
+    thrown: (a, b) => { b.startMove(caught, true); b.st = caught.wind; b.hitDone = true; b.applyGrab(a); },
+  };
+  let tipped = 0;
+  for (const m of flying) for (const [state, end] of Object.entries(ends)) for (const way of [1, -1]) {
+    const [a, b] = stage(loaded, m, way * (8 + Math.abs(loaded.IN.fk(m.A)[m.hit].x) * 0.9));
+    a.facing = way; b.facing = -way; a.face = b.face = null; loaded.IN.snapJoints(a);
+    assert.ok(land(game, a, b), m.id);
+    assert.equal(a.contact.left, 1);
+    tipped += a.tipped;
+    let was = a.V;
+    end(a, b);
+    assert.equal(a.state, state, m.id);
+    for (let i = 0; i < 8; i++) {
+      for (const k of ['hip', 'sh', 'head']) assert.ok(far(a.V[k], was[k]) < 30, m.id + ' ' + state + ', step ' + i + ': ' + k + ' moves ' + far(a.V[k], was[k]).toFixed(1));
+      was = a.V;
+      game.update(DT);
+    }
+  }
+  assert.ok(tipped >= 4, 'bodies tipped over: ' + tipped);
+});
