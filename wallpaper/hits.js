@@ -6,7 +6,7 @@
 // and shots, items, specials and the pointer call these on a fighter. A class has one parent, so
 // this one extends the walls' (walls.js), of which it uses nothing itself
 import { clamp, ease, sgn, wrap, rand, pick } from './util.js';
-import { clonePose, lerpPose, armTo, turnedPose, FLINCH, DOUBLED, DRAGGED, DOWN, fk } from './skeleton.js';
+import { clonePose, lerpPose, armTo, FLINCH, DOUBLED, DRAGGED, DOWN, fk } from './skeleton.js';
 import { MOVES, MOVE_BY } from './moves.js';
 import {
   worldW, groundY, LANDED, SUB_STATES, isEnemy, fighters, shake, setShake, KO_STOP, hitStop, stats
@@ -23,7 +23,7 @@ import { favored } from './ai.js';
 import { roundOver, setRoundTime } from './rounds.js';
 import { toolPoints, martialOn, withStaff, staffForms } from './items.js';
 import { colorOf } from './render.js';
-import { turnOver } from './ease.js';
+import { turnOver, tipInto } from './ease.js';
 import { WalledBody } from './walls.js';
 
 // Combos: a strike that lands and leaves its target reeling may run straight on into the next
@@ -357,7 +357,7 @@ class HittingBody extends WalledBody {
     const { tipped, tilt } = e;
     e.clearMove(); e.setState('thrown'); e.rot = wrap(e.rot);
     if (tipped) {
-      e.pose = turnedPose(e.pose, e.pose.t); e.rot = tilt;
+      tipInto(e, e.pose.t); e.rot = tilt;
       if (face !== e.facing) turnOver(e);
       if (e.rot * turn < 0) e.rot += sgn(turn) * 2 * Math.PI;
     }
